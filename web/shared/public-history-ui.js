@@ -10,7 +10,7 @@
     if (!identity) { identity = {}; displayBases.set(view, identity); }
     return identity;
   }
-  function bindButton(I18N, button, key) { I18N.bind(button, key); I18N.bind(button, key, null, 'aria-label'); }
+  function bindButton(I18N, button, key, vars) { I18N.bind(button, key, vars); I18N.bind(button, key, vars, 'aria-label'); }
   async function openEditor({ pid, gameId, seq, isAlive, onSaved, live = false, returnFocus, privateScope = null, token = null, historyPrivate = false }, env) {
     const { state, getRequestGuard, I18N, el, elText, ln, lb, api, closeModalTop, openModal, sessionStorage, document, confirm, WWIcons, DraftStore } = env;
     const window = { WWIcons, WWDraftStore: DraftStore };
@@ -197,6 +197,205 @@
     await page();
   }
 
+  function filterBatchItems(rows) {
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(item => {
+      const p = item?.event?.presentation;
+      if (!p || p.editable === false || p.invalidPayload) return false;
+      if (p.displayRevision > 0 && p.displayStatus === 'current') return false;
+      return !!p.needsTranslation && !!p.sourceHash && !!p.sourceEventHash;
+    });
+  }
+
+  function mountBatchTranslation({ host, pid, gameId, isAlive }, env) {
+    const { I18N, el, ln, lb, api, confirm } = env;
+    const bar = el('section', 'history-translation-bar');
+    bar.hidden = true;
+    const summary = ln('p', 'history-translation-summary', 'history.allTranslated');
+    const budget = ln('p', 'hint history-translation-budget', 'history.budgetSummary');
+    const progress = ln('p', 'hint history-translation-progress', 'common.loading');
+    progress.setAttribute('role', 'status');
+    progress.hidden = true;
+    const actions = el('div', 'btnrow history-translation-actions');
+    const batchBtn = lb('btn ghost history-batch-btn', 'history.translateBatch', 'translate', { count: 0 });
+    batchBtn.type = 'button';
+    const cancelBtn = lb('btn ghost history-cancel-btn', 'common.cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.hidden = true;
+    actions.append(batchBtn, cancelBtn);
+    bar.append(summary, budget, progress, actions);
+    host.appendChild(bar);
+
+    let rows = [];
+    let scopeInfo = { privateScope: null, token: null, isAlive };
+    let running = false;
+    let abortController = null;
+
+    const getUntranslated = () => filterBatchItems(rows);
+
+    const updateUI = () => {
+      if (!isAlive()) return;
+      if (typeof bar?.isConnected === 'boolean' && !bar.isConnected) return;
+      if (rows.length === 0) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      const untranslated = getUntranslated();
+      if (running) {
+        batchBtn.hidden = true;
+        cancelBtn.hidden = false;
+        cancelBtn.disabled = false;
+      } else {
+        cancelBtn.hidden = true;
+        if (untranslated.length === 0) {
+          I18N.bind(summary, 'history.allTranslated');
+          batchBtn.hidden = true;
+        } else {
+          I18N.bind(summary, 'history.missingCount', { count: untranslated.length });
+          batchBtn.hidden = false;
+          batchBtn.disabled = false;
+          bindButton(I18N, batchBtn, 'history.translateBatch', { count: Math.min(10, untranslated.length) });
+        }
+      }
+    };
+
+    batchBtn.addEventListener('click', async () => {
+      if (running || !isAlive()) return;
+      const untranslated = getUntranslated();
+      if (!untranslated.length) return;
+      const batch = untranslated.slice(0, 10);
+      if (!confirm(I18N.t('history.batchConfirm', { count: batch.length }))) return;
+
+      running = true;
+      abortController = new AbortController();
+      updateUI();
+
+      let failed = null;
+      let cancelled = false;
+
+      for (let i = 0; i < batch.length; i++) {
+        if (abortController.signal.aborted || !scopeInfo.isAlive()) {
+          cancelled = true;
+          break;
+        }
+        const item = batch[i];
+        I18N.bind(progress, 'history.translatingProgress', { current: i + 1, total: batch.length });
+        progress.hidden = false;
+
+        const seq = item.event.seq;
+        const isPrivate = !!item.privateScope;
+        const baseUrl = isPrivate
+          ? '/api/profiles/' + pid + '/games/' + encodeURIComponent(gameId) + '/history/private/translations/' + seq
+          : '/api/profiles/' + pid + '/games/' + encodeURIComponent(gameId) + '/history/translations/' + seq;
+        const capability = isPrivate && item.token ? { token: item.token, viewerScope: item.privateScope } : {};
+        const draft = {
+          sourceHash: item.event.presentation.sourceHash,
+          sourceEventHash: item.event.presentation.sourceEventHash,
+          expectedRevision: item.event.presentation.displayRevision || 0,
+        };
+
+        try {
+          const previewRes = await api('POST', baseUrl + '/preview', {
+            ...draft,
+            targetLocale: 'en-US',
+            confirmPaid: true,
+            ...capability,
+          }, { signal: abortController.signal });
+
+          if (abortController.signal.aborted || !scopeInfo.isAlive()) {
+            cancelled = true;
+            break;
+          }
+
+          const putRes = await api('PUT', baseUrl, {
+            ...draft,
+            text: previewRes.text,
+            targetLocale: 'en-US',
+            ...capability,
+          }, { signal: abortController.signal });
+
+          if (abortController.signal.aborted || !scopeInfo.isAlive()) {
+            cancelled = true;
+            break;
+          }
+
+          item.event.presentation.englishText = putRes.translation.text;
+          item.event.presentation.needsTranslation = false;
+          item.event.presentation.displayStatus = 'current';
+          item.event.presentation.displayRevision = putRes.translation.revision;
+          item.element?._paintRow?.();
+        } catch (err) {
+          if (abortController.signal.aborted || !scopeInfo.isAlive()) {
+            cancelled = true;
+          } else {
+            failed = { seq, error: err.errorCode || err.message || 'FAILED' };
+          }
+          break;
+        }
+      }
+
+      running = false;
+      const wasAborted = abortController ? abortController.signal.aborted : false;
+      abortController = null;
+
+      if (cancelled || wasAborted) {
+        I18N.bind(progress, 'history.translateCancelled');
+        progress.hidden = false;
+      } else if (failed) {
+        I18N.bind(progress, 'history.translateFailed', { seq: failed.seq, error: failed.error });
+        progress.hidden = false;
+      } else {
+        progress.hidden = true;
+      }
+      updateUI();
+    });
+
+    cancelBtn.addEventListener('click', () => {
+      if (running && abortController) {
+        abortController.abort();
+      }
+    });
+
+    const onLangChange = () => updateUI();
+    if (typeof env.document !== 'undefined' && typeof env.document.addEventListener === 'function') {
+      env.document.addEventListener('ww:languagechange', onLangChange);
+    }
+
+    return {
+      bar,
+      reset() {
+        if (abortController) abortController.abort();
+        abortController = null;
+        running = false;
+        rows = [];
+        progress.hidden = true;
+        updateUI();
+      },
+      setScope(info) {
+        scopeInfo = { ...info };
+      },
+      addRow(rowItem) {
+        rows.push(rowItem);
+        updateUI();
+      },
+      sync() {
+        updateUI();
+      },
+      dispose() {
+        if (abortController) abortController.abort();
+        abortController = null;
+        running = false;
+        rows = [];
+        if (typeof env.document !== 'undefined' && typeof env.document.removeEventListener === 'function') {
+          env.document.removeEventListener('ww:languagechange', onLangChange);
+        }
+        if (typeof bar?.remove === 'function') bar.remove();
+        else if (bar?.parentElement && typeof bar.parentElement.removeChild === 'function') bar.parentElement.removeChild(bar);
+      }
+    };
+  }
+
   /** A folio view is chosen explicitly. Leases stay in this mounted reader, never storage or the game handle. */
   async function reader({ pid, gameId, controlsBox, listBox, moreBox, moreId, isAlive, openEditor: editEvent }, env) {
     const { state, getRequestGuard, I18N, el, ln, lb, api, confirm } = env;
@@ -215,6 +414,7 @@
     const hint = ln('p', 'hint history-view-hint', 'history.publicHint'); hint.setAttribute('role', 'status');
     controlsBox.append(group, hint);
     const savedReview = root.WWReviewReader?.mountSaved({ host: controlsBox, pid, gameId, isAlive: current }, env);
+    const batchBar = mountBatchTranslation({ host: controlsBox, pid, gameId, isAlive: current }, env);
     const paint = loading => {
       for (const button of buttons) { button.setAttribute('aria-pressed', String(button.dataset.historyView === selected)); button.disabled = loading && button.dataset.historyView === selected; }
       I18N.bind(hint, loading ? 'common.loading' : hintKeys[selected]);
@@ -224,6 +424,7 @@
       if (view === 'god' && !confirm(I18N.t('history.godHistoryConfirm'))) return;
       const my = ++generation; selected = view; release(lease); lease = null;
       I18N.clear(listBox); listBox.textContent = ''; I18N.clear(moreBox); moreBox.textContent = ''; paint(true);
+      batchBar.reset();
       const viewAlive = () => current() && my === generation;
       try {
         if (view !== 'public') {
@@ -237,8 +438,14 @@
         }
         const granted = lease, privateScope = granted?.viewerScope || null;
         const scopeAlive = () => viewAlive() && (!granted || lease === granted);
-        const mkRow = e => createRow(e, { pid, gameId, isAlive: scopeAlive, openEditor: editEvent,
-          ...(granted ? { privateScope, token: granted.token, historyPrivate: true } : {}) }, env);
+        batchBar.setScope({ privateScope, token: granted?.token, isAlive: scopeAlive });
+        const mkRow = e => {
+          const row = createRow(e, { pid, gameId, isAlive: scopeAlive, openEditor: editEvent,
+            ...(granted ? { privateScope, token: granted.token, historyPrivate: true } : {}),
+            onSaved: () => batchBar.sync() }, env);
+          batchBar.addRow({ event: e, element: row, privateScope, token: granted?.token });
+          return row;
+        };
         const requestPage = granted ? (cursor, count) => api('GET', rootUrl + '?token=' + encodeURIComponent(granted.token)
           + '&limit=' + count + '&displayLocale=en-US' + (cursor ? '&after=' + cursor : '')) : null;
         const onAccessExpired = () => {
@@ -255,10 +462,10 @@
       }
     };
     await select('public');
-    return { dispose() { alive = false; generation++; release(lease); lease = null; savedReview?.dispose(); } };
+    return { dispose() { alive = false; generation++; release(lease); lease = null; savedReview?.dispose(); batchBar.dispose(); } };
   }
 
-  function createRow(e, { pid, gameId, isAlive, openEditor: editEvent, privateScope = null, token = null, historyPrivate = false }, env) {
+  function createRow(e, { pid, gameId, isAlive, openEditor: editEvent, privateScope = null, token = null, historyPrivate = false, onSaved = null }, env) {
     const { I18N, el, ln, lb, rowClass = '' } = env;
     const line = el('article', rowClass + 'pc-hist-row history-' + (e.presentation?.kind || 'system'));
     line.dataset.eventSeq = e.seq;
@@ -285,8 +492,10 @@
         ...(privateScope ? { privateScope, token, historyPrivate } : {}), onSaved: result => {
         e.presentation.englishText = result.translation.text; e.presentation.needsTranslation = false;
         e.presentation.displayStatus = 'current'; e.presentation.displayRevision = result.translation.revision; paint();
+        onSaved?.(result);
       } }));
       line.appendChild(edit);
+      line._paintRow = paint;
     }
     return line;
   }
@@ -617,7 +826,8 @@
   }
   const api = { openEditor, paginate, reader, createRow, mountMatchId, decorateGameEvent, refreshGameDisplays, mergeGameDisplays, changedDisplaySeqs,
     timelineAnchor, restoreTimelineAnchor, recoveredInputScope, preserveRecoveredInput, showRecoveredInput,
-    getActionDraftStorage, saveActiveActionDraft, resolveActiveActionDraft, clearActiveActionDraft };
+    getActionDraftStorage, saveActiveActionDraft, resolveActiveActionDraft, clearActiveActionDraft,
+    filterBatchItems, mountBatchTranslation };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WWPublicHistoryUI = api;
 })(typeof window !== 'undefined' ? window : globalThis);

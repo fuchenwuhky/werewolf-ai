@@ -1468,6 +1468,14 @@
     'history.displayStatusstale': '原事件已变化。旧英文保留，但不作为有效译文展示；请修订或明确确认沿用。',
     'history.displayReady': '可直接编辑并保存；原事件保持不变。', 'history.displayFailed': '操作未完成，草稿保留。可以载入最新版本重试；存储损坏需先修复，不能覆盖。',
     'history.displayPaidConfirm': '将这一条公开原文发给设备当前模型？最多 1 次请求、输出 1600 tokens、总时限 20 秒，可能收费。不发送身份、私人笔记、其他事件或 AI 记忆；生成后须人工检查并保存。继续？',
+    'history.missingCount': '{count} 条记录尚未翻译成英文',
+    'history.translateBatch': '批量补齐英文 ({count})',
+    'history.translatingProgress': '正在补齐译文 {current}/{total}…',
+    'history.translateCancelled': '批量翻译已取消。已完成的译文已保留。',
+    'history.translateFailed': '第 {seq} 条事件翻译失败：{error}',
+    'history.batchConfirm': '使用设备当前模型逐条补齐最多 {count} 条未译记录？每条仅发送自身文本，上限 1600 tokens，可能产生费用。是否继续？',
+    'history.allTranslated': '当前已载入记录已全部具备英文译文。',
+    'history.budgetSummary': '有界翻译队列：每次最多处理 10 条，单次单发',
   });
   Object.assign(DICT.en, {
     'history.title': 'Match history · {id}', 'history.readOnly': 'Original events are read-only; English display copies are saved separately. Reading does not start a match or call a model. Speeches are claims, not verified roles.',
@@ -1505,6 +1513,14 @@
     'history.displayStatusstale': 'The original event changed. Your English version is kept but is not shown as current. Revise it or explicitly confirm reuse.',
     'history.displayReady': 'Edit and save directly; the original event is unchanged.', 'history.displayFailed': 'The operation did not finish. Your draft is kept. Load the latest version and retry; repair damaged storage before saving.',
     'history.displayPaidConfirm': 'Send this one public text to the model configured on this device? At most one request, 1600 output tokens and a 20-second total deadline; it may incur a charge. No roles, private notes, other events or AI memory are sent. Review and save the preview yourself. Continue?',
+    'history.missingCount': '{count} records need English translation',
+    'history.translateBatch': 'Translate missing ({count})',
+    'history.translatingProgress': 'Translating {current}/{total}...',
+    'history.translateCancelled': 'Translation cancelled. Completed translations were saved.',
+    'history.translateFailed': 'Translation failed on event {seq}: {error}',
+    'history.batchConfirm': 'Translate up to {count} missing records one by one using the device model? Each record sends only its own text, up to 1600 tokens. Continue?',
+    'history.allTranslated': 'All loaded records have English translations.',
+    'history.budgetSummary': 'Bounded queue: at most 10 records per batch, 1 request at a time',
   });
   Object.assign(DICT['zh-CN'], { 'cast.loadFailed': '名册暂时未能打开。请重试，或返回原页面；开局草稿仍保留。', 'cast.playerChanged': '当前玩家已在另一窗口改变。已返回大厅；原玩家的开局草稿仍保留。' });
   Object.assign(DICT.en, { 'cast.loadFailed': 'The register did not open. Retry or go back; your setup draft is kept.', 'cast.playerChanged': 'The selected player changed in another window. Returned to the lobby; the original player’s setup draft is kept.' });

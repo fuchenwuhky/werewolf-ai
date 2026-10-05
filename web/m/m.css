@@ -1045,3 +1045,12 @@ html[lang="en-US"] #m-settings .m-head h2 { font-size: clamp(20px, 5.8vw, 28px);
   #m-pc-profile .btnrow .btn { width: 100%; }
   #m-pc-data .btnrow { grid-template-columns: minmax(0, 1fr); }
 }
+
+.history-translation-bar { min-width: 0; margin-block: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); overflow-wrap: anywhere; }
+.history-translation-bar[hidden] { display: none; }
+.history-translation-summary { font: 600 var(--fs-sm)/1.4 var(--font-body); color: var(--text); margin: 0 0 var(--sp-1); }
+.history-translation-budget { font-size: var(--fs-xs); color: var(--gold-dim); margin: 0 0 var(--sp-2); line-height: 1.4; }
+.history-translation-progress { font-size: var(--fs-xs); color: var(--gold); margin: 0 0 var(--sp-2); line-height: 1.4; }
+.history-translation-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.history-translation-actions > .btn { min-width: 48px; min-height: 48px; white-space: normal; }
+

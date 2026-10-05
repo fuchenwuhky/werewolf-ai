@@ -987,6 +987,13 @@ html[data-pref-motion="0"] .btn:active, html[data-pref-motion="0"] .chip:active,
 .history-views > .btn { min-width: 0; min-height: 48px; height: auto; white-space: normal; overflow-wrap: normal; padding: 8px; font-size: 14px; }
 .history-views > .btn[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); background-color: var(--card); }
 .history-view-hint { line-height: 1.6; overflow-wrap: anywhere; }
+.history-translation-bar { min-width: 0; margin-block: 8px; padding: 12px; border: 1px solid var(--line-dim); border-radius: 8px; background: var(--card); overflow-wrap: anywhere; }
+.history-translation-bar[hidden] { display: none; }
+.history-translation-summary { font: 600 14px/1.4 var(--font-body); color: var(--fg, #e6edf3); margin: 0 0 4px; }
+.history-translation-budget { font-size: 12px; color: var(--gold); margin: 0 0 8px; line-height: 1.4; }
+.history-translation-progress { font-size: 13px; color: var(--gold); margin: 0 0 8px; line-height: 1.4; }
+.history-translation-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.history-translation-actions > .btn { min-width: 40px; min-height: 40px; white-space: normal; }
 :is(#pc-history-list, #m-pc-history-list) .pc-hist-row:is(.history-private, .history-reasoning) { border-inline-start: 2px solid var(--gold); padding-inline-start: 12px; }
 .history-action-hint { margin-block: 8px; color: var(--gold); }
 /* Private folio: editable deductions and independent display text share the existing gold/ink tokens. */
