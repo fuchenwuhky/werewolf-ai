@@ -39,6 +39,23 @@ const fingerprint = (list) => crypto.createHash('sha256').update(list.join('\n')
  */
 const SHELL_LEDGER = { 'ww-v14-note': '3f8ab596ee6fc328', 'ww-v15-tokens': '14aee7099e97a45c', 'ww-v16-shared': '29fcc29c61b83495', 'ww-v17-avatar': '0edae0c5a149f59a', 'ww-v18-icons': '1fc75ac43c20e49f', 'ww-v19-phase': '317f7881241de0bc', 'ww-v20-m2d': 'a0d44db1e9641ba9', 'ww-v21-m2e': '2d505a2f25fb87a9', 'ww-v22-m3': 'ba97c8baa33c6236', 'ww-v23-m3': '6e07c9159f0203f9', 'ww-v24-m3': 'e4ece66d588d6685', 'ww-v25-m3': '20590bd43504648f' };
 
+SHELL_LEDGER['ww-v26-locale'] = 'f71eb2323a43ec08';
+SHELL_LEDGER['ww-v27-settings'] = 'f6b6f81f9b6783eb';
+SHELL_LEDGER['ww-v28-wizard'] = 'f6b6f81f9b6783eb';
+SHELL_LEDGER['ww-v29-content'] = '1707a67dfd2c9420';
+SHELL_LEDGER['ww-v30-game-locale'] = '1707a67dfd2c9420';
+SHELL_LEDGER['ww-v31-game-display'] = 'f78fadb906cd3d5c';
+SHELL_LEDGER['ww-v32-history-ui'] = '40360ffc964ac527';
+SHELL_LEDGER['ww-v33-creation'] = '85199208ed6d6f61';
+SHELL_LEDGER['ww-v34-http'] = '1096b300d4a83488';
+SHELL_LEDGER['ww-v35-view-sync'] = '814024de81ba3e02';
+SHELL_LEDGER['ww-v36-private-notes'] = 'e1eb18a4727921e2';
+SHELL_LEDGER['ww-v38-audio'] = '490a02719b5b00ce';
+SHELL_LEDGER['ww-v39-timeline'] = 'd469b2bdef43f56f';
+SHELL_LEDGER['ww-v40-review'] = '866f024444d64c16';
+SHELL_LEDGER['ww-v41-roster'] = 'b0c982e377c85e78';
+SHELL_LEDGER['ww-v37-profile-data'] = 'a45fea7c4d9dc2f0';
+
 /** 有意不进预缓存的文件（必须显式登记并写明原因，防止无声遗漏） */
 const ALLOW_MISSING = new Map([]);
 

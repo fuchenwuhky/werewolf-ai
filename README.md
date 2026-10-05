@@ -6,6 +6,10 @@
 
 当前版本：`1.5.2`，Android versionCode：`9`。本次为同版本的 2026-10-01 更新构建，不代表此前同名安装包内容相同。交付状态、验证范围和制品摘要见 [本次交付记录](docs/current-delivery-2026-10-01.md)；文档入口见 [文档索引](docs/README.md)。
 
+施工交接（2026-10-05）：请从[未完成事项与未来升级施工计划书](docs/remaining-work-and-upgrade-plan-2026-10-05.md)接续，原协作方转为验收。本次源码恢复点收录 B0 至 B1bk 成果、B1bl 手机弹窗修改及接续文档，尚未重新发布安装包。最近最终日志记录全量 2268 项和严格完整 UI 720 条通过；B1bl 最后样式的专门视觉收尾仍待复验，手机发言刷新后丢草稿已列为确定缺陷。先核对恢复点、收口弹窗和草稿，再推进完整英文、玩家旅程、恢复与 AI 质量；声音和官方玩法按后续批次交付。既有[英文系统提示](docs/b1bk-english-system-delivery-2026-10-04.md)、[记忆取消与安全接受](docs/b1bj-reflection-acceptance-delivery-2026-10-04.md)、[点评英文副本](docs/b1bh-review-english-copies-delivery-2026-10-04.md)和[手机来客配置](docs/b1bg-mobile-ai-roster-delivery-2026-10-04.md)继续保留，避免重复建设。
+
+[运行中重启恢复](docs/b1ao-runtime-recovery-delivery-2026-10-03.md)、[上帝工具布局](docs/b1an-god-tools-layout-delivery-2026-10-03.md)、[历史私人阅读](docs/b1am-private-history-delivery-2026-10-03.md)、[运行中私人展示](docs/b1al-private-display-ui-delivery-2026-10-03.md)与 [v4 迁移](docs/b1ak-private-display-backend-delivery-2026-10-03.md)保留。Mock 重启不证明真实模型费用、Android 后台或物理断网；没有接受证明且提示词漂移的旧行仍暂停。[双语法官基础](docs/b1af-judge-audio-foundation-delivery-2026-10-03.md)和 [Gemini 制作说明](design/audio/voice-direction.md)已就绪，**真实配音仍为 0/96**。待译提示不算完整英文，视口模拟不代表物理键盘，有限表达检查不代表真实模型质量；物理设备极小屏恢复、完整断线／键盘、其他交互、旧历史兼容、设备跨任务费用、AI 质量、配音和玩法仍未完成；[总体施工计划](docs/research-and-construction-plan-2026-10-01.md)保持进行中。
+
 ## 快速开始
 
 需要 Node.js ≥18.18。服务端没有 npm 运行时依赖，直接启动即可；执行开发检查前需安装开发依赖。
@@ -51,8 +55,12 @@ npm run gate
 | `npm run lint` / `npm run eslint` | 语法与代码检查 |
 | `npm run coverage` | 覆盖率门禁，同时运行测试 |
 | `npm run eval` | 隔离 Mock 对局评估，不调用真实模型 |
-| `npm run gate` | lint、ESLint、覆盖率、eval、品牌、版本、守卫、e2e、临时残留全链 |
+| `npm run eval:contract` | 16 个双语固定快照的轮次／证据结构检查，不调用模型、不代表真实发言质量 |
+| `npm run eval:speech` | 104 项双语明确断言的时序／查验反例，不调用模型、不代表真实模型质量评分 |
+| `npm run gate` | lint、ESLint、覆盖率、eval、证据合同、明确发言检查、品牌、版本、守卫、e2e、临时残留全链 |
 | `npm run ui:check` | 现有 UI 静态检查，不替代浏览器视觉验收 |
+| `npm run audio:check` | 校验双语台词与当前素材；缺配音明确报告未交付，`-- --release` 要求完整 96 条 |
+| `npm run audio:import -- --dir=绝对路径 --locale=en-US --voice=实际声音 --model=实际模型 --generated-at=UTC时间` | 导入完整单语言配音包；详见制作说明，不调用在线 TTS |
 | `npm run brand:check` | 品牌资产哈希与引用校验 |
 | `npm run version:check` | 检查各工程版本与唯一来源一致 |
 | `npm run hooks:install` | 安装 pre-push 守卫；敏感路径改动增加全量测试 |

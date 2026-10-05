@@ -58,7 +58,7 @@ test('警长平票PK单独计轮次，不把首轮演讲误记为本轮PK发言'
   assert.match(prompt, /警长竞选平票 PK/);
   assert.match(prompt, /本轮已发言：7号。/);
   assert.ok(!prompt.includes('本轮已发言：1号'));
-  assert.match(prompt, /首轮警长投票已结束；PK 重投尚未发生/);
+  assert.match(prompt, /首轮警长票型只以证据索引为准；PK 重投尚未发生/);
   assert.match(prompt, /历史发言可引用，但须注明此前轮次/);
 });
 
@@ -95,7 +95,7 @@ test('真实Agent调用链：低思考与轮次约束一起交给模型，不增
     calls.push({cfg,messages,options});
     options.onStart();
     options.onDelta({content:'{"text":"首夜我按座位偏好验4号，金水。其他人还没发言，我先听。"}'});
-    return {content:'{"text":"首夜我按座位偏好验4号，金水。其他人还没发言，我先听。"}',usage:{promptTokens:100,completionTokens:50,cachedTokens:0}};
+    return {content:'{"text":"首夜我按座位偏好验4号，金水。其他人还没发言，我先听。","intent":"report","evidenceIds":[]}',usage:{promptTokens:100,completionTokens:50,cachedTokens:0}};
   };
   t.after(()=>{llm.chatCompletion=previous;});
   const agent = new Agent(game.player(2),game,{...DEFAULT_CONFIG,apiKey:'fake-test-key',model:'test'},logger);
@@ -105,6 +105,7 @@ test('真实Agent调用链：低思考与轮次约束一起交给模型，不增
   assert.match(calls[0].messages[1].content,/本轮已发言：1号。/);
   assert.match(calls[0].messages[1].content,/不能用今天上警\/发言\/投票解释昨夜选人/);
   assert.match(answer.text,/首夜/);
+  assert.equal(answer._evidenceError, undefined);
   assert.equal(game.live,null);
 });
 

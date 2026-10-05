@@ -72,6 +72,7 @@ server.listen(PORT, HOST, () => {
 
 let closing = false;
 async function shutdown() {
+  api.cancelModelOperations();
   if (closing) return process.exit(0); // 第二次信号：立即退出
   closing = true;
   logger.info('server', '正在关闭…（等待活动对局落盘）');

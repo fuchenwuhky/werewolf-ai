@@ -1,21 +1,226 @@
 /**
  * i18n.js — 界面文案的多语言（P2-7）
  *
- * 范围说明（刻意写清楚，避免"以为全翻译了"）：
- *   ✅ 覆盖：两个界面的**静态外壳**（设置页标签/按钮、顶栏、上帝面板、翻牌浮层、离线与更新提示）。
- *   ❌ 未覆盖：app.js / m.js 里运行时拼出来的句子、以及服务端返回的文案（节奏档位说明、规则书、
- *      事件流正文、点评文本）。那些是"游戏内容"，不是"界面外壳"，硬翻会破坏中文规则术语的一致性。
- *
- * 两条设计约束：
- *   ① **缺 key 时保留页面原文案**，绝不把 `api.key` 这样的键名显示给用户。
- *      因此 HTML 里的原文案就是 zh-CN 的兜底来源，字典漏一条也不会露馅。
- *   ② 本文件**不依赖 DOM 就能加载**（只在存在 document 时才自动挂载），
- *      这样纯字典与取词逻辑可以在 Node 里直接单测。
+ * B1：语言 ID 使用 en-US / zh-CN，getLang() 暂保留 en 调用兼容。
+ * 英文缺键不能回落中文；记录缺键并给英文通用提示，构建检查负责拦截缺失。
+ * 当前仍在扩展动态页面与内容词典，不能将本模块等同于完整英文体验已交付。
+ * 无 DOM 可加载；语言偏好和迁移契约复用 locale-state.js。
  */
 'use strict';
+/* global require */
 (function (root) {
+  const Locale = root.WWLocaleState || (typeof module !== 'undefined' && module.exports ? require('./shared/locale-state') : null);
+  if (!Locale) throw new Error('locale-state.js must load before i18n.js');
   const DICT = {
     'zh-CN': {
+      "audio.title": "声音与字幕",
+      "audio.enabled": "启用法官声音",
+      "audio.language": "播报语言",
+      "audio.languageChinese": "中文",
+      "audio.languageEnglish": "英文",
+      "audio.narration": "法官旁白",
+      "audio.speech": "AI 发言",
+      "audio.effects": "提示音效",
+      "audio.music": "背景音乐",
+      "audio.futureTracks": "首批仅接入法官播报；AI 配音、音效和音乐将在对应素材接入后使用各自音量。",
+      "audio.missingPack": "法官音频尚未导入，字幕保留。不会自动调用在线配音。",
+      "audio.packReady": "本语言可用 {n} 条法官音频。",
+      "audio.englishOnly": "英文界面只播放英文音频，缺失时保留英文字幕。",
+      "audio.unlock": "启用播放",
+      "audio.preview": "试听法官",
+      "audio.pause": "暂停播报",
+      "audio.resume": "继续播报",
+      "audio.skip": "跳过",
+      "audio.replay": "重播",
+      "audio.saved": "声音偏好已保存到当前玩家。",
+      "audio.conflict": "声音偏好存在冲突；你的选择保留，请重新选择后保存。",
+      "audio.saveFailed": "声音偏好未保存，已恢复当前档案的设置。",
+      "audio.state.idle": "等待新的公开播报",
+      "audio.state.muted": "声音关闭",
+      "audio.state.queued": "播报待播放",
+      "audio.state.loading": "正在读取本地音频…",
+      "audio.state.playing": "正在播报",
+      "audio.state.paused": "播报已暂停",
+      "audio.state.locked": "请点“启用播放”允许声音",
+      "audio.state.skipped": "播报已跳过",
+      "audio.state.failed": "音频无法播放，玩法不受影响",
+      "audio.state.ended": "播报完成",
+      "audio.reason.missing": "缺少当前语言音频，保留字幕",
+      "audio.reason.stale": "旧阶段播报已跳过",
+      "audio.reason.blocked": "浏览器未允许声音，请再次启用",
+      "audio.cue.match-start": "对局开始，身份牌已经发放。",
+      "audio.cue.night-open": "天黑了，请闭眼。",
+      "audio.cue.day-open": "天亮了，请睁眼。",
+      "audio.cue.sheriff-open": "现在开始警长竞选。",
+      "audio.cue.speech-open": "现在开始白天发言，请依次陈述。",
+      "audio.cue.vote-open": "现在开始放逐投票。",
+      "audio.cue.pk-open": "平票玩家，请进行追加发言。",
+      "audio.cue.night-admirer": "暗恋者，请选择你的目标。",
+      "audio.cue.night-guard": "守卫，请选择守护目标。",
+      "audio.cue.night-dreamer": "摄梦人，请选择入梦目标。",
+      "audio.cue.night-wolfbeauty": "狼美人，请选择魅惑目标。",
+      "audio.cue.night-crow": "乌鸦，请选择诅咒目标。",
+      "audio.cue.night-wolf": "狼人，请商议并选择袭击目标。",
+      "audio.cue.night-seer": "预言家，请选择查验目标。",
+      "audio.cue.night-witch": "女巫，请决定是否使用药剂。",
+      "audio.cue.peaceful-night": "昨夜平安，无人出局。",
+      "audio.cue.deaths-announced": "昨夜出局名单已经公布，请查看记录。",
+      "audio.cue.sheriff-join": "有玩家加入警长竞选。",
+      "audio.cue.sheriff-decline": "有玩家选择不上警。",
+      "audio.cue.sheriff-withdraw": "有竞选玩家退水。",
+      "audio.cue.sheriff-none": "本次竞选没有选出警长。",
+      "audio.cue.sheriff-elected": "警长已经选出。",
+      "audio.cue.badge-transfer": "警徽已经移交。",
+      "audio.cue.badge-destroy": "警徽已经销毁。",
+      "audio.cue.order-cw": "请按顺时针顺序发言。",
+      "audio.cue.order-ccw": "请按逆时针顺序发言。",
+      "audio.cue.explode": "狼人自爆，白天流程被打断。",
+      "audio.cue.shoot-hit": "开枪目标已确认。",
+      "audio.cue.shoot-skip": "玩家选择不开枪。",
+      "audio.cue.duel": "骑士发动决斗。",
+      "audio.cue.idiot-save": "白痴翻牌免于此次放逐，并失去投票权。",
+      "audio.cue.vote-results": "投票结果已经公开，请查看票型。",
+      "audio.cue.exile-tie": "放逐投票平票，进入追加发言。",
+      "audio.cue.exile-none": "本轮没有玩家被放逐。",
+      "audio.cue.exile-result": "本轮放逐结果已经公布。",
+      "audio.cue.sheriff-tie": "警长竞选平票，进入追加发言。",
+      "audio.cue.sheriff-retie": "警长竞选再次平票，未选出警长。",
+      "audio.cue.sheriff-candidates": "警长竞选名单已经公布。",
+      "audio.cue.badge-swallowed": "警徽被吞，本局不再有警长。",
+      "audio.cue.election-interrupted": "竞选被打断，请以本局记录中的后续安排为准。",
+      "audio.cue.duel-win": "决斗成功，目标玩家出局。",
+      "audio.cue.duel-fail": "决斗失败，骑士出局。",
+      "audio.cue.game-paused": "对局已暂停，进度保留。",
+      "audio.cue.game-ended": "对局提前结束。",
+      "audio.cue.good-win": "好人阵营获胜，对局结束。",
+      "audio.cue.wolf-win": "狼人阵营获胜，对局结束。",
+      "audio.cue.draw": "对局结束，未产生获胜阵营。",
+      "audio.cue.sound-check": "欢迎来到月夜议会。法官播报声音已准备就绪。",
+      'godstats.waiting': '等待对局数据…',
+      'godstats.decisions': '成功决策', 'godstats.errors': '决策报错 / 流式',
+      'godstats.input': '决策输入 tokens', 'godstats.output': '决策输出 tokens',
+      'godstats.cache': '缓存命中 {value}%', 'godstats.ttft': '首字延迟', 'godstats.max': '最大 {value}s',
+      'godstats.tiers': '思考预算档位', 'godstats.minimal': '极简', 'godstats.low': '低', 'godstats.normal': '常规',
+      'godstats.high': '高', 'godstats.critical': '关键', 'godstats.flat': '按任务名',
+      'godstats.scheduler': '调度器', 'godstats.queue': '队列 {value}', 'godstats.busy': '忙', 'godstats.idle': '闲',
+      'godstats.active': '任务进行中', 'godstats.wait': '等待 {avg}ms / 峰值 {max}ms',
+      'godstats.reservations': '已占用请求额度', 'godstats.sent': '发起外呼',
+      'godstats.outcomes': '成功 / 失败 / 取消', 'godstats.retries': '重试 / 协议回退',
+      'godstats.unknown': '中断待核 / 用量待核', 'godstats.reported': '服务商报告 tokens', 'godstats.estimated': '估算 tokens',
+      'godstats.tokens': '输入 {input} / 输出 {output} / 缓存 {cached}',
+      'godstats.scope': '包含决策、记忆整理、复盘与教练；不含连接测试、翻译。估算不是账单。',
+      'godstats.legacy': '旧记录仅能确认至少 {value} 次请求，早期失败与重试无法追溯。',
+      'godstats.storagePending': '记账待保存；下次请求前必须先保存成功。',
+      'home.emptyTitle': '今夜，新的故事尚未开始',
+      'home.emptyResumeHint': '暂无待继续的对局。开始新局后，可随时返回这里继续。',
+      'home.menuTitle': '打开导航菜单',
+      'home.menuDialogTitle': '导航菜单', 'home.closeMenu': '关闭菜单',
+      "home.wolfMark": "月夜狼冠",
+      "home.brandSubtitle": "月夜议会 · 与 AI 同桌",
+      "home.newMatch": "开始新局",
+      "home.manageShort": "管理 ›",
+      "home.mobileCostHint": "免费试玩无需密钥。真实对局使用你在设置中保存的模型。",
+      "home.playerCenter": "玩家中心",
+      "home.mobileTitle": "AI 狼人杀 · APP",
+      "profiles.default": "默认档案",
+      "profiles.loadingFailed": "档案加载失败",
+      "profiles.fallbackName": "玩家 {id}",
+      "common.loading": "加载中…",
+      'common.cancel': '取消',
+      "m.navAria": "主页导航",
+      "m.navMatches": "对局",
+      "m.navReference": "资料",
+      "m.navMe": "我的",
+      "entry.eyebrow": "NOCTURNE · 月夜议会",
+      "entry.verse": "月亮升起。\n故事，从你的名字开始。",
+      "entry.description": "与性格各异的 AI 来客同桌。你只需要相信证据，而不是声音。",
+      "entry.title": "今夜，你是谁？",
+      "entry.subtitle": "选择本机玩家档案，无需密码。",
+      "entry.playersAria": "本机玩家档案",
+      "entry.current": "本机档案 · 当前玩家",
+      "entry.local": "本机档案",
+      "entry.enterAs": "以「{name}」进入",
+      "entry.selectFirst": "选择档案进入",
+      "entry.manage": "创建或管理档案",
+      "entry.note": "战绩、笔记与偏好保存在这台设备。切换档案不是同设备用户间的安全隔离。",
+      "entry.closeAria": "关闭档案选择",
+      "settings.modelCategory": "模型与连接",
+      "settings.categoryAria": "设置分类",
+      "settings.advanced": "高级配置",
+      "settings.connectionUnchecked": "连接尚未验证",
+      "api.addressShort": "接口地址",
+      "api.modelShort": "主模型",
+      "api.keyShort": "API 密钥",
+      "icons.settings": "设置",
+      "icons.codex": "角色图鉴",
+      "icons.rulebook": "规则书",
+      "icons.card": "身份牌",
+      "icons.lang": "切换语言",
+      "icons.aiCast": "AI 来客名册",
+      "icons.mobile": "手机端",
+      "icons.notes": "私人笔记",
+      "icons.god": "上帝面板",
+      "icons.inspect": "检视",
+      "icons.ring": "圆桌视图",
+      "icons.list": "列表视图",
+      "icons.start": "开始游戏",
+      "icons.resume": "继续对局",
+      "icons.game": "对局",
+      "icons.speech": "发言",
+      "icons.players": "玩家",
+      "icons.tag": "笔记标记",
+      "icons.home": "返回首页",
+      "icons.end": "结束本局",
+      "icons.trash": "回收站",
+      "icons.import": "导入",
+      "icons.summary": "本局总结",
+      "icons.coach": "AI 复盘",
+      "icons.task": "任务",
+      "icons.strategy": "策略参考",
+      "icons.undo": "撤销",
+      "icons.timeline": "时间线",
+      "icons.close": "关闭",
+      "icons.back": "返回",
+      "icons.finish": "结算",
+      "icons.duel": "决斗",
+      "icons.explode": "自爆",
+      "icons.antidote": "解药",
+      "icons.poison": "毒药",
+      "icons.sheriff": "上警",
+      "icons.withdraw": "退水",
+      "icons.edit": "编辑档案",
+      "icons.create": "新建档案",
+      "avatars.scholar": "学者",
+      "avatars.hunter": "猎人",
+      "avatars.seer": "先知",
+      "avatars.wolf": "狼",
+      "avatars.witch": "女巫",
+      "avatars.night": "夜",
+      "avatars.candle": "烛",
+      "avatars.mask": "面具",
+      'common.unavailable': '文案暂不可用',
+      'common.languageSwitch': '切换语言（当前中文）',
+      'preferences.saved': '已保存到当前档案 ✓',
+      'preferences.failed': '偏好未保存，已回退。请重试。',
+      'preferences.conflict': '另一窗口修改了相同偏好。请确认后重新保存。',
+      'errors.REQUEST_FAILED': '请求失败，请重试。',
+      'errors.BAD_REQUEST': '请求不合法，请检查输入。',
+      'errors.UNAUTHORIZED': '鉴权失败，请检查凭证及权限。',
+      'errors.FORBIDDEN': '当前没有执行此操作的权限。',
+      'errors.NOT_FOUND': '内容不存在或已被移除。',
+      'errors.CONFLICT': '内容或对局状态已变化，请刷新后重试。',
+      'errors.PAYLOAD_TOO_LARGE': '文件或请求超过大小上限。',
+      'errors.UNSUPPORTED_MEDIA_TYPE': '不支持此文件格式。',
+      'errors.RATE_LIMITED': '请求过于频繁，请稍后重试。',
+      'errors.INTERNAL_ERROR': '服务发生错误，请稍后重试。',
+      'errors.UPSTREAM_ERROR': '模型服务暂时不可用，请重试。',
+      'errors.UNAVAILABLE': '服务暂时不可用，请稍后重试。',
+      'errors.TIMEOUT': '请求超时，请重试。',
+      'errors.BOARD_INVALID': '板型组成不合法，请检查角色数量。',
+      'errors.PLAYER_COUNT_MISMATCH': '玩家数（{actual}）与板型人数（{expected}）不一致。',
+      'errors.TOO_MANY_HUMANS': '最多允许 {limit} 名人类玩家。',
+      'errors.MODEL_KEY_REQUIRED': '请先配置模型与 API Key，或选择免费试玩。',
+      'errors.MODEL_BINDING_INVALID': '接口地址或密钥已变化，请重新保存 API Key。',
       'home.kicker': '月夜议会',
       'home.brand': 'AI 狼人杀',
       'home.navAria': '历史、资料与设置入口',
@@ -33,11 +238,41 @@
       'home.wizardDescription': '先确认模式与模型，再选择板子和座位。',
       'home.appearanceTitle': '界面外观与字体大小',
       'wizard.modeTitle': '开局前，选择对局模式',
+      'setup.mode': '模式准备',
+      'setup.contentLocale': 'AI 发言语言',
+      'setup.contentLocaleHint': '创建时固定。之后切换界面语言不会重写本局发言或记忆。',
+      'setup.contentChinese': '中文',
+      'setup.contentEnglish': '英文',
+      'wizard.stepMode': '1 模式准备',
+      'setup.board': '板子与规则',
+      'setup.participation': '参与与座位',
+      'setup.reviewNext': '下一步：确认开局',
+      'setup.submitting': '正在准备或提交…',
+      'setup.draftRestored': '已恢复此档案的开局草稿。',
+      'setup.draftUnavailable': '本机存储不可用，开局草稿暂无法保存。',
+      'setup.draftRepaired': '旧草稿包含无效字段，已使用安全默认值恢复。请重新检查板子和规则。',
+      'setup.bindingInvalid': '模型绑定失效，请到模型与连接修复；不会自动改成试玩。',
+      'setup.modelSaved': '已保存模型：{model}。保存不代表已测试连接。',
+      'setup.configReadFailed': '无法读取模型配置：{error}',
+      'setup.invalidBoard': '板子配置不合法，请检查人数及狼人数量。',
+      'setup.defaultName': '我',
+      'setup.unknownTitle': '建局结果待确认',
+      'setup.unknownResult': '建局请求的响应丢失，不确定是否已创建。已锁定重复提交；先查看本档案对局，确认没有新建成功后才允许重试。',
+      'setup.lookupFailed': '对局查询失败。请联网后重新查询，目前不能解除锁定。',
+      'setup.lookupDone': '已读取本档案对局，共 {n} 条；仅凭数量不能确定本次是否成功。',
+      'setup.lookupAgain': '重新查询',
+      'setup.checkMatches': '查看本档案对局',
+      'setup.allowRetry': '确认没有新局，解除锁定',
+      'setup.retryConfirm': '你已核对本档案的对局，确定本次没有创建成功吗？解除后需再次检查确认页；如果判断错误，仍可能重复建局。',
+      'setup.retryReady': '已明确解除锁定，请重新检查确认页后开局。',
+      'setup.startFailed': '对局已创建，启动暂未确认；请用大厅的继续入口，勿重新建局。{error}',
+      'setup.continueCreated': '继续已创建的对局',
+      'setup.recoveredConfirm': '你确认这就是刚才创建的新局吗？确认后，成功继续这局会清除“建局待确认”锁；取消则仍可继续这局，但保留原请求的待确认状态。',
       'wizard.modeHint': '免费试玩使用本地流程脚本；真实对局需要先保存模型地址、模型名和 API Key。',
       'wizard.mockTitle': '免费试玩',
       'wizard.mockHint': '不调用模型 · 不产生 API 费用',
       'wizard.realTitle': '真实对局',
-      'wizard.realHint': '使用下方配置的模型 · 按服务商用量计费',
+      'wizard.realHint': '使用已保存的模型 · 按服务商用量计费',
       'wizard.backLobby': '返回大厅',
       'wizard.keyReady': '模型与 API Key 已保存，可以继续选择板子。',
       'wizard.keyMissing': '真实对局需要先保存模型地址、模型名和 API Key；也可选免费试玩。',
@@ -177,7 +412,7 @@
       'rules.title': '规则开关',
       'rules.defaultHint': '默认 = 网易12人守卫局',
       'rules.nightOrder': '夜晚行动顺序',
-      'rules.nightOrderHint': '（默认按官方流程，通常不用改；展开可调整先后）',
+      'rules.nightOrderHint': '（使用本项目默认顺序；可展开调整，未在场的身份自动跳过）',
       'players.title': '玩家',
       'players.modePlay': '我当玩家（其余全是 AI）',
       'players.modeWatch': '纯观战（上帝视角看 AI 互杀）',
@@ -187,6 +422,25 @@
       'players.mock': 'Mock 试玩（不调用 API，随机脚本 AI，用于测试流程）',
       'players.aiNames': 'AI 玩家昵称',
       'players.randNames': '随机昵称',
+      'players.aiNameLabel': '{seat}号 AI 昵称', 'players.aiPersonaLabel': '{seat}号 AI 人格',
+      'players.aiNamePlaceholder': '填写{seat}号的昵称', 'players.aiPersonaPlaceholder': '留空使用名册人格；也可选择或自定义',
+      'players.keptNamePlaceholder': '原昵称已保留，可添加英文名', 'players.keptPersonaPlaceholder': '原人格已保留，可添加英文版本',
+      'players.aiOriginalKept': '原文已保留。可添加英文版本，或切回中文修改原文。',
+      'players.clearAiOriginal': '清除{seat}号原文',
+      'players.randomizeAiConfirm': '重新随机全部 AI 昵称？自定义昵称及其英文版本将被替换，人格设置保持不变。',
+      'players.aiNamesRandomized': 'AI 昵称已更新，人格设置保持不变。',
+      'roster.title': '本局 AI 来客', 'roster.configure': '配置来客',
+      'roster.summary': '{n}个座位 · {custom}个已定制', 'roster.confirm': 'AI 名单：{n}个座位，{custom}个已定制。开局后不可修改。',
+      'roster.randomSeat': '随机座位时，抽到你的那一席会使用你的昵称；该席 AI 配置仍保留在草稿中。',
+      'roster.fixedSeat': '你的固定座位不列入 AI 名单；切换座位不会删除已配置的来客。',
+      'roster.help': '按座位编辑昵称与发言风格。这里只准备来客，不分配身份或阵营。',
+      'roster.inherit': '使用来客默认性格', 'roster.needsEnglish': '待填写英文版本', 'roster.edit': '编辑{seat}号',
+      'roster.guest': '{seat}号来客', 'roster.back': '返回名单', 'roster.save': '保存来客',
+      'roster.discard': '放弃这个来客尚未保存的修改并返回名单？', 'roster.saved': '{seat}号来客已保存到开局草稿。',
+      'roster.styleOnly': '性格只影响表达方式，不代表身份或阵营，也不能改变规则与信息权限。',
+      'roster.language': '编辑语言', 'roster.languageZh': '中文', 'roster.languageEn': '英文',
+      'roster.persona': '发言风格', 'roster.custom': '自定义发言风格', 'roster.nameHint': '昵称最多20字，性格最多200字；昵称留空时自动安排。',
+      'roster.clearName': '清除原昵称及英文名', 'roster.clearPersona': '清除原性格及英文版本',
       'players.personaHint': '人格提示词可在下方高级选项为每个 AI 定制（可选）',
       'players.advanced': '高级：AI 人格设置',
       'start.button': '开始新局',
@@ -204,6 +458,10 @@
       'game.streamAria': '对局事件流',
       'god.title': '👁 上帝 / 开发者面板',
       'god.closeTitle': '关闭面板（返回玩家视角）',
+      'god.tools': '上帝工具',
+      'god.hideTools': '收起工具',
+      'god.returnPlayer': '返回玩家视角',
+      'god.toolsHint': '收起工具仍保留上帝视角。返回玩家视角才隐藏其他座位的私人信息。',
       'god.context': 'AI 上下文调试',
       'god.logs': '日志查看器',
       'god.allLevels': '全部级别',
@@ -215,6 +473,7 @@
 
       'pwa.offline': '⚠ 已断网：AI 需要联网才能行动，对局会停在这里；网络恢复后自动继续。',
       'pwa.update': '新版本可用 · 立即刷新',
+      'pwa.later': '稍后',
       'pwa.swFail': '离线能力注册失败（不影响正常使用）',
       'boot.loading': '⏳ 界面正在加载配置，请稍候…',
 
@@ -242,6 +501,214 @@
       'offline.retry': '重试',
     },
     en: {
+      "audio.title": "Sound & subtitles",
+      "audio.enabled": "Enable judge voice",
+      "audio.language": "Narration language",
+      "audio.languageChinese": "Chinese",
+      "audio.languageEnglish": "English",
+      "audio.narration": "Judge narration",
+      "audio.speech": "AI speech",
+      "audio.effects": "Sound effects",
+      "audio.music": "Background music",
+      "audio.futureTracks": "The first pack supports judge narration. AI voice, effects and music will use their separate volumes when their assets are added.",
+      "audio.missingPack": "Judge audio has not been imported. Subtitles remain available. No online voice service is called automatically.",
+      "audio.packReady": "{n} judge clips available in this language.",
+      "audio.englishOnly": "The English interface plays English audio only. Missing clips keep English subtitles.",
+      "audio.unlock": "Enable playback",
+      "audio.preview": "Preview judge voice",
+      "audio.pause": "Pause narration",
+      "audio.resume": "Resume narration",
+      "audio.skip": "Skip",
+      "audio.replay": "Replay",
+      "audio.saved": "Sound preferences saved to this player.",
+      "audio.conflict": "Sound preferences conflict with another edit. Your choices are retained; select them again to save.",
+      "audio.saveFailed": "Sound preferences were not saved. This player's saved settings have been restored.",
+      "audio.state.idle": "Waiting for a new public cue",
+      "audio.state.muted": "Sound off",
+      "audio.state.queued": "Narration queued",
+      "audio.state.loading": "Loading local audio…",
+      "audio.state.playing": "Narration playing",
+      "audio.state.paused": "Narration paused",
+      "audio.state.locked": "Select Enable playback to allow sound",
+      "audio.state.skipped": "Narration skipped",
+      "audio.state.failed": "Audio cannot play; the match is unaffected",
+      "audio.state.ended": "Narration complete",
+      "audio.reason.missing": "No audio in this language; subtitles are kept",
+      "audio.reason.stale": "An outdated cue was skipped",
+      "audio.reason.blocked": "The browser did not allow sound. Enable playback again",
+      "audio.cue.match-start": "The match has begun. Role cards have been dealt.",
+      "audio.cue.night-open": "Night has fallen. Please close your eyes.",
+      "audio.cue.day-open": "Day has dawned. Please open your eyes.",
+      "audio.cue.sheriff-open": "The Sheriff election now begins.",
+      "audio.cue.speech-open": "Daytime speeches now begin. Please speak in order.",
+      "audio.cue.vote-open": "Exile voting now begins.",
+      "audio.cue.pk-open": "The tied players will now give another speech.",
+      "audio.cue.night-admirer": "Admirer, please choose your target.",
+      "audio.cue.night-guard": "Guard, please choose whom to protect.",
+      "audio.cue.night-dreamer": "Dreamer, please choose your dream target.",
+      "audio.cue.night-wolfbeauty": "Wolf Beauty, please choose whom to charm.",
+      "audio.cue.night-crow": "Crow, please choose whom to curse.",
+      "audio.cue.night-wolf": "Werewolves, discuss and choose your attack target.",
+      "audio.cue.night-seer": "Seer, please choose whom to inspect.",
+      "audio.cue.night-witch": "Witch, please decide whether to use a potion.",
+      "audio.cue.peaceful-night": "It was a peaceful night. No player was eliminated.",
+      "audio.cue.deaths-announced": "The night's eliminations have been announced. Please check the record.",
+      "audio.cue.sheriff-join": "A player has joined the Sheriff election.",
+      "audio.cue.sheriff-decline": "A player has chosen not to run for Sheriff.",
+      "audio.cue.sheriff-withdraw": "A candidate has withdrawn.",
+      "audio.cue.sheriff-none": "No Sheriff was elected.",
+      "audio.cue.sheriff-elected": "The Sheriff has been elected.",
+      "audio.cue.badge-transfer": "The Sheriff's badge has been passed on.",
+      "audio.cue.badge-destroy": "The Sheriff's badge has been destroyed.",
+      "audio.cue.order-cw": "Please speak in clockwise order.",
+      "audio.cue.order-ccw": "Please speak in counterclockwise order.",
+      "audio.cue.explode": "A Werewolf has revealed themselves, interrupting the daytime round.",
+      "audio.cue.shoot-hit": "The shot target has been confirmed.",
+      "audio.cue.shoot-skip": "The player has chosen not to shoot.",
+      "audio.cue.duel": "The Knight has initiated a duel.",
+      "audio.cue.idiot-save": "The Fool has revealed their card, avoids this exile and loses their vote.",
+      "audio.cue.vote-results": "The votes are now public. Please check the voting record.",
+      "audio.cue.exile-tie": "The exile vote is tied. The tied players will speak again.",
+      "audio.cue.exile-none": "No player is exiled this round.",
+      "audio.cue.exile-result": "The exile result has been announced.",
+      "audio.cue.sheriff-tie": "The Sheriff vote is tied. The tied candidates will speak again.",
+      "audio.cue.sheriff-retie": "The Sheriff vote is tied again. No Sheriff is elected.",
+      "audio.cue.sheriff-candidates": "The Sheriff candidate list has been announced.",
+      "audio.cue.badge-swallowed": "The badge has been removed. This match will have no Sheriff.",
+      "audio.cue.election-interrupted": "The election was interrupted. Follow the next steps shown in the match record.",
+      "audio.cue.duel-win": "The duel succeeded. The target player is eliminated.",
+      "audio.cue.duel-fail": "The duel failed. The Knight is eliminated.",
+      "audio.cue.game-paused": "The match is paused. Progress has been kept.",
+      "audio.cue.game-ended": "The match has ended early.",
+      "audio.cue.good-win": "The Town wins. The match is over.",
+      "audio.cue.wolf-win": "The Werewolves win. The match is over.",
+      "audio.cue.draw": "The match is over with no winning faction.",
+      "audio.cue.sound-check": "Welcome to the Moonlit Council. The judge's voice is ready.",
+      'godstats.waiting': 'Waiting for match data…',
+      'godstats.decisions': 'Successful decisions', 'godstats.errors': 'Decision errors / streamed',
+      'godstats.input': 'Decision input tokens', 'godstats.output': 'Decision output tokens',
+      'godstats.cache': 'Cache hit {value}%', 'godstats.ttft': 'Time to first token', 'godstats.max': 'Max {value}s',
+      'godstats.tiers': 'Reasoning tiers', 'godstats.minimal': 'Minimal', 'godstats.low': 'Low', 'godstats.normal': 'Normal',
+      'godstats.high': 'High', 'godstats.critical': 'Critical', 'godstats.flat': 'By task',
+      'godstats.scheduler': 'Scheduler', 'godstats.queue': 'Queued {value}', 'godstats.busy': 'Busy', 'godstats.idle': 'Idle',
+      'godstats.active': 'Task in progress', 'godstats.wait': 'Wait {avg}ms / peak {max}ms',
+      'godstats.reservations': 'Reserved requests', 'godstats.sent': 'Dispatch attempts',
+      'godstats.outcomes': 'Succeeded / failed / cancelled', 'godstats.retries': 'Retries / protocol fallbacks',
+      'godstats.unknown': 'Interrupted / unknown usage', 'godstats.reported': 'Provider-reported tokens', 'godstats.estimated': 'Estimated tokens',
+      'godstats.tokens': 'Input {input} / output {output} / cached {cached}',
+      'godstats.scope': 'Decisions, memory, lessons and coach; excludes connection tests and translations. Estimates are not a bill.',
+      'godstats.legacy': 'Old records confirm at least {value} requests. Earlier failures and retries cannot be recovered.',
+      'godstats.storagePending': 'Ledger not saved. Saving must succeed before the next request.',
+      'home.emptyTitle': 'A new story awaits tonight',
+      'home.emptyResumeHint': 'No match to resume. Start a new match, then return here whenever you want to continue.',
+      'home.menuTitle': 'Open navigation menu',
+      'home.menuDialogTitle': 'Navigation menu', 'home.closeMenu': 'Close menu',
+      "home.wolfMark": "Moonlit wolf crest",
+      "home.brandSubtitle": "Moonlit Council · at a table with AI",
+      "home.newMatch": "New match",
+      "home.manageShort": "Manage ›",
+      "home.mobileCostHint": "Practice needs no key. Real matches use the model saved in Settings.",
+      "home.playerCenter": "Player center",
+      "home.mobileTitle": "AI Werewolf · Mobile",
+      "profiles.default": "Local player",
+      "profiles.loadingFailed": "Unable to load player",
+      "profiles.fallbackName": "Player {id}",
+      "common.loading": "Loading…",
+      'common.cancel': 'Cancel',
+      "m.navAria": "Main navigation",
+      "m.navMatches": "Matches",
+      "m.navReference": "Reference",
+      "m.navMe": "Me",
+      "entry.eyebrow": "NOCTURNE · MOONLIT COUNCIL",
+      "entry.verse": "The moon rises.\nYour story begins with a name.",
+      "entry.description": "Sit with AI guests of different personalities. Trust the evidence, not the loudest voice.",
+      "entry.title": "Who are you tonight?",
+      "entry.subtitle": "Choose a local player. No password needed.",
+      "entry.playersAria": "Local players",
+      "entry.current": "Local player · current",
+      "entry.local": "Local player",
+      "entry.enterAs": "Enter as {name}",
+      "entry.selectFirst": "Choose a player to enter",
+      "entry.manage": "Create or manage players",
+      "entry.note": "Records, notes and preferences stay on this device. Player switching is not a security boundary between device users.",
+      "entry.closeAria": "Close player chooser",
+      "settings.modelCategory": "Model & connection",
+      "settings.categoryAria": "Settings categories",
+      "settings.advanced": "Advanced configuration",
+      "settings.connectionUnchecked": "Connection not yet tested",
+      "api.addressShort": "Base URL",
+      "api.modelShort": "Main model",
+      "api.keyShort": "API key",
+      "icons.settings": "Settings",
+      "icons.codex": "Role codex",
+      "icons.rulebook": "Rulebook",
+      "icons.card": "Role card",
+      "icons.lang": "Switch language",
+      "icons.aiCast": "AI guest register",
+      "icons.mobile": "Mobile",
+      "icons.notes": "Private notes",
+      "icons.god": "Game master panel",
+      "icons.inspect": "Inspect",
+      "icons.ring": "Round table view",
+      "icons.list": "List view",
+      "icons.start": "Start game",
+      "icons.resume": "Resume match",
+      "icons.game": "Match",
+      "icons.speech": "Speech",
+      "icons.players": "Player",
+      "icons.tag": "Note marker",
+      "icons.home": "Back to lobby",
+      "icons.end": "End match",
+      "icons.trash": "Trash",
+      "icons.import": "Import",
+      "icons.summary": "Match summary",
+      "icons.coach": "AI review",
+      "icons.task": "Task",
+      "icons.strategy": "Strategy reference",
+      "icons.undo": "Undo",
+      "icons.timeline": "Timeline",
+      "icons.close": "Close",
+      "icons.back": "Back",
+      "icons.finish": "Results",
+      "icons.duel": "Duel",
+      "icons.explode": "Self-destruct",
+      "icons.antidote": "Antidote",
+      "icons.poison": "Poison",
+      "icons.sheriff": "Run for sheriff",
+      "icons.withdraw": "Withdraw",
+      "icons.edit": "Edit player",
+      "icons.create": "Create player",
+      "avatars.scholar": "Scholar",
+      "avatars.hunter": "Hunter",
+      "avatars.seer": "Oracle",
+      "avatars.wolf": "Wolf",
+      "avatars.witch": "Witch",
+      "avatars.night": "Night",
+      "avatars.candle": "Candle",
+      "avatars.mask": "Mask",
+      'common.unavailable': 'Text unavailable',
+      'common.languageSwitch': 'Switch language (currently English)',
+      'preferences.saved': 'Saved to the current profile ✓',
+      'preferences.failed': 'Preferences were not saved and have been restored. Please retry.',
+      'preferences.conflict': 'Another window changed the same preference. Review it and save again.',
+      'errors.REQUEST_FAILED': 'The request failed. Please retry.',
+      'errors.BAD_REQUEST': 'The request is invalid. Check your input.',
+      'errors.UNAUTHORIZED': 'Authentication failed. Check your credentials and permissions.',
+      'errors.FORBIDDEN': 'You do not have permission to perform this action.',
+      'errors.NOT_FOUND': 'This content does not exist or has been removed.',
+      'errors.CONFLICT': 'The content or game state has changed. Refresh and retry.',
+      'errors.PAYLOAD_TOO_LARGE': 'The file or request exceeds the size limit.',
+      'errors.UNSUPPORTED_MEDIA_TYPE': 'This file format is not supported.',
+      'errors.RATE_LIMITED': 'Too many requests. Please try again later.',
+      'errors.INTERNAL_ERROR': 'The service encountered an error. Please try again later.',
+      'errors.UPSTREAM_ERROR': 'The model service is temporarily unavailable. Please retry.',
+      'errors.UNAVAILABLE': 'The service is temporarily unavailable. Please try again later.',
+      'errors.TIMEOUT': 'The request timed out. Please retry.',
+      'errors.BOARD_INVALID': 'The board composition is invalid. Check the role counts.',
+      'errors.PLAYER_COUNT_MISMATCH': 'The player count ({actual}) does not match the board ({expected}).',
+      'errors.TOO_MANY_HUMANS': 'At most {limit} human player is allowed.',
+      'errors.MODEL_KEY_REQUIRED': 'Configure a model and API key first, or choose free practice.',
+      'errors.MODEL_BINDING_INVALID': 'The endpoint or credentials have changed. Save the API key again.',
       'home.kicker': 'Moonlit Council',
       'home.brand': 'AI Werewolf',
       'home.navAria': 'History, references and settings',
@@ -259,6 +726,36 @@
       'home.wizardDescription': 'Choose the mode and model first, then the board and your seat.',
       'home.appearanceTitle': 'Appearance and text size',
       'wizard.modeTitle': 'Choose a match mode first',
+      'setup.mode': 'Mode preparation',
+      'setup.contentLocale': 'AI speech language',
+      'setup.contentLocaleHint': 'Fixed when created. Changing the interface language later will not rewrite this match’s speech or memory.',
+      'setup.contentChinese': 'Chinese',
+      'setup.contentEnglish': 'English',
+      'wizard.stepMode': '1 Mode preparation',
+      'setup.board': 'Board & rules',
+      'setup.participation': 'Participation & seat',
+      'setup.reviewNext': 'Next: review match',
+      'setup.submitting': 'Preparing or submitting…',
+      'setup.draftRestored': 'This profile’s setup draft has been restored.',
+      'setup.draftUnavailable': 'Local storage is unavailable. This setup draft cannot be saved.',
+      'setup.draftRepaired': 'Invalid draft fields were restored to safe defaults. Review the board and rules before continuing.',
+      'setup.bindingInvalid': 'Repair the invalid binding in Model & connection. Practice will not be selected automatically.',
+      'setup.modelSaved': 'Saved model: {model}. Saving does not verify the connection.',
+      'setup.configReadFailed': 'Could not read model settings: {error}',
+      'setup.invalidBoard': 'Check the player count and number of wolves.',
+      'setup.defaultName': 'Me',
+      'setup.unknownTitle': 'Creation result needs review',
+      'setup.unknownResult': 'The creation response was lost; a match may already exist. Repeat submission is locked. Check this profile’s matches before deciding whether to retry.',
+      'setup.lookupFailed': 'The match lookup failed. Reconnect and look up again; retry remains locked.',
+      'setup.lookupDone': 'Loaded {n} matches for this profile. The count alone cannot identify this request.',
+      'setup.lookupAgain': 'Look up again',
+      'setup.checkMatches': 'View this profile’s matches',
+      'setup.allowRetry': 'No new match found: unlock',
+      'setup.retryConfirm': 'Have you checked this profile’s matches and confirmed this request did not create one? You must review setup again after unlocking. An incorrect decision can still create a duplicate.',
+      'setup.retryReady': 'Explicitly unlocked. Review setup again before creating a match.',
+      'setup.startFailed': 'A match was created, but its start is unconfirmed. Use Continue in the lobby; do not create another match. {error}',
+      'setup.continueCreated': 'Continue the created match',
+      'setup.recoveredConfirm': 'Is this the match you just created? Confirming clears the pending-creation lock after successfully continuing this match. Cancel keeps the original request unresolved, but still allows you to continue this match.',
       'wizard.modeHint': 'Free practice uses local scripts. Real matches require a saved model URL, model name and API key.',
       'wizard.mockTitle': 'Free practice',
       'wizard.mockHint': 'No model calls · no API charges',
@@ -323,7 +820,7 @@
   'codex.title': 'Role codex',
   'codex.secThird': '❓ Third party (camp follows a target)',
   'codex.pageOf': 'Page {p} of {t}',
-  'codex.pageOfFaction': '{i}/{n} in faction · page {p} of {t}',
+  'codex.pageOfFaction': '{i}/{n} in faction · {t} pages total',
   'codex.catThird': 'Third',
   'codex.chipDynamic': '🔗 Wins with the beloved',
   'codex.dynamicNote': 'Camp is not fixed: it counts as a villager before binding, then follows the beloved — win with wolves if they are a wolf, with the good side otherwise (the seer always sees you as good).',
@@ -403,7 +900,7 @@
       'rules.title': 'Rule switches',
       'rules.defaultHint': 'default = NetEase 12-player guard board',
       'rules.nightOrder': 'Night action order',
-      'rules.nightOrderHint': '(official order by default; expand to reorder)',
+      'rules.nightOrderHint': '(project default; expand to reorder; absent roles are skipped)',
       'players.title': 'Players',
       'players.modePlay': 'I play (everyone else is AI)',
       'players.modeWatch': 'Spectate (god view, AI vs AI)',
@@ -413,6 +910,25 @@
       'players.mock': 'Mock run (no API calls, scripted random AI, for testing the flow)',
       'players.aiNames': 'AI nicknames',
       'players.randNames': 'Randomize names',
+      'players.aiNameLabel': 'AI name · Seat {seat}', 'players.aiPersonaLabel': 'AI persona · Seat {seat}',
+      'players.aiNamePlaceholder': 'Name for Seat {seat}', 'players.aiPersonaPlaceholder': 'Leave blank for the guest persona, or choose / write your own',
+      'players.keptNamePlaceholder': 'Original name kept; add an English name', 'players.keptPersonaPlaceholder': 'Original persona kept; add an English version',
+      'players.aiOriginalKept': 'Original kept. Add an English version, or switch to Chinese to edit the original.',
+      'players.clearAiOriginal': 'Clear original · Seat {seat}',
+      'players.randomizeAiConfirm': 'Randomize every AI name? Custom names and their English versions will be replaced. Personas will stay unchanged.',
+      'players.aiNamesRandomized': 'AI names updated. Personas are unchanged.',
+      'roster.title': 'AI guests for this match', 'roster.configure': 'Configure guests',
+      'roster.summary': '{n} seats · {custom} customized', 'roster.confirm': 'AI roster: {n} seats, {custom} customized. Locked after creation.',
+      'roster.randomSeat': 'Your drawn seat uses your nickname. Its AI configuration stays in this draft.',
+      'roster.fixedSeat': 'Your fixed seat is not listed as an AI. Changing seats keeps every guest configuration.',
+      'roster.help': 'Edit a seat’s name and speaking style. This prepares guests, not roles or factions.',
+      'roster.inherit': 'Use the guest’s default persona', 'roster.needsEnglish': 'English version needed', 'roster.edit': 'Edit · {seat}',
+      'roster.guest': 'Guest · Seat {seat}', 'roster.back': 'Back to roster', 'roster.save': 'Save guest',
+      'roster.discard': 'Discard this guest’s unsaved changes and return to the roster?', 'roster.saved': 'Guest for Seat {seat} saved to your setup draft.',
+      'roster.styleOnly': 'Personas change speaking style, not roles, factions, rules or information access.',
+      'roster.language': 'Editing language', 'roster.languageZh': 'Chinese', 'roster.languageEn': 'English',
+      'roster.persona': 'Speaking style', 'roster.custom': 'Custom speaking style', 'roster.nameHint': 'Up to 20 characters for names and 200 for personas. A blank name is assigned automatically.',
+      'roster.clearName': 'Clear original name and English name', 'roster.clearPersona': 'Clear original persona and English version',
       'players.personaHint': 'You can customise each AI persona in the advanced section below (optional)',
       'players.advanced': 'Advanced: AI personas',
       'start.button': '🎮 Start game',
@@ -430,6 +946,10 @@
       'game.streamAria': 'Game event stream',
       'god.title': '👁 God / developer panel',
       'god.closeTitle': 'Close panel (back to player view)',
+      'god.tools': 'God tools',
+      'god.hideTools': 'Hide tools',
+      'god.returnPlayer': 'Return to player view',
+      'god.toolsHint': 'Hiding tools keeps God view. Return to player view to hide other seats’ private information.',
       'god.context': 'AI context debug',
       'god.logs': 'Log viewer',
       'god.allLevels': 'All levels',
@@ -441,6 +961,7 @@
 
       'pwa.offline': '⚠ Offline: the AI needs the network to act, so the game is paused here. It resumes automatically once you are back online.',
       'pwa.update': 'Update available · reload',
+      'pwa.later': 'Later',
       'pwa.swFail': 'Offline support failed to register (the app still works)',
       'boot.loading': '⏳ Loading configuration, please wait…',
 
@@ -469,48 +990,662 @@
     },
   };
 
+  // Account flows share the same vocabulary on both clients. Technical ids and source text are not rewritten.
+  Object.assign(DICT['zh-CN'], {
+    'phase.setup': '开局', 'phase.night': '夜晚', 'phase.dawn': '天亮', 'phase.sheriff': '警长竞选',
+    'phase.speech': '白天发言', 'phase.vote': '放逐投票', 'phase.pk': 'PK 环节', 'phase.over': '结算',
+    'profile.text': '{text}', 'profile.name': '{name}', 'profile.current': '（当前）', 'profile.archived': '（已归档）',
+    'profile.noneSelected': '尚未选择档案。', 'profile.bioEmpty': '简介还没写（点「编辑资料」补上）',
+    'profile.bioUnavailable': '暂无英文简介；原文已保留。', 'profile.created': '创建于 {date}', 'profile.archivedOn': '归档于 {date}',
+    'profile.switch': '切换玩家档案', 'profile.currentLabel': '当前档案', 'profile.manage': '档案列表…',
+    'profile.listTitle': '👤 我的档案', 'profile.createTitle': '新建档案', 'profile.editTitle': '编辑档案',
+    'profile.edit': '编辑资料', 'profile.use': '选用', 'profile.archive': '归档', 'profile.restore': '恢复',
+    'profile.delete': '删除…', 'profile.export': '导出', 'profile.import': '导入', 'profile.create': '创建',
+    'profile.new': '＋ 新建档案', 'profile.back': '返回', 'profile.archiveDone': '已归档 ✓',
+    'profile.localHint': '同一台设备可以建多个玩家档案：战绩、笔记、AI 经验池互相隔离。API 配置是整台设备共享的，切换档案不会改动它。档案的唯一身份是 UUID，昵称允许重名。',
+    'profile.deviceHint': '这些档案用于同一设备的数据分类，不是密码保护。手机浏览器连接电脑服务时，读写的是电脑那份数据。',
+    'profile.archiveConfirm': '归档「{name}」？归档后从选择器隐藏，战绩与笔记保留，可随时恢复。',
+    'profile.archiveReadFailed': '读取「{name}」的进行中对局失败：{error}\n为避免丢掉进行中的对局，已取消本次归档。',
+    'profile.deleteConfirm': '将「{name}」移入回收站？战绩、笔记与经验池保留，本期不自动清空。建议先导出备份。',
+    'profile.archiveFailed': '归档失败：{error}', 'profile.restoreFailed': '恢复失败：{error}', 'profile.deleteFailed': '删除失败：{error}',
+    'profile.nickname': '昵称（1–20 字）', 'profile.bio': '简介（选填，最多 100 字）', 'profile.nameRequired': '昵称不能为空',
+    'profile.changed': '档案刚被别处修改过，请返回后重新进入再试。',
+    'profile.originalHint': '中英文资料分别保存。英文环境编辑英文显示名和简介，不会覆盖中文原文；切换语言保留草稿。',
+    'profile.englishName': '英文显示名（选填，最多 20 字符）', 'profile.englishBio': '英文简介（选填，最多 100 字符）',
+    'profile.save': '保存资料',
+    'profile.editEnglish': '编辑英文资料', 'profile.englishNamePlaceholder': '如 Moonlight；留空使用安全显示名',
+    'profile.englishBioPlaceholder': '添加英文简介；中文原文会保留',
+    'profile.englishInvalid': '英文显示名和简介不能包含中文或控制字符，草稿已保留。',
+    'profile.bioStale': '原文已经更新，英文简介待复核。旧英文稿仍保留。',
+    'profile.confirmEnglishBio': '确认英文简介仍适用',
+    'profile.editOriginal': '切换中文并编辑原文', 'profile.editNeedsChinese': '中文原文请在中文编辑环境保存，草稿已保留。',
+    'profile.exportCurrent': '导出当前档案', 'profile.importPackage': '导入档案包', 'profile.archiveCurrent': '归档当前档案',
+    'profile.exportHint': '导出「{name}」为档案包（含战绩/笔记）', 'profile.pickFirst': '先选一个档案',
+    'profile.dataHint': '删除只是移入回收站，数据保留；导入新建 UUID，不覆盖现有档案。',
+    'profile.recoveryHint': '待清理恢复记录（导入中断后留下的中间文件）',
+    'profile.stats': '统计概览', 'profile.unfinished': '进行中', 'profile.finished': '最近完成',
+    'profile.noUnfinished': '没有进行中的对局。回「大厅」开一局吧。', 'profile.noFinished': '还没有已结束的对局。',
+    'profile.recentCount': '共 {total} 局已结束，这里展示最近 {shown} 局。', 'profile.allGames': '全部对局…',
+    'profile.readFailed': '{label}读取失败：{error}', 'profile.day': '第 {day} 天', 'profile.continue': '继续', 'profile.history': '历史',
+    'profile.wolfWon': '狼阵营胜', 'profile.goodWon': '好人阵营胜', 'profile.draw': '平局', 'profile.ended': '已结束', 'profile.endedEarly': '提前结束',
+    'profile.prefsSaved': '已保存到当前档案 ✓', 'profile.prefsFailed': '偏好保存失败已回退：{error}',
+    'profile.prefsConflict': '偏好冲突：另一窗口修改了同一字段。无冲突字段已保存，冲突草稿保留，请重新选择后再保存。',
+    'profile.switchConfirm': '{reason}\n\n仍要切换档案吗？未保存内容仍归原档案。',
+    'recovery.checking': '检查中…', 'recovery.retry': '重试清理', 'recovery.none': '没有待清理的恢复记录 ✓',
+    'recovery.remaining': '仍有 {n} 条待清理（残留文件被占用）', 'recovery.count': '有 {n} 条待清理恢复记录',
+    'recovery.failed': '重试失败：{error}', 'recovery.unavailable': '恢复记录不可用（需管理会话）',
+    'trash.title': '回收站', 'trash.count': '回收站（{n}）', 'trash.readFailedLabel': '回收站（读取失败）',
+    'trash.loading': '正在读取回收区…', 'trash.empty': '回收区是空的。删除的档案会移到这里，数据保留，可随时恢复。',
+    'trash.hint': '删除档案只是移入回收区，战绩、笔记与经验池保留。恢复后即可使用。',
+    'trash.deleted': '已删除', 'trash.incomplete': '删除未完成（数据仍在回收区）', 'trash.unknownState': '状态未知（{state}）',
+    'trash.deletedOn': '删除于 {date}', 'trash.unknownTime': '删除时间未知', 'trash.missing': '数据目录已不在回收区，无法恢复',
+    'trash.notRestorable': '不可恢复', 'trash.back': '← 返回档案列表', 'trash.restoring': '正在恢复「{name}」…',
+    'trash.restored': '✓ 已恢复「{name}」：档案可用，战绩、笔记与经验池都在。',
+    'trash.readFailed': '回收区读取失败：{error}', 'trash.failed': '✗ 恢复失败：{error}',
+    'trash.notFound': '回收区已找不到该记录，可能已在另一窗口恢复。列表已刷新。',
+    'trash.conflict': '目标档案位置已被占用，恢复已中止以免覆盖数据。', 'trash.rejected': '恢复请求被拒绝：{error}',
+    'switch.confirm': '本窗口还有未保存的资料或笔记，切换档案前需要确认。',
+    'switch.defer': '另一个窗口切换了当前档案：本窗口未保存的草稿已保留，仍归原档案。',
+    'switch.unfinished': '该档案还有 {n} 局未结束，不能归档或删除。请先回到该档案结束或显式终止对局。',
+    'switch.last': '最后一个可用档案不能归档（可先新建一个）',
+    'stats.none': '暂无', 'stats.real': '真实对局', 'stats.rate': '胜率', 'stats.wins': '胜场', 'stats.details': '查看战绩明细与统计口径',
+    'stats.draws': ' {n} 平/不可判定',
+    'stats.aggregate': '真实对局 {real} 局（胜率分母 {decided} 局）· {wins} 胜 {losses} 负{draws} · 胜率 {rate} · 试玩 {mock} · 观战 {spectate} · 终止 {terminated} · 存档合计 {total}',
+    'avatar.hint': '使用内置徽记，或从设备选择图片裁成正方形。图片只保存在这台设备上。',
+    'avatar.builtinLabel': '内置头像 {name}', 'avatar.pending': '已裁好新图片 · 点「保存」后生效',
+    'avatar.useAfterSave': '保存后改用内置徽记「{name}」', 'avatar.customCurrent': '当前使用自定义头像', 'avatar.builtinCurrent': '当前使用内置徽记「{name}」',
+    'avatar.pick': '选择图片…', 'avatar.pickAgain': '重新选择图片…', 'avatar.useBuiltin': '改用内置头像', 'avatar.builtin': '内置头像', 'avatar.delete': '删除自定义头像',
+    'avatar.fallbackHint': '当前显示自定义头像；内置徽记「{name}」是删除图片后的回退。',
+    'avatar.builtinHint': '内置头像只作区分，不上传图片，不影响战绩与笔记。',
+    'avatar.deleteConfirm': '删除自定义头像？删除后改用「{name}」徽记，本机图片文件会移除，聊天与战绩不受影响。',
+    'avatar.deleteFailed': '删除头像失败：{error}（原头像保持不变）',
+    'avatar.cropTitle': '裁切头像', 'avatar.cropHint': '拖动调整位置，用 ＋ / － 缩放。裁成 {size}×{size} 正方形，不拉伸变形。',
+    'avatar.cropAria': '裁切区域：拖动可调整位置', 'avatar.square': '方形', 'avatar.round': '圆形', 'avatar.confirmCrop': '确认裁切',
+    'avatar.zoomIn': '放大', 'avatar.zoomOut': '缩小', 'avatar.encoding': '正在生成头像…',
+    'avatar.errorType': '只支持 PNG / JPEG / WebP 图片（当前：{type}）', 'avatar.errorEmpty': '图片是空文件（0 字节），请重新选择',
+    'avatar.errorBig': '图片超过 10 MiB（实际 {size} MiB），请先压缩或换一张',
+    'avatar.errorDecode': '图片无法解码，文件可能损坏或不是真正的 PNG / JPEG / WebP。',
+    'avatar.errorDecoder': '浏览器不支持本地图片解码，无法裁切头像。', 'avatar.errorDims': '图片尺寸异常（{w}×{h}），无法裁切',
+    'avatar.errorLargeDims': '图片尺寸 {w}×{h} 超过 {limit}px 上限，请先缩小。',
+    'avatar.errorEncode': '图片编码失败，原头像保持不变。', 'avatar.errorEncodedEmpty': '编码后的图片是空的，请换图重试。',
+    'avatar.errorEncodedBig': '请选择更简单的图片或重新裁切',
+    'common.unknownError': '未知错误', 'common.untranslated': '暂无英文内容；原文已保留。',
+  });
+  Object.assign(DICT.en, {
+    'phase.setup': 'Setup', 'phase.night': 'Night', 'phase.dawn': 'Dawn', 'phase.sheriff': 'Sheriff election',
+    'phase.speech': 'Day speeches', 'phase.vote': 'Exile vote', 'phase.pk': 'PK round', 'phase.over': 'Results',
+    'profile.text': '{text}', 'profile.name': '{name}', 'profile.current': ' · current', 'profile.archived': ' · archived',
+    'profile.noneSelected': 'No player selected.', 'profile.bioEmpty': 'No bio yet. Choose Edit profile to add one.',
+    'profile.bioUnavailable': 'No English bio yet. The original is preserved.', 'profile.created': 'Created {date}', 'profile.archivedOn': 'Archived {date}',
+    'profile.switch': 'Switch player', 'profile.currentLabel': 'Current player', 'profile.manage': 'Player list…',
+    'profile.listTitle': '👤 Local players', 'profile.createTitle': 'Create player', 'profile.editTitle': 'Edit player',
+    'profile.edit': 'Edit profile', 'profile.use': 'Use', 'profile.archive': 'Archive', 'profile.restore': 'Restore',
+    'profile.delete': 'Delete…', 'profile.export': 'Export', 'profile.import': 'Import', 'profile.create': 'Create',
+    'profile.new': '＋ Create player', 'profile.back': 'Back', 'profile.archiveDone': 'Archived ✓',
+    'profile.localHint': 'Keep separate records, notes and AI memory for local players on this device. Model settings are shared. Player IDs are unique; names may be repeated.',
+    'profile.deviceHint': 'These are local data profiles, not password-protected accounts. A phone connected to the desktop service uses the desktop’s data.',
+    'profile.archiveConfirm': 'Archive “{name}”? It will leave the chooser. Records and notes are kept, and you can restore it later.',
+    'profile.archiveReadFailed': 'Could not check unfinished matches for “{name}”: {error}\nArchiving was cancelled to protect those matches.',
+    'profile.deleteConfirm': 'Move “{name}” to the trash? Records, notes and AI memory are kept. Trash is not cleared automatically. Export a backup first if needed.',
+    'profile.archiveFailed': 'Could not archive: {error}', 'profile.restoreFailed': 'Could not restore: {error}', 'profile.deleteFailed': 'Could not delete: {error}',
+    'profile.nickname': 'Nickname (1–20 characters)', 'profile.bio': 'Bio (optional, up to 100 characters)', 'profile.nameRequired': 'Enter a nickname.',
+    'profile.changed': 'This player was changed in another window. Go back and reopen it before saving.',
+    'profile.originalHint': 'English names and bios are saved separately. Editing them never replaces the Chinese original. Switching languages keeps both drafts.',
+    'profile.englishName': 'English display name (optional, up to 20 characters)', 'profile.englishBio': 'English bio (optional, up to 100 characters)',
+    'profile.save': 'Save profile',
+    'profile.editEnglish': 'Edit English version', 'profile.englishNamePlaceholder': 'e.g. Moonlight; leave blank for a safe display name',
+    'profile.englishBioPlaceholder': 'Add an English bio; the original stays intact',
+    'profile.englishInvalid': 'English names and bios must not contain Chinese text or control characters. Your draft is kept.',
+    'profile.bioStale': 'The original changed. Review the English bio; the previous copy is kept.',
+    'profile.confirmEnglishBio': 'Confirm this English bio still applies',
+    'profile.editOriginal': 'Switch to Chinese to edit original', 'profile.editNeedsChinese': 'Save Chinese source text in the Chinese editing environment. Your draft is kept.',
+    'profile.exportCurrent': 'Export this player', 'profile.importPackage': 'Import player package', 'profile.archiveCurrent': 'Archive this player',
+    'profile.exportHint': 'Export “{name}” with records and notes', 'profile.pickFirst': 'Select a player first',
+    'profile.dataHint': 'Deleted players stay in the trash. Imports receive new IDs and never overwrite existing players.',
+    'profile.recoveryHint': 'Pending cleanup from interrupted imports',
+    'profile.stats': 'Record overview', 'profile.unfinished': 'Unfinished', 'profile.finished': 'Recently finished',
+    'profile.noUnfinished': 'No unfinished matches. Start a match from the lobby.', 'profile.noFinished': 'No finished matches yet.',
+    'profile.recentCount': '{total} finished matches; showing the latest {shown}.', 'profile.allGames': 'All matches…',
+    'profile.readFailed': 'Could not load {label}: {error}', 'profile.day': 'Day {day}', 'profile.continue': 'Resume', 'profile.history': 'History',
+    'profile.wolfWon': 'Wolves won', 'profile.goodWon': 'Good faction won', 'profile.draw': 'Draw', 'profile.ended': 'Finished', 'profile.endedEarly': 'Ended early',
+    'profile.prefsSaved': 'Saved to this player ✓', 'profile.prefsFailed': 'Preferences reverted after a save failure: {error}',
+    'profile.prefsConflict': 'Another window changed the same preference. Other changes were saved; your conflicting draft is kept. Choose that preference again to retry.',
+    'profile.switchConfirm': '{reason}\n\nSwitch player anyway? Unsaved content still belongs to the original player.',
+    'recovery.checking': 'Checking…', 'recovery.retry': 'Retry cleanup', 'recovery.none': 'No pending recovery cleanup ✓',
+    'recovery.remaining': '{n} records still need cleanup; files may be in use.', 'recovery.count': '{n} recovery records need cleanup',
+    'recovery.failed': 'Cleanup failed: {error}', 'recovery.unavailable': 'Recovery records unavailable; a management session is required.',
+    'trash.title': 'Trash', 'trash.count': 'Trash ({n})', 'trash.readFailedLabel': 'Trash (could not load)',
+    'trash.loading': 'Loading trash…', 'trash.empty': 'Trash is empty. Deleted players appear here with their data intact and can be restored.',
+    'trash.hint': 'Deleted players keep their records, notes and AI memory. Restore them to use them again.',
+    'trash.deleted': 'Deleted', 'trash.incomplete': 'Deletion incomplete; data remains in trash', 'trash.unknownState': 'Unknown state ({state})',
+    'trash.deletedOn': 'Deleted {date}', 'trash.unknownTime': 'Deletion time unknown', 'trash.missing': 'The data folder is no longer in the trash and cannot be restored.',
+    'trash.notRestorable': 'Unavailable', 'trash.back': '← Back to players', 'trash.restoring': 'Restoring “{name}”…',
+    'trash.restored': '✓ Restored “{name}”. Records, notes and AI memory are intact; the player is ready to use.',
+    'trash.readFailed': 'Could not load trash: {error}', 'trash.failed': '✗ Restore failed: {error}',
+    'trash.notFound': 'This record is no longer in the trash. Another window may have restored it. The list has been refreshed.',
+    'trash.conflict': 'The destination already exists. Restore was stopped to avoid overwriting data.', 'trash.rejected': 'Restore request rejected: {error}',
+    'switch.confirm': 'This window has unsaved profile changes or notes. Confirm before switching players.',
+    'switch.defer': 'Another window switched players. This window’s draft is kept and still belongs to the original player.',
+    'switch.unfinished': 'This player has {n} unfinished matches and cannot be archived or deleted. Finish or explicitly end those matches first.',
+    'switch.last': 'The last available player cannot be archived. Create another player first.',
+    'stats.none': 'No data', 'stats.real': 'Real matches', 'stats.rate': 'Win rate', 'stats.wins': 'Wins', 'stats.details': 'Record details and counting rules',
+    'stats.draws': ' · {n} drawn/unjudged',
+    'stats.aggregate': 'Real matches {real} (win-rate denominator {decided}) · {wins} wins, {losses} losses{draws} · win rate {rate} · practice {mock} · spectated {spectate} · ended early {terminated} · saved matches {total}',
+    'avatar.hint': 'Use a crest, or crop an image from your device into a square. Images stay on this device.',
+    'avatar.builtinLabel': 'Built-in avatar {name}', 'avatar.pending': 'New image cropped · save to apply',
+    'avatar.useAfterSave': 'Will use the “{name}” crest after saving', 'avatar.customCurrent': 'Using a custom avatar', 'avatar.builtinCurrent': 'Using the “{name}” crest',
+    'avatar.pick': 'Choose image…', 'avatar.pickAgain': 'Choose another image…', 'avatar.useBuiltin': 'Use a crest instead', 'avatar.builtin': 'Use crest', 'avatar.delete': 'Delete custom avatar',
+    'avatar.fallbackHint': 'Your custom image is shown. The “{name}” crest is the fallback after removing it.',
+    'avatar.builtinHint': 'Crests help identify players. They do not upload images or change records and notes.',
+    'avatar.deleteConfirm': 'Delete the custom avatar? The “{name}” crest will replace it and the local image file will be removed. Chats and records are unaffected.',
+    'avatar.deleteFailed': 'Could not delete avatar: {error}. The existing avatar is unchanged.',
+    'avatar.cropTitle': 'Crop avatar', 'avatar.cropHint': 'Drag to reposition; use ＋ / － to zoom. The result is a {size}×{size} square without stretching.',
+    'avatar.cropAria': 'Crop area: drag to reposition', 'avatar.square': 'Square', 'avatar.round': 'Circle', 'avatar.confirmCrop': 'Use this crop',
+    'avatar.zoomIn': 'Zoom in', 'avatar.zoomOut': 'Zoom out', 'avatar.encoding': 'Preparing avatar…',
+    'avatar.errorType': 'Use a PNG, JPEG or WebP image (received: {type}).', 'avatar.errorEmpty': 'The image is empty (0 bytes). Choose another file.',
+    'avatar.errorBig': 'The image exceeds 10 MiB ({size} MiB). Compress it or choose another image.',
+    'avatar.errorDecode': 'The image cannot be decoded. It may be damaged or not a real PNG, JPEG or WebP.',
+    'avatar.errorDecoder': 'This browser cannot decode local images, so avatar cropping is unavailable.', 'avatar.errorDims': 'Invalid image dimensions ({w}×{h}).',
+    'avatar.errorLargeDims': 'Image dimensions {w}×{h} exceed the {limit}px limit. Resize the image first.',
+    'avatar.errorEncode': 'Could not encode the image. The existing avatar is unchanged.', 'avatar.errorEncodedEmpty': 'The encoded image is empty. Choose another image.',
+    'avatar.errorEncodedBig': 'Choose a simpler image or adjust the crop.',
+    'common.unknownError': 'Unknown error', 'common.untranslated': 'No English version yet. The original is preserved.',
+  });
+
+  Object.assign(DICT['zh-CN'], {
+    'transfer.started': '已发起下载 —— 浏览器无法确认文件是否已保存，请到浏览器的下载目录确认。',
+    'transfer.saved': '已保存到：{path}', 'transfer.selectedLocation': '已选位置（路径原文已保留）',
+    'transfer.cancelled': '已取消导出（没有写入任何文件）。', 'transfer.failed': '导出失败：{error}',
+    'transfer.badUrl': '导出地址不合法（只允许本机档案导出端点）',
+    'transfer.busy': '已有一次导出正在进行，请先完成系统保存界面',
+    'transfer.parseFailed': '无法解析系统导出结果：{error}', 'transfer.opened': '已打开系统保存界面；选择位置后会显示保存结果。',
+    'transfer.unknownSize': '未知大小', 'transfer.unnamed': '（未命名）',
+    'transfer.previewTitle': '导入预览（尚未写入任何数据）：', 'transfer.previewPlayer': '档案：{name}',
+    'transfer.previewGames': '已结束对局：{n} 局（ID 会重新生成，不覆盖现有对局）', 'transfer.previewNotes': '笔记：{n} 份',
+    'transfer.previewReviews': '已完成点评：{n} 份（生成中的任务不会导入）',
+    'transfer.previewSize': '包大小：{size}', 'transfer.previewLimit': '⚠ 这个包超过 {size} 上限，服务端多半会拒收。',
+    'transfer.previewConfirm': '进行中的对局不会包含在包内。确认导入？',
+    'transfer.invalidJson': '文件不是合法 JSON', 'transfer.invalidPackage': '包校验失败：{error}',
+    'transfer.importFailed': '导入失败：{error}',
+    'transfer.imported': '导入完成：{n} 局已归入新档案「{name}」（副本，原档案未改动）',
+    'transfer.cleanupPending': '另有历史导入残留未清理，请在设置中检查恢复记录。',
+  });
+  Object.assign(DICT.en, {
+    'transfer.started': 'Download started. The browser cannot confirm whether the file was saved; check your downloads folder.',
+    'transfer.saved': 'Saved to: {path}', 'transfer.selectedLocation': 'Selected location (original path preserved)',
+    'transfer.cancelled': 'Export cancelled. No files were written.', 'transfer.failed': 'Export failed: {error}',
+    'transfer.badUrl': 'Invalid export URL. Only local player export endpoints are allowed.',
+    'transfer.busy': 'An export is already in progress. Finish the system save dialog first.',
+    'transfer.parseFailed': 'Could not parse the system export result: {error}', 'transfer.opened': 'System save dialog opened. Choose a location to see the result.',
+    'transfer.unknownSize': 'Unknown size', 'transfer.unnamed': '(unnamed)',
+    'transfer.previewTitle': 'Import preview (no data has been written):', 'transfer.previewPlayer': 'Player: {name}',
+    'transfer.previewGames': 'Finished matches: {n} (new IDs will be created; existing matches will not be overwritten)', 'transfer.previewNotes': 'Notes: {n}',
+    'transfer.previewReviews': 'Completed reviews: {n} (in-flight tasks are not imported)',
+    'transfer.previewSize': 'Package size: {size}', 'transfer.previewLimit': '⚠ This package exceeds the {size} limit and the server may reject it.',
+    'transfer.previewConfirm': 'Unfinished matches are not included. Import this package?',
+    'transfer.invalidJson': 'The file is not valid JSON.', 'transfer.invalidPackage': 'Package validation failed: {error}',
+    'transfer.importFailed': 'Import failed: {error}',
+    'transfer.imported': 'Import complete: {n} matches belong to the new player “{name}” (a copy; the original player is unchanged).',
+    'transfer.cleanupPending': 'Older import cleanup is still pending. Check recovery records in Settings.',
+  });
+
+  Object.assign(DICT['zh-CN'], {
+    'settings.modelMenuHint': '接口、密钥与高级配置', 'settings.appearanceMenuHint': '字号、阅读布局与动态效果',
+    'settings.dataMenuHint': '档案备份、导入与回收站', 'settings.aboutMenuHint': '版本与本机数据说明',
+    'settings.aboutTitle': '月夜议会 · AI 狼人杀', 'settings.version': '版本 {version}',
+    'settings.localDevice': '本机多档案，无需密码。对局、笔记与头像保存在此设备；真实对局的模型请求直接发往你配置的服务商。',
+    'settings.connectionLoading': '正在读取连接配置…', 'settings.connectionLoadFailed': '无法读取连接配置：{error}。未加载配置前不能保存。',
+    'settings.loadRetry': '重新读取配置', 'settings.modelScope': '此设备共享，不随档案导出密钥。保存配置不会调用模型；测试连接和探测可能消耗服务商额度。',
+    'settings.keyPlaceholder': '输入 API Key', 'settings.keySaved': '已保存（{mask}），留空不改',
+    'settings.noKeySaved': '未保存密钥', 'settings.extraKeys': '附加密钥', 'settings.extraKeysHint': '可选，每行一把；留空不修改已保存的密钥。',
+    'settings.extraKeysSaved': '已保存 {n} 把，留空不改', 'settings.extraKeysEmpty': '留空则使用已有主密钥',
+    'settings.fastModel': '快速任务模型', 'settings.pace': '对局节奏', 'settings.maxTokens': '最大输出 tokens',
+    'settings.maxTokensHint': '输出上限包含服务商计入的思考内容；具体任务会按整次请求预算缩小上限，并受等待期限约束。',
+    'settings.speechEffort': '发言思考强度', 'settings.fastEffort': '快速任务思考强度',
+    'settings.effortLow': '轻度 · low', 'settings.effortMedium': '中度 · medium', 'settings.effortHigh': '深度 · high',
+    'settings.temperature': '温度', 'settings.contextBudget': '整次请求预算 tokens',
+    'settings.contextBudgetHint': '包含提示词、记忆、输出预留与安全余量。按估算分配，不是精确计费量。',
+    'settings.paceFast': '快速', 'settings.paceStandard': '标准', 'settings.paceDeep': '深度', 'settings.paceCustom': '自定义',
+    'settings.paceFastHint': '轻度思考，较少反思与较小上下文。适合快速试玩和节约额度。',
+    'settings.paceStandardHint': '轻度思考，按信息量分配预算，保留常用记忆。',
+    'settings.paceDeepHint': '较高思考强度，更多反思与纪要，通常更慢且消耗更多额度。',
+    'settings.paceCustomHint': '当前参数不完全匹配预设；选定一档后会填入对应参数，保存后生效。',
+    'settings.paceLimits': '{description} 反思阈值 {events} 条，纪要保留 {notes} 条。',
+    'settings.pool': '当前并发容量 {n} 条{limits}；{adaptive}。容量来自调度器，不代表固定倍速。',
+    'settings.poolLimits': '（每把 {limits} 条）', 'settings.poolOff': '自适应已关闭',
+    'settings.poolRamps': '已按反馈增档 {n} 次', 'settings.poolAdaptive': '按实际反馈调整',
+    'settings.saving': '正在保存配置…', 'settings.saved': '配置已保存；连接尚未验证。',
+    'settings.edited': '配置已修改，需保存并重新测试连接。', 'settings.testing': '配置已保存，正在测试连接（最多等待 40 秒）…',
+    'settings.testButton': '保存并测试', 'settings.tested': '连接验证成功 · {ms} ms',
+    'settings.probing': '配置已保存，正在探测并发额度（最多等待 160 秒）…', 'settings.probeDone': '探测完成：{limits}。当前容量 {n} 条。',
+    'settings.probeLimit': '密钥 {index} → {limit} 条', 'settings.probeConfirm': '先保存当前配置，再探测每把密钥至 4 并发，每把最多 10 次短请求、合计最多 64 次，可能消耗服务商额度。继续？',
+    'settings.failed': '操作失败：{error}', 'settings.saveUnknown': '未收到保存确认；结果未知。草稿已保留，请重新读取配置核对，不自动重发或测试。',
+    'settings.readbackError': '保存已确认，但回读配置失败。连接未测试；重新读取配置后再操作。',
+    'settings.leaveBusy': '操作仍在处理中。离开不会撤销配置保存，会停止测试或探测的后续请求；服务商可能仍计费已接收的请求。确定离开？',
+    'settings.cancelDiagnostic': '取消测试／探测', 'settings.cancelling': '正在取消测试／探测…',
+    'settings.cancelled': '已停止等待，已保存配置保留；结果未确认，可重新读取配置核对。',
+    'settings.cancelHint': '停止等待与后续请求，不保证撤销服务商已接收请求或退还额度。',
+    'errors.MODEL_OPERATION_BUSY': '设备上已有连接测试或探测在执行，请等它结束或从原页面取消。',
+    'errors.MODEL_OPERATION_TIMEOUT': '测试／探测超过 {limit} 秒总等待上限，已停止后续请求。本次结果未采纳。',
+    'errors.MODEL_OPERATION_CANCELLED': '测试／探测已中止，本次结果未采纳。',
+    'errors.MODEL_OPERATION_FAILED': '测试／探测未能完成，本次结果未采纳。',
+    'errors.MODEL_PROBE_REQUEST_LIMIT': '探测最多允许 64 次短请求；当前密钥数量与档位超限。减少密钥或档位后再试。',
+    'errors.MODEL_PROBE_FAILED': '至少一把密钥没有成功完成任何一档；未修改并发容量，请检查连接。',
+    'errors.MODEL_TEST_OUTPUT_LIMIT': '服务商已响应，但短测试的 1024 tokens 预算被思考耗尽，没有可用回复。连接保持未验证；不表示密钥无效，也不会自动加预算重试。',
+    'errors.MODEL_CONTEXT_BUDGET': '本地请求预算太小，未发送模型请求，连接仍未验证。请提高整次请求预算后再测试；这不是密钥错误。',
+    'settings.leaveDirty': '连接配置尚未保存。放弃这些修改并返回？',
+    'settings.reloadDraft': '重新读取会用设备当前配置替换这份未保存草稿。继续？',
+    'settings.clearKeysConfirm': '先保存当前表单，并清空所有附加密钥？主密钥会保留；此操作不会调用模型。',
+    'settings.keysCleared': '配置已保存，附加密钥已清空。连接尚未验证。',
+    'settings.serialSpeech': '发言按顺序进行；增加并发不会按比例缩短发言时间。',
+    'settings.keyDraftCount': '待保存的附加密钥：{n} 把。',
+    'settings.cacheMarker': '显式标记 system 消息缓存（仅用于支持该标记的服务商）',
+    'settings.reuseConnections': '复用 HTTP 长连接。若代理反复断开空闲连接并出现 ECONNRESET，可关闭。',
+    'errors.CONFIG_ENDPOINT_INVALID': '接口地址必须是有效的 HTTP/HTTPS 地址，且不能包含用户名或密码。',
+    'errors.CONFIG_MODEL_REQUIRED': '请填写主模型的真实 ID。',
+    'errors.CONFIG_NUMBERS_INVALID': '温度需为 0–2，最大输出需为 128–131072 整数，上下文预算需为 3000–131072 整数。',
+    'errors.CONFIG_READ_INVALID': '未收到有效的设备配置，请重试读取。', 'errors.CONFIG_SAVE_UNKNOWN': '没有收到有效的保存确认。',
+    'settings.connectionVerified': '当前配置上次连接测试通过 · {ms} ms',
+    'settings.connectionFailed': '当前配置上次连接测试失败，请修复后重试。',
+    'settings.savedVerified': '配置已保存，未发生变化；保留上次连接测试通过的状态。',
+    'settings.saveReturn': '保存并返回', 'settings.return': '返回原页面',
+    'settings.returnExpired': '原档案或对局已变化，已返回大厅；不会进入其他玩家的开局或对局。',
+    'setup.modelVerified': '上次测试通过：{model}。当前配置未变化，无需重复测试。',
+    'setup.modelTestFailed': '模型 {model} 上次连接测试失败，请到设置修复。',
+    'errors.CONFIG_VERIFICATION_STALE': '测试期间配置发生了变化，旧结果已丢弃。请读取当前配置后再测试。',
+    'errors.CONFIG_VERIFICATION_STORAGE': '连接验证记录未能保存，不能标记为已验证。请检查设备存储后重试。',
+    'errors.CREATE_REQUEST_INVALID': '开局请求标识无效，请重新检查开局准备。',
+    'errors.CREATE_REQUEST_CONFLICT': '同一次开局请求的内容发生变化，请先找回原对局，不要重复创建。',
+    'errors.CREATE_STORAGE_UNAVAILABLE': '开局记录无法读取或保存，请检查设备存储后查询同一次请求。',
+    'errors.CREATE_RECORD_CORRUPT': '开局记录或存档损坏，需要修复；不会创建替代对局。',
+    'errors.CREATE_SAVE_FAILED': '首次存档失败，尚未完成建局。请先查询同一次请求，再明确重试。',
+    'errors.CREATE_SAVE_MISSING': '原对局存档缺失，不会用新对局替代。请检查备份。',
+    'errors.MODEL_CONFIG_CHANGED': '模型配置在确认后发生变化，请重新核对；未创建替代对局。',
+    'errors.MODEL_CONFIG_REVISION_INVALID': '模型配置版本无效，请重新读取设置后确认。',
+    'errors.CREATE_UNKNOWN': '建局结果尚不确定。请查询原请求，不要另建一局。',
+    'errors.CREATE_DRAFT_STORAGE': '无法保存开局记录或对局句柄。请检查设备存储；原请求会保留，不会自动开始。',
+    'errors.CREATE_DRAFT_CORRUPT': '开局草稿不完整，不能安全重试。请到本档案对局中找回原局。',
+    'errors.FRONTEND_READ_TIMEOUT': '等待超过 {limit} 秒，尚未收到数据。请检查连接后重新查询。',
+    'errors.FRONTEND_WRITE_TIMEOUT': '等待超过 {limit} 秒，尚未收到确认。操作可能已完成，请先查询最新状态；不会自动重发。',
+    'errors.FRONTEND_REQUEST_CANCELLED': '已停止等待。本次操作可能已发送，请核对最新状态后再操作。',
+    'errors.FRONTEND_RESPONSE_INVALID': '未收到完整有效的响应。操作可能已完成，请先核对最新状态。',
+    'errors.FRONTEND_NETWORK_UNKNOWN': '连接中断，尚未收到确认。请先核对最新状态，不要重复提交。',
+    'creation.caption': '开局恢复', 'creation.reference': '请求编号 · {id}',
+    'creation.working': '正在核对原请求…', 'creation.continue': '继续原对局', 'creation.startOriginal': '开始这局',
+    'creation.retry': '重试原请求', 'creation.matches': '查看对局',
+    'creation.retryConfirm': '使用原档案、板子、名单与模式重试同一请求？不会随机生成另一局。',
+    'creation.startRealConfirm': '开始已创建的真实对局？将使用当前匹配的模型配置并可能产生费用；不会再建一局。',
+    'creation.foundTitle': '已找到原对局', 'creation.foundStatus': '本次确认已成功建局，无需再次创建。',
+    'creation.foundHint': '继续使用原局的身份与座位。开始后才会执行游戏流程。',
+    'creation.pendingTitle': '首次保存尚未完成', 'creation.pendingStatus': '服务端保留了原局快照，可以明确重试。',
+    'creation.pendingHint': '重试会完成同一局的保存，不会重新分配身份、座位或名单。模型配置变化时将停止恢复。',
+    'creation.absentTitle': '尚无已保存的请求记录', 'creation.absentStatus': '查询成功；如需继续，可以重试原请求。',
+    'creation.absentHint': '若旧请求稍后到达，服务端仍只接受这一个请求编号。没有自动重试。',
+    'creation.unknownTitle': '正在等待确定的结果', 'creation.unknownStatus': '结果无法核实；重复建局已暂停。',
+    'creation.unknownHint': '恢复连接后重新查询。无法查询不等于没有对局，不能据此创建替代局。',
+    'creation.legacyTitle': '需要核对旧版开局', 'creation.legacyStatus': '旧记录没有独立请求编号，请人工核对已有对局。',
+    'creation.legacyHint': '原草稿已保留；不会根据对局数量解锁或自动重建。',
+    'creation.corruptTitle': '开局记录需要修复', 'creation.corruptStatus': '草稿不完整，无法安全重试。',
+    'creation.corruptHint': '请查看本档案已有对局找回原局，保留当前记录供排查。',
+    'creation.finishedTitle': '原对局已经结束', 'creation.finishedStatus': '已找到本次确认的对局；无需重新创建。',
+    'creation.finishedHint': '前往本档案的对局记录查看结果。',
+  });
+  Object.assign(DICT.en, {
+    'settings.modelMenuHint': 'Endpoint, API keys and advanced options', 'settings.appearanceMenuHint': 'Text size, reading layout and motion',
+    'settings.dataMenuHint': 'Player backup, import and recovery', 'settings.aboutMenuHint': 'Version and local data',
+    'settings.aboutTitle': 'Moonlit Council · AI Werewolf', 'settings.version': 'Version {version}',
+    'settings.localDevice': 'Local players need no passwords. Matches, notes and avatars stay on this device; real-match model requests go to your configured provider.',
+    'settings.connectionLoading': 'Loading connection settings…', 'settings.connectionLoadFailed': 'Could not load connection settings. Saving is unavailable until settings are loaded. {error}',
+    'settings.loadRetry': 'Reload settings', 'settings.modelScope': 'Shared on this device. API keys are excluded from player exports. Saving makes no model calls; tests and probes may use provider credits.',
+    'settings.keyPlaceholder': 'Enter an API key', 'settings.keySaved': 'Saved ({mask}); leave blank to keep it',
+    'settings.noKeySaved': 'No API key saved', 'settings.extraKeys': 'Extra API keys', 'settings.extraKeysHint': 'Optional, one per line. Leave blank to keep saved keys.',
+    'settings.extraKeysSaved': '{n} keys saved; leave blank to keep them', 'settings.extraKeysEmpty': 'Leave blank to use the saved main key',
+    'settings.fastModel': 'Fast-task model', 'settings.pace': 'Match pace', 'settings.maxTokens': 'Maximum output tokens',
+    'settings.maxTokensHint': 'Includes reasoning tokens counted by the provider. Each task may use a smaller limit within the total request budget and waiting deadline.',
+    'settings.speechEffort': 'Speech thinking effort', 'settings.fastEffort': 'Fast-task thinking effort',
+    'settings.effortLow': 'Light · low', 'settings.effortMedium': 'Balanced · medium', 'settings.effortHigh': 'Deep · high',
+    'settings.temperature': 'Temperature', 'settings.contextBudget': 'Total request budget (tokens)',
+    'settings.contextBudgetHint': 'Includes prompts, memory, reserved output and a safety margin. Estimated, not billed tokens.',
+    'settings.paceFast': 'Fast', 'settings.paceStandard': 'Standard', 'settings.paceDeep': 'Deep', 'settings.paceCustom': 'Custom',
+    'settings.paceFastHint': 'Light thinking, fewer reflections and a smaller context. For quicker play and lower usage.',
+    'settings.paceStandardHint': 'Light thinking, information-aware budgets and the usual memory window.',
+    'settings.paceDeepHint': 'Higher effort, more reflections and retained summaries; usually slower and more expensive.',
+    'settings.paceCustomHint': 'Current settings do not exactly match a preset. Choosing a preset fills its values; save to apply them.',
+    'settings.paceLimits': '{description} Reflection threshold: {events} events. Retained summaries: {notes}.',
+    'settings.pool': 'Current concurrency: {n}{limits}; {adaptive}. Scheduler capacity does not guarantee a fixed speedup.',
+    'settings.poolLimits': ' ({limits} per key)', 'settings.poolOff': 'adaptive concurrency is off',
+    'settings.poolRamps': 'increased {n} times from feedback', 'settings.poolAdaptive': 'adjusted using actual feedback',
+    'settings.saving': 'Saving settings…', 'settings.saved': 'Settings saved. Connection not yet tested.',
+    'settings.edited': 'Settings changed. Save and test the connection again.', 'settings.testing': 'Settings saved. Testing connection (up to 40 seconds)…',
+    'settings.testButton': 'Save & test', 'settings.tested': 'Connection verified · {ms} ms',
+    'settings.probing': 'Settings saved. Probing concurrency (up to 160 seconds)…', 'settings.probeDone': 'Probe complete: {limits}. Current concurrency: {n}.',
+    'settings.probeLimit': 'Key {index} → limit {limit}', 'settings.probeConfirm': 'Save settings, then probe up to 4 concurrent calls per key? Up to 10 short requests per key, 64 in total. This may use provider credits.',
+    'settings.failed': 'Operation failed: {error}', 'settings.saveUnknown': 'No save confirmation received; the result is unknown. Your draft is kept. Reload settings to check; no automatic retry or test will run.',
+    'settings.readbackError': 'Saving was confirmed, but settings could not be reloaded. No connection test ran. Reload settings before continuing.',
+    'settings.leaveBusy': 'An operation is running. Leaving will not undo a settings save, but stops further test/probe requests. Your provider may still charge for accepted requests. Leave this page?',
+    'settings.cancelDiagnostic': 'Cancel test / probe', 'settings.cancelling': 'Cancelling test / probe…',
+    'settings.cancelled': 'Stopped waiting. Saved settings remain; the result is unconfirmed. Reload settings to check.',
+    'settings.cancelHint': 'Stops waiting and further requests; accepted provider requests or charges cannot be guaranteed to reverse.',
+    'errors.MODEL_OPERATION_BUSY': 'A connection test or probe is already running on this device. Wait, or cancel it on its original page.',
+    'errors.MODEL_OPERATION_TIMEOUT': 'Test / probe exceeded its {limit}-second total wait limit. Further requests stopped; this result was not applied.',
+    'errors.MODEL_OPERATION_CANCELLED': 'Test / probe stopped. This result was not applied.',
+    'errors.MODEL_OPERATION_FAILED': 'Test / probe could not finish. This result was not applied.',
+    'errors.MODEL_PROBE_REQUEST_LIMIT': 'Probes allow at most 64 short requests. Reduce the number of keys or rounds before trying again.',
+    'errors.MODEL_PROBE_FAILED': 'At least one key completed no successful round. Concurrency limits were not changed; check the connection.',
+    'errors.MODEL_TEST_OUTPUT_LIMIT': 'The provider responded, but reasoning exhausted the 1024-token short-test budget without a usable reply. The connection remains unverified; this does not mean the key is invalid. No automatic retry.',
+    'errors.MODEL_CONTEXT_BUDGET': 'The local request budget is too small. No model request was sent and the connection remains unverified. Increase the total request budget before testing; this is not a key error.',
+    'settings.leaveDirty': 'Connection changes are not saved. Discard them and go back?',
+    'settings.reloadDraft': 'Reloading will replace this unsaved draft with the device’s current settings. Continue?',
+    'settings.clearKeysConfirm': 'Save the current form and clear all extra keys? The main key is kept. This makes no model calls.',
+    'settings.keysCleared': 'Settings saved and extra keys cleared. Connection not yet tested.',
+    'settings.serialSpeech': 'Speeches run in order; more concurrency does not shorten them proportionally.',
+    'settings.keyDraftCount': 'Extra keys waiting to be saved: {n}.',
+    'settings.cacheMarker': 'Explicit system cache marker (only for compatible providers)',
+    'settings.reuseConnections': 'Reuse HTTP connections. Turn off if your proxy repeatedly drops idle connections (ECONNRESET).',
+    'errors.CONFIG_ENDPOINT_INVALID': 'Enter a valid HTTP/HTTPS endpoint without a username or password in the URL.',
+    'errors.CONFIG_MODEL_REQUIRED': 'Enter the main model’s actual ID.',
+    'errors.CONFIG_NUMBERS_INVALID': 'Use temperature 0–2, an integer output limit of 128–131072, and an integer context budget of 3000–131072.',
+    'errors.CONFIG_READ_INVALID': 'No valid device settings were received. Reload and try again.', 'errors.CONFIG_SAVE_UNKNOWN': 'No valid save confirmation was received.',
+    'settings.connectionVerified': 'Last connection test passed for these settings · {ms} ms',
+    'settings.connectionFailed': 'The last test for these settings failed. Repair the connection and retry.',
+    'settings.savedVerified': 'Settings saved without changes. The last successful connection test is still valid.',
+    'settings.saveReturn': 'Save & return', 'settings.return': 'Return to previous page',
+    'settings.returnExpired': 'The original profile or match changed. Returned to the lobby, not another player’s setup or match.',
+    'setup.modelVerified': 'Last test passed: {model}. Settings have not changed; no repeat test is needed.',
+    'setup.modelTestFailed': 'The last connection test for {model} failed. Repair it in settings.',
+    'errors.CONFIG_VERIFICATION_STALE': 'Settings changed during the test. The old result was discarded. Reload current settings before testing again.',
+    'errors.CONFIG_VERIFICATION_STORAGE': 'The verification record could not be saved. The connection cannot be marked verified. Check device storage and retry.',
+    'errors.CREATE_REQUEST_INVALID': 'The creation request ID is invalid. Review match preparation.',
+    'errors.CREATE_REQUEST_CONFLICT': 'This request ID belongs to different inputs. Recover the original match before creating another.',
+    'errors.CREATE_STORAGE_UNAVAILABLE': 'The creation record could not be read or saved. Check device storage, then look up this same request.',
+    'errors.CREATE_RECORD_CORRUPT': 'The creation record or save is damaged and needs repair. No replacement match will be created.',
+    'errors.CREATE_SAVE_FAILED': 'The initial save failed. Creation is not complete. Look up this same request before explicitly retrying.',
+    'errors.CREATE_SAVE_MISSING': 'The original match save is missing. No replacement will be created. Check your backup.',
+    'errors.MODEL_CONFIG_CHANGED': 'Model settings changed after confirmation. Review them before continuing. No replacement match was created.',
+    'errors.MODEL_CONFIG_REVISION_INVALID': 'The model settings revision is invalid. Reload settings before confirming.',
+    'errors.CREATE_UNKNOWN': 'Creation is not yet confirmed. Look up the original request; do not create a replacement.',
+    'errors.CREATE_DRAFT_STORAGE': 'Could not save the creation record or match handle. Check device storage; the original request is kept and will not start automatically.',
+    'errors.CREATE_DRAFT_CORRUPT': 'The creation draft is incomplete and cannot be safely retried. Recover the original match from this profile’s matches.',
+    'errors.FRONTEND_READ_TIMEOUT': 'No data received within {limit} seconds. Check the connection, then look up the latest state.',
+    'errors.FRONTEND_WRITE_TIMEOUT': 'No confirmation within {limit} seconds. The operation may have completed. Check the latest state first; it will not be resent automatically.',
+    'errors.FRONTEND_REQUEST_CANCELLED': 'Stopped waiting. The operation may have been sent; check the latest state before acting again.',
+    'errors.FRONTEND_RESPONSE_INVALID': 'No complete, valid response was received. The operation may have completed; check the latest state first.',
+    'errors.FRONTEND_NETWORK_UNKNOWN': 'Connection interrupted without confirmation. Check the latest state before submitting again.',
+    'creation.caption': 'MATCH RECOVERY', 'creation.reference': 'Request reference · {id}',
+    'creation.working': 'Checking the original request…', 'creation.continue': 'Continue original match', 'creation.startOriginal': 'Start this match',
+    'creation.retry': 'Retry original request', 'creation.matches': 'My matches',
+    'creation.retryConfirm': 'Retry the same request with its original profile, board, players and mode? No replacement match will be generated.',
+    'creation.startRealConfirm': 'Start this already-created real match? It will use matching model settings and may incur charges. No new match will be created.',
+    'creation.foundTitle': 'Original match found', 'creation.foundStatus': 'Your confirmation created this match. No further creation is needed.',
+    'creation.foundHint': 'Keep the original roles and seats. The game runs only when you start or continue it.',
+    'creation.pendingTitle': 'Initial save is unfinished', 'creation.pendingStatus': 'The server kept the original snapshot. You can explicitly retry.',
+    'creation.pendingHint': 'Retry finishes saving the same match, without rerolling roles, seats or players. Changed model settings stop recovery.',
+    'creation.absentTitle': 'No saved request yet', 'creation.absentStatus': 'Lookup succeeded. Retry the original request to continue.',
+    'creation.absentHint': 'If the earlier request arrives later, the server still accepts only this request ID. No automatic retry has run.',
+    'creation.unknownTitle': 'Waiting for a confirmed result', 'creation.unknownStatus': 'The result cannot be verified. Duplicate creation is paused.',
+    'creation.unknownHint': 'Reconnect and look up again. A failed lookup does not mean there is no match; it cannot authorize a replacement.',
+    'creation.legacyTitle': 'Review an older creation attempt', 'creation.legacyStatus': 'This older draft has no request ID. Check your saved matches manually.',
+    'creation.legacyHint': 'Your draft is kept. The match count cannot unlock creation or trigger an automatic replacement.',
+    'creation.corruptTitle': 'Creation record needs repair', 'creation.corruptStatus': 'The incomplete draft cannot be safely retried.',
+    'creation.corruptHint': 'Recover the original match from this profile’s matches. Keep this record for diagnosis.',
+    'creation.finishedTitle': 'Original match has ended', 'creation.finishedStatus': 'The match from this confirmation was found. No replacement is needed.',
+    'creation.finishedHint': 'View the result in this profile’s match records.',
+  });
+
+  Object.assign(DICT['zh-CN'], {
+    'setup.boardOptions': '板子构成与规则', 'setup.composition': '板子构成（{n} 人）',
+    'setup.humanMode': '你是 1 名玩家，其余全是 AI。', 'setup.seatOption': '{n} 号', 'setup.seatRandom': '随机（推荐）',
+    'setup.seatRandomHelp': '开局时随机分配你的座位。', 'setup.manageProfiles': '管理档案',
+    'setup.profile': '我的档案', 'setup.profileScope': '本局战绩与私人笔记归属此档案。',
+    'setup.profileTitle': '对局将归属到该档案（战绩/笔记按档案隔离）', 'setup.stageThree': '3 / 4 · 参与与座位',
+    'setup.nameSourceLocked': '原昵称保留不变；玩家中心可编辑独立英文名。要修改本局的原昵称，请切到中文。',
+    'setup.decreaseRole': '减少{role}数量', 'setup.increaseRole': '增加{role}数量',
+    'matches.title': '我的对局', 'matches.empty': '当前档案还没有对局。回大厅开始新局吧。',
+    'matches.loadFailed': '对局列表加载失败，请稍后重试。', 'matches.day': '第 {n} 天',
+    'matches.active': '进行中', 'matches.saved': '保存于 {date}', 'matches.seats': '{n} 人局',
+    'matches.resumeFailed': '恢复失败：{error}', 'matches.diskHint': '将从存档恢复',
+    'matches.ownerConfirm': '对局归属确认',
+    'matches.ownerExplanation': '本局属于「{owner}」，当前浏览的是「{current}」。笔记与战绩仍记入原档案。',
+    'matches.switchOwner': '切回「{owner}」并恢复', 'matches.keepCurrent': '不切换档案，继续原对局',
+    'matches.cancelResume': '暂不恢复', 'matches.practice': '免费试玩', 'matches.real': '真实对局',
+    'errors.SESSION_NOT_ACTIVE': '该对局已结束或尚未开始。', 'errors.SESSION_FINISHED': '该对局已结束。',
+    'errors.SESSION_NOT_STARTABLE': '尚未开始的对局已不在内存中，无法继续。',
+  });
+  Object.assign(DICT.en, {
+    'setup.boardOptions': 'Composition & rules', 'setup.composition': 'Composition · {n} players',
+    'setup.humanMode': 'You play one seat. All other seats are AI players.', 'setup.seatOption': 'Seat {n}', 'setup.seatRandom': 'Random seat',
+    'setup.seatRandomHelp': 'Your seat is randomly assigned when the match starts.', 'setup.manageProfiles': 'Manage',
+    'setup.profile': 'My player profile', 'setup.profileScope': 'This profile owns the match, statistics and private notes.',
+    'setup.profileTitle': 'This profile owns the match; statistics and notes stay with it.', 'setup.stageThree': '3 / 4 · Participation & seat',
+    'setup.nameSourceLocked': 'Your original name is preserved. Edit its English name in Player center, or switch to Chinese to change the match name.',
+    'setup.decreaseRole': 'Remove one {role}', 'setup.increaseRole': 'Add one {role}',
+    'matches.title': 'My matches', 'matches.empty': 'No matches for this player yet. Start a new match from the lobby.',
+    'matches.loadFailed': 'Could not load matches. Please try again.', 'matches.day': 'Day {n}',
+    'matches.active': 'In progress', 'matches.saved': 'Saved {date}', 'matches.seats': '{n}-player match',
+    'matches.resumeFailed': 'Could not resume: {error}', 'matches.diskHint': 'Restore from saved data',
+    'matches.ownerConfirm': 'Confirm match owner',
+    'matches.ownerExplanation': 'This match belongs to “{owner}”; you are browsing as “{current}”. Notes and statistics still belong to the original player.',
+    'matches.switchOwner': 'Switch to “{owner}” & resume', 'matches.keepCurrent': 'Resume without switching player',
+    'matches.cancelResume': 'Not now', 'matches.practice': 'Practice', 'matches.real': 'Real play',
+    'errors.SESSION_NOT_ACTIVE': 'This match has finished or has not started.', 'errors.SESSION_FINISHED': 'This match has finished.',
+    'errors.SESSION_NOT_STARTABLE': 'This unstarted match is no longer in memory and cannot continue.',
+  });
+
+  const GameLocale = root.WWGameLocale || (typeof module !== 'undefined' && module.exports ? require('./shared/game-locale') : null);
+  Object.assign(DICT['zh-CN'], {
+    'history.title': '对局历史 · {id}', 'history.readOnly': '历史原文只读，英文展示独立保存。阅读不会启动对局或自动调用模型；发言不代表身份已被证实。',
+    'history.more': '加载更多 · 已读 {loaded} 条，还有 {remaining} 条', 'history.end': '已到末尾 · 共 {n} 条公开事件', 'history.privateEnd': '已到末尾 · 共 {n} 条本视角私人记录',
+    'history.empty': '本局没有可展示的公开事件。', 'history.loadFailed': '历史读取失败：{error}',
+    'history.moreFailed': '续读失败：{error}。已读内容保留，可以重试。',
+    'history.needsTranslation': '这段原文尚无英文译文。原文仍保留，未自动调用模型。', 'history.noText': '此条旧事件没有可读正文。',
+    'history.displayTitle': '英文展示 · 事件 {seq}', 'history.displayIntro': '只修订这条公开原文的英文展示。不会更改原证词、身份或 AI 记忆，保存也不会调用模型。',
+    'history.displayAdd': '添加英文展示', 'history.displayEdit': '修订英文展示', 'history.displayReview': '检查过期英文',
+    'history.liveMissing': '这条公开发言尚无英文展示，原文仍保留。', 'history.liveCopy': '玩家确认的英文展示',
+    'history.liveUnavailable': '英文展示未能读取；原文保留，修复存储后重试。',
+    'history.privateTitle': '私人英文展示 · 事件 {seq}', 'history.privateIntro': '只修订当前授权视角下这一条私人原文的英文展示。不会公开内容、修改原事件或进入 AI 记忆；玩家与上帝的修订分别保存。',
+    'history.privateOriginal': '私人原文', 'history.privateMissing': '这条私人消息尚无英文展示，原文仍保留。',
+    'history.privateCopy': '私人英文 · 当前玩家视角', 'history.godCopy': '私人英文 · 仅上帝视角', 'history.privateRecord': '私人记录',
+    'history.privatePaidConfirm': '将当前视角有权读取的这一条私人原文发给设备当前模型？原文中已包含的私人信息也会发送。最多 1 次请求、输出 1600 tokens、总时限 20 秒，可能收费；不发送其他事件或 AI 记忆。生成后须人工检查并保存。继续？',
+    'history.viewsAria': '历史阅读视角', 'history.publicView': '公开', 'history.playerView': '我的记录', 'history.godView': '上帝视角',
+    'history.publicHint': '所有玩家当时可见的公开事件。', 'history.playerHint': '仅本局人类座位当时有权读取的私人记录；不包含其他座位或上帝推理。',
+    'history.godHint': '已结束对局的隐藏事件与推理，仅供回顾；原始诊断日志不在这里展示。',
+    'history.privateEmpty': '当前视角没有可展示的私人事件。',
+    'history.godHistoryConfirm': '查看已结束对局的上帝记录？这会显示各座位隐藏信息和内部推理。仅用于历史回顾，不启动对局、不影响 AI，也不调用模型。',
+    'history.accessFailed': '未取得私人历史阅读授权。请选择视角重试；已归档的档案需先恢复。',
+    'history.noPlayerView': '这份历史没有唯一的人类座位，不能提供“我的记录”。可阅读公开事件，或明确选择上帝视角。',
+    'history.renewAccess': '重新取得阅读授权', 'history.accessExpired': '阅读授权已过期或源记录已变化。私人内容已收起，请重新取得授权。',
+    'history.suggestedAttack': '建议袭击：{seat}号', 'history.invalidRecord': '这条私人记录的结构损坏，未推测其结果；原文仍保留。',
+    'errors.HISTORY_PRIVATE_ACCESS_REQUIRED': '私人历史授权已过期或不匹配，请重新选择阅读视角。',
+    'errors.HISTORY_PRIVATE_ACCESS_INVALID': '请选择有效视角；上帝历史需要明确确认。',
+    'errors.HISTORY_PRIVATE_PLAYER_UNAVAILABLE': '这份历史没有唯一的人类座位。',
+    'errors.HISTORY_PRIVATE_ACCESS_LIMIT': '私人历史阅读窗口已达上限，请关闭其他窗口或稍后重试。',
+    'history.displayLabel': '英文展示文字 · 最多 8000 字符', 'history.displayOriginal': '公开原文',
+    'history.displayOriginalHidden': '原中文保留在本机。要核对原文，请进入中文编辑环境。',
+    'history.displayReadOriginal': '进入中文环境核对原文',
+    'history.displayReference': '查看原文与已保存英文',
+    'history.displayBackEnglish': '返回英文编辑环境',
+    'history.displayStatusmissing': '尚无英文展示，可手动填写。', 'history.displayStatuscurrent': '已保存人工确认的英文展示，不会自动覆盖。',
+    'history.displayStatusstale': '原事件已变化。旧英文保留，但不作为有效译文展示；请修订或明确确认沿用。',
+    'history.displayReady': '可直接编辑并保存；原事件保持不变。', 'history.displayFailed': '操作未完成，草稿保留。可以载入最新版本重试；存储损坏需先修复，不能覆盖。',
+    'history.displayPaidConfirm': '将这一条公开原文发给设备当前模型？最多 1 次请求、输出 1600 tokens、总时限 20 秒，可能收费。不发送身份、私人笔记、其他事件或 AI 记忆；生成后须人工检查并保存。继续？',
+  });
+  Object.assign(DICT.en, {
+    'history.title': 'Match history · {id}', 'history.readOnly': 'Original events are read-only; English display copies are saved separately. Reading does not start a match or call a model. Speeches are claims, not verified roles.',
+    'history.more': 'Load more · {loaded} read, {remaining} remaining', 'history.end': 'End of history · {n} public events', 'history.privateEnd': 'End of history · {n} private records in this view',
+    'history.empty': 'This match has no public events to display.', 'history.loadFailed': 'Could not read history: {error}',
+    'history.moreFailed': 'Could not load more: {error}. What you read is kept; retry when ready.',
+    'history.needsTranslation': 'This original has no English translation yet. It is preserved; no model was called automatically.', 'history.noText': 'This archived event has no readable text.',
+    'history.displayTitle': 'English version · event {seq}', 'history.displayIntro': 'Edit only the English display of this public text. Original testimony, roles and AI memory stay unchanged. Saving does not call a model.',
+    'history.displayAdd': 'Add English version', 'history.displayEdit': 'Edit English version', 'history.displayReview': 'Review outdated English',
+    'history.liveMissing': 'This public text has no English version yet. The original is kept.', 'history.liveCopy': 'User-confirmed English display',
+    'history.liveUnavailable': 'Could not read English display. The original is kept; repair storage and retry.',
+    'history.privateTitle': 'Private English · event {seq}', 'history.privateIntro': 'Edit only this authorized private text’s English display. It is not published, does not change the source and stays out of AI memory. Player and God versions are saved separately.',
+    'history.privateOriginal': 'Private original', 'history.privateMissing': 'This private message has no English version yet. The original is kept.',
+    'history.privateCopy': 'Private English · your player view', 'history.godCopy': 'Private English · God view only', 'history.privateRecord': 'Private record',
+    'history.privatePaidConfirm': 'Send this one private text authorized for your current view to the model configured on this device? Private information already in that text will also be sent. At most one request, 1600 output tokens and a 20-second total deadline; it may incur a charge. No other events or AI memory are sent. Review and save the preview yourself. Continue?',
+    'history.viewsAria': 'History view', 'history.publicView': 'Public', 'history.playerView': 'My records', 'history.godView': 'God view',
+    'history.publicHint': 'Public events that every player could see at the time.', 'history.playerHint': 'Only private records authorized for this match’s human seat. Other seats and God reasoning are excluded.',
+    'history.godHint': 'Hidden events and reasoning from this finished match, for review only. Raw diagnostic logs are not shown here.',
+    'history.privateEmpty': 'No private events are available in this view.',
+    'history.godHistoryConfirm': 'Read God history from this finished match? It reveals hidden information and internal reasoning from all seats. This is history review only: it does not start a match, affect the AI or call a model.',
+    'history.accessFailed': 'Private history access was not granted. Select a view to retry. Restore an archived player first.',
+    'history.noPlayerView': 'This history has no unique human seat, so My records is unavailable. Read public events or explicitly choose God view.',
+    'history.renewAccess': 'Renew reading access', 'history.accessExpired': 'Reading access expired or the source changed. Private content was closed; renew access to continue.',
+    'history.suggestedAttack': 'Suggested attack: Seat {seat}', 'history.invalidRecord': 'This private record has an invalid payload. Its result was not guessed; the original is kept.',
+    'errors.HISTORY_PRIVATE_ACCESS_REQUIRED': 'Private history access expired or does not match. Select the view again.',
+    'errors.HISTORY_PRIVATE_ACCESS_INVALID': 'Select a valid view. God history requires explicit confirmation.',
+    'errors.HISTORY_PRIVATE_PLAYER_UNAVAILABLE': 'This history has no unique human seat.',
+    'errors.HISTORY_PRIVATE_ACCESS_LIMIT': 'Too many private history windows are open. Close others or try again later.',
+    'history.displayLabel': 'English display text · up to 8000 characters', 'history.displayOriginal': 'Public original',
+    'history.displayOriginalHidden': 'The Chinese original is kept on this device. Enter the Chinese editor to inspect it.',
+    'history.displayReadOriginal': 'Review original in Chinese',
+    'history.displayReference': 'Original & saved English',
+    'history.displayBackEnglish': 'Return to English editor',
+    'history.displayStatusmissing': 'No English version yet. You can write one manually.', 'history.displayStatuscurrent': 'User-confirmed English saved; never automatically overwritten.',
+    'history.displayStatusstale': 'The original event changed. Your English version is kept but is not shown as current. Revise it or explicitly confirm reuse.',
+    'history.displayReady': 'Edit and save directly; the original event is unchanged.', 'history.displayFailed': 'The operation did not finish. Your draft is kept. Load the latest version and retry; repair damaged storage before saving.',
+    'history.displayPaidConfirm': 'Send this one public text to the model configured on this device? At most one request, 1600 output tokens and a 20-second total deadline; it may incur a charge. No roles, private notes, other events or AI memory are sent. Review and save the preview yourself. Continue?',
+  });
+  Object.assign(DICT['zh-CN'], { 'cast.loadFailed': '名册暂时未能打开。请重试，或返回原页面；开局草稿仍保留。', 'cast.playerChanged': '当前玩家已在另一窗口改变。已返回大厅；原玩家的开局草稿仍保留。' });
+  Object.assign(DICT.en, { 'cast.loadFailed': 'The register did not open. Retry or go back; your setup draft is kept.', 'cast.playerChanged': 'The selected player changed in another window. Returned to the lobby; the original player’s setup draft is kept.' });
+  if (GameLocale) {
+    Object.assign(DICT['zh-CN'], {
+      'game.restartAvailable': '对局已停止，可从最近保存的阶段恢复。', 'game.permissionAvailable': '另一窗口已恢复此局，请更新对局权限。',
+      'game.restoreFromSave': '从存档恢复', 'game.refreshSession': '更新对局权限',
+      'game.restoreConfirm': '继续原对局？需要恢复时会从最近保存的阶段重放，真实 AI 可能产生费用。未发送文字会保留为本局备份，不会自动填入新回合或发送。',
+    });
+    Object.assign(DICT.en, {
+      'game.restartAvailable': 'Match stopped. Restore from the last saved phase.', 'game.permissionAvailable': 'Another window restored this match. Refresh your session.',
+      'game.restoreFromSave': 'Restore saved match', 'game.refreshSession': 'Refresh match session',
+      'game.restoreConfirm': 'Continue this match? If restoration is needed, play restarts from the last saved phase and real AI calls may incur costs. Unsent text stays in this match’s backup; it is never inserted into a new turn or sent automatically.',
+    });
+    Object.assign(DICT['zh-CN'], GameLocale.dictionary('zh-CN'));
+    Object.assign(DICT.en, GameLocale.dictionary('en-US'));
+  }
+  Object.assign(DICT['zh-CN'], { 'codex.previous': '上一页', 'codex.next': '下一页', 'codex.projectScope': '角色英文名为项目译名；战术是本项目示例，不是官方规则。' });
+  Object.assign(DICT.en, { 'codex.previous': 'Previous page', 'codex.next': 'Next page', 'codex.projectScope': 'English names are project translations. Tactics are project examples, not official rules.' });
+  const Reference = root.Rulebook || (typeof require === 'function' ? require('./rulebook') : null);
+  if (Reference) for (const [key, copy] of Object.entries(Reference.COPY)) {
+    DICT['zh-CN']['reference.' + key] = copy[0]; DICT.en['reference.' + key] = copy[1];
+  }
+  const Cast = root.AICast || (typeof require === 'function' ? require('./ai-cast') : null);
+  if (Cast) for (const [key, copy] of Object.entries(Cast.COPY)) {
+    DICT['zh-CN']['cast.' + key] = copy[0]; DICT.en['cast.' + key] = copy[1];
+  }
+  Object.assign(DICT['zh-CN'], {
+    'profile.manageSummary': '切换与管理档案',
+    'profile.pageHint': '管理你的身份、故事与记录。档案保存在本机，无需密码。',
+    'profile.refreshNeeded': '操作已保存，但列表未刷新。请重新打开玩家中心核对，不要重复提交。',
+    'profile.writeUnknown': '操作结果尚未确认。请重新打开档案列表核对，再决定是否重试。{error}',
+    'trash.restoreUnknown': '恢复结果尚未确认。请先检查档案列表和回收站，不要立即重复恢复。{error}',
+    'recovery.unknown': '清理结果尚未确认。请重新检查恢复记录，再决定是否重试。{error}',
+    'transfer.tooLarge': '档案包不能超过 20 MiB。请选择较小的文件。',
+    'transfer.chooseImported': '副本已经创建，可在档案列表中选用；当前玩家不会自动切换。',
+    'transfer.importUnknown': '尚未确认导入结果。请先检查档案列表和恢复记录，不要重复导入。{error}',
+    'recovery.record': '导入恢复记录',
+    'recovery.residue': '残留 {n} 项 · {reason}',
+    'recovery.readFailed': '无法读取恢复记录：{error}',
+  });
+  Object.assign(DICT.en, {
+    'profile.manageSummary': 'Switch & manage players',
+    'profile.pageHint': 'Your identity, story and records. Players are stored on this device; no password needed.',
+    'profile.refreshNeeded': 'The operation was saved, but the list did not refresh. Reopen Players to check; do not submit again.',
+    'profile.writeUnknown': 'The outcome is not confirmed. Reopen the player list to check before trying again. {error}',
+    'trash.restoreUnknown': 'The restore outcome is not confirmed. Check Players and Trash before restoring again. {error}',
+    'recovery.unknown': 'The cleanup outcome is not confirmed. Check recovery records again before retrying. {error}',
+    'transfer.tooLarge': 'Player packages must be no larger than 20 MiB. Choose a smaller file.',
+    'transfer.chooseImported': 'The copy is ready. Choose it from Players when needed; your current player has not changed.',
+    'transfer.importUnknown': 'The import outcome is not confirmed. Check Players and recovery records before importing again. {error}',
+    'recovery.record': 'Import recovery record',
+    'recovery.residue': '{n} remaining files · {reason}',
+    'recovery.readFailed': 'Could not read recovery records: {error}',
+  });
+  DICT['en-US'] = DICT.en; // Read-only consumers of the historic dictionary key remain compatible.
+
   const FALLBACK = 'zh-CN';
   const STORAGE_KEY = 'ww.lang';
 
   function detect() {
+    let saved;
     try {
-      const saved = root.localStorage && root.localStorage.getItem(STORAGE_KEY);
-      if (saved && DICT[saved]) return saved;
+      saved = root.localStorage && root.localStorage.getItem(STORAGE_KEY);
     } catch (_) { /* 隐私模式下 localStorage 可能抛错 */ }
     const nav = (root.navigator && (root.navigator.language || root.navigator.userLanguage)) || '';
-    if (/^zh\b/i.test(nav)) return 'zh-CN';
-    if (/^en\b/i.test(nav)) return 'en';
-    return FALLBACK; // 其他语言先给中文（游戏文案本身是中文，规则术语更好懂）
+    return Locale.detectLocale(saved, nav);
   }
 
   let lang = detect();
 
-  /** 取词：当前语言 → 中文兜底 → 返回 null（由调用方决定退回页面原文案） */
+  const missing = new Set();
+
+  /** Missing English text must never fall back to Chinese. */
   function lookup(key, l) {
-    const table = DICT[l] || DICT[FALLBACK];
+    const table = DICT[Locale.normalizeLocale(l) || FALLBACK];
     if (table && Object.prototype.hasOwnProperty.call(table, key)) return table[key];
-    const fb = DICT[FALLBACK];
-    if (fb && Object.prototype.hasOwnProperty.call(fb, key)) return fb[key];
     return null;
   }
 
   /**
    * 取词并替换 {name} 占位。
-   * @returns {string|null} 找不到时返回 **null**（而不是键名）——调用方据此保留原文案。
+   * 中文旧调用保留 null；英文缺键给英文提示，并进入诊断清单。
    */
   function t(key, vars) {
     const raw = lookup(key, lang);
-    if (raw == null) return null;
+    if (raw == null) {
+      missing.add(lang + ':' + key);
+      return lang === 'en-US' ? DICT['en-US']['common.unavailable'] : null;
+    }
     if (!vars) return raw;
     return raw.replace(/\{(\w+)\}/g, (m, name) => (Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m));
   }
 
+  const STATUS_KEYS = { 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'NOT_FOUND',
+    409: 'CONFLICT', 413: 'PAYLOAD_TOO_LARGE', 415: 'UNSUPPORTED_MEDIA_TYPE', 429: 'RATE_LIMITED',
+    500: 'INTERNAL_ERROR', 502: 'UPSTREAM_ERROR', 503: 'UNAVAILABLE', 504: 'TIMEOUT' };
+
+  function errorMessage(data, status) {
+    const d = data || {};
+    if (lang === 'zh-CN' && typeof d.error === 'string' && d.error) return d.error;
+    const code = d.errorCode || (typeof d.code === 'string' ? d.code : '');
+    const key = lookup('errors.' + code, lang) !== null ? 'errors.' + code
+      : 'errors.' + (STATUS_KEYS[status] || 'REQUEST_FAILED');
+    // Only expected numeric substitutions are shown. Provider text stays out of English UI.
+    const vars = {};
+    for (const name of ['actual', 'expected', 'limit']) {
+      const value = d.params?.[name];
+      vars[name] = typeof value === 'number' && Number.isFinite(value) ? value : '?';
+    }
+    return t(key, vars);
+  }
+
   /** 若取不到词就保留元素原文案；取到了才替换（缺 key 时不会露键名） */
+  const bindings = new WeakMap();
   function applyAttrs(el, key, attr, set) {
-    const val = t(key);
+    const entry = bindings.get(el)?.get(attr || 'text');
+    const vars = entry && entry.key === key ? (typeof entry.vars === 'function' ? entry.vars() : entry.vars) : undefined;
+    const val = t(key, vars);
     if (val == null) return false;
     if (attr) el.setAttribute(attr, val); else set(el, val);
     return true;
+  }
+
+  /** Bind dynamic copy without rebuilding forms, focus or crop state when the language changes. */
+  function bind(el, key, vars, attr = null) {
+    const marker = { title: 'title', 'aria-label': 'aria', placeholder: 'placeholder', alt: 'alt' }[attr];
+    if (attr && !marker) throw new Error('Unsupported localized attribute');
+    if (!bindings.has(el)) bindings.set(el, new Map());
+    bindings.get(el).set(attr || 'text', { key, vars });
+    el.setAttribute('data-i18n' + (marker ? '-' + marker : ''), key);
+    applyAttrs(el, key, attr, (node, value) => { node.textContent = value; });
+    if (!attr && root.WWIcons && el.getAttribute('data-ww-icon')) root.WWIcons.mount(el);
+    return el;
+  }
+
+  function clear(el) {
+    bindings.get(el)?.delete('text');
+    el.removeAttribute('data-i18n');
+    el.textContent = '';
+    return el;
   }
 
   function applyI18n(doc) {
@@ -533,21 +1668,26 @@
     for (const el of d.querySelectorAll('[data-i18n-aria]')) {
       if (applyAttrs(el, el.getAttribute('data-i18n-aria'), 'aria-label', null)) n++;
     }
+    for (const el of d.querySelectorAll('[data-i18n-alt]')) {
+      if (applyAttrs(el, el.getAttribute('data-i18n-alt'), 'alt', null)) n++;
+    }
     if (d.documentElement) d.documentElement.lang = lang;
     return n;
   }
 
-  function setLang(next, doc) {
-    if (!DICT[next]) return false;
-    lang = next;
-    try { root.localStorage && root.localStorage.setItem(STORAGE_KEY, next); } catch (_) { /* ignore */ }
+  function setLang(next, doc, { source = 'user' } = {}) {
+    const normalized = Locale.normalizeLocale(next);
+    if (!normalized) return false;
+    const changed = lang !== normalized;
+    lang = normalized;
+    try { root.localStorage && root.localStorage.setItem(STORAGE_KEY, lang); } catch (_) { /* ignore */ }
     applyI18n(doc); // 允许调用方指定重刷目标（测试与嵌入式场景用）
     syncSwitcher();
     // data-i18n 会替换按钮的全部子节点；统一徽记必须在文案重刷后重新挂载。
     const d = doc || root.document;
     if (d && root.WWIcons && typeof root.WWIcons.mount === 'function') root.WWIcons.mount(d);
-    if (d && typeof root.CustomEvent === 'function' && typeof d.dispatchEvent === 'function') {
-      d.dispatchEvent(new root.CustomEvent('ww:languagechange', { detail: { lang } }));
+    if (changed && d && typeof root.CustomEvent === 'function' && typeof d.dispatchEvent === 'function') {
+      d.dispatchEvent(new root.CustomEvent('ww:languagechange', { detail: { lang: lang === 'en-US' ? 'en' : lang, locale: lang, source } }));
     }
     return true;
   }
@@ -556,7 +1696,11 @@
     const d = root.document;
     if (!d) return;
     const btn = d.getElementById('btn-lang');
-    if (btn) btn.textContent = lang === 'zh-CN' ? '🌐 中' : '🌐 EN';
+    if (btn) {
+      btn.textContent = lang === 'zh-CN' ? '🌐 中' : '🌐 EN';
+      btn.setAttribute('title', t('common.languageSwitch'));
+      btn.setAttribute('aria-label', t('common.languageSwitch'));
+    }
   }
 
   function mount() {
@@ -570,7 +1714,84 @@
     }
   }
 
-  const I18N = { DICT, LANGS: Object.keys(DICT), FALLBACK, t, lookup, detect, setLang, getLang: () => lang, applyI18n, mount };
+  // Display only: prefer the player-controlled English alias, never rewrite source text.
+  function profileName(profile) {
+    const name = typeof profile?.nickname === 'string' ? profile.nickname : '';
+    const alias = typeof profile?.englishName === 'string' ? profile.englishName.trim() : '';
+    if (lang === 'en-US' && alias && !/\p{Script=Han}|[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(alias)) return alias;
+    if (lang !== 'en-US' || !/\p{Script=Han}/u.test(name)) return name || t('profiles.default');
+    const id = String(profile?.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
+    return id ? t('profiles.fallbackName', { id }) : t('profiles.default');
+  }
+
+  function displayText(text, emptyKey = 'common.untranslated') {
+    const value = typeof text === 'string' ? text : '';
+    if (!value) return t(emptyKey);
+    return lang === 'en-US' && /\p{Script=Han}/u.test(value) ? t('common.untranslated') : value;
+  }
+
+  function profileBio(profile) {
+    if (lang === 'en-US' && typeof profile?.englishBio?.text === 'string' && profile.englishBio.text
+      && !/\p{Script=Han}/u.test(profile.englishBio.text)) return profile.englishBio.text
+        + (profile.englishBio.sourceBio !== (profile.bio || '') ? ' · ' + t('profile.bioStale') : '');
+    if (!profile?.bio) return t('profile.bioEmpty');
+    return lang === 'en-US' && /\p{Script=Han}/u.test(profile.bio) ? t('profile.bioUnavailable') : profile.bio;
+  }
+
+  /** Source draft stays separate from localized form values. A fallback label must never become saved data. */
+  function createProfileTextDraft(profile, initial = profile || {}) {
+    const raw = { nickname: typeof initial.nickname === 'string' ? initial.nickname : '', bio: typeof initial.bio === 'string' ? initial.bio : '' };
+    const view = field => {
+      const locked = lang === 'en-US' && /\p{Script=Han}/u.test(raw[field]);
+      return { locked, value: !locked ? raw[field] : field === 'nickname'
+        ? profileName({ id: profile?.id, nickname: raw.nickname, englishName: profile?.englishName }) : t('profile.bioUnavailable') };
+    };
+    return { view, snapshot: () => ({ ...raw }),
+      set(field, value) {
+        if (!Object.hasOwn(raw, field) || view(field).locked) return false;
+        raw[field] = String(value); return true;
+      },
+    };
+  }
+
+  /** Independent editable language drafts; aliases/placeholders never become the source nickname. */
+  function createLocalizedProfileTextDraft(profile, initial = {}) {
+    const original = profile || {};
+    const source = { nickname: original.nickname || '', bio: original.bio || '' };
+    for (const field of ['nickname', 'bio']) if (typeof initial[field] === 'string') source[field] = initial[field];
+    let englishName = initial.englishName ?? original.englishName ?? (/\p{Script=Han}/u.test(source.nickname) ? '' : source.nickname);
+    let englishBio = typeof initial.englishBio === 'string' ? initial.englishBio
+      : original.englishBio?.text ?? (/\p{Script=Han}/u.test(source.bio) ? '' : source.bio);
+    let englishBioSource = initial.englishBioSource ?? original.englishBio?.sourceBio ?? source.bio;
+    let englishBioTouched = !!initial.englishBioTouched;
+    const snapshot = () => ({ ...source, englishName, englishBio, englishBioSource, englishBioTouched });
+    const base = { nickname: original.nickname || '', bio: original.bio || '',
+      englishName: original.englishName ?? (/\p{Script=Han}/u.test(original.nickname || '') ? '' : original.nickname || ''),
+      englishBio: original.englishBio?.text ?? (/\p{Script=Han}/u.test(original.bio || '') ? '' : original.bio || '') };
+    return { snapshot,
+      view: field => ({ locked: false, value: lang === 'en-US' ? (field === 'nickname' ? englishName : englishBio) : source[field] }),
+      set(field, value) {
+        if (!Object.hasOwn(source, field)) return false;
+        if (lang !== 'en-US') source[field] = String(value);
+        else if (field === 'nickname') englishName = String(value);
+        else { englishBio = String(value); englishBioSource = source.bio; englishBioTouched = true; }
+        return true;
+      },
+      bioStale: () => !!englishBio && englishBioSource.trim() !== source.bio.trim(),
+      confirmBio() { englishBioSource = source.bio; englishBioTouched = true; },
+      invalidEnglish: () => /\p{Script=Han}|[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(englishName + englishBio),
+      dirty: () => ['nickname', 'bio', 'englishName', 'englishBio'].some(k => snapshot()[k] !== base[k]) || englishBioTouched,
+      payload() {
+        const out = { nickname: source.nickname.trim() || (!profile ? englishName.trim() : ''), bio: source.bio.trim(), englishName: englishName.trim() };
+        if (englishBioTouched || !profile && englishBio) { out.englishBio = englishBio.trim(); out.englishBioSource = englishBioSource.trim(); }
+        return out;
+      },
+    };
+  }
+
+  const I18N = { DICT, LANGS: Locale.LOCALES, FALLBACK, t, lookup, detect, setLang, profileName, profileBio, displayText, bind, clear, createProfileTextDraft, createLocalizedProfileTextDraft,
+    getLang: () => lang === 'en-US' ? 'en' : lang, getLocale: () => lang,
+    getMissingKeys: () => [...missing], errorMessage, applyI18n, mount };
   root.I18N = I18N;
   if (root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', mount);

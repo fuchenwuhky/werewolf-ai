@@ -125,8 +125,10 @@ test('M2-e 浏览器：导出包里**没有**令牌/密钥/Cookie/恢复锚点/j
     'anchor', 'journal', 'Authorization', 'Bearer ']) {
     assert.ok(!s.includes(forbidden), `导出包里出现了 ${forbidden}（凭证/锚点泄漏）`);
   }
-  // 顶层键就这四个：多一个键就要有人来解释它为什么在包里（counts 在 manifest 内）
-  assert.deepStrictEqual(Object.keys(pkg).sort(), ['games', 'manifest', 'notes', 'profile']);
+  // 顶层键使用显式白名单；v4 新增按授权视角隔离的私人展示副本（counts 在 manifest 内）。
+  assert.deepStrictEqual(Object.keys(pkg).sort(), ['games', 'historyDisplays', 'manifest', 'notes', 'privateDisplays', 'profile']);
+  assert.deepStrictEqual(pkg.historyDisplays, {}, 'No history displays fabricated in this no-translation fixture');
+  assert.deepStrictEqual(pkg.privateDisplays, {}, 'No private displays fabricated in this no-translation fixture');
   assert.strictEqual(typeof pkg.manifest.counts.games, 'number', 'manifest.counts.games 缺失');
 });
 
@@ -224,7 +226,7 @@ test('M2-e 浏览器：导出路由确实以 strict:true 读笔记与对局（�
   const api = read('src/api.js');
   assert.match(api, /annotations\.get\(pid,\s*g\.id,\s*\{\s*strict:\s*true\s*\}\)/,
     'api.js 的导出路由不再以 strict:true 读笔记 —— 损坏笔记会被静默当无笔记');
-  assert.match(api, /collectExportableGames\(this\.saveDir,\s*pid,\s*\{\s*strict:\s*true\s*\}\)/,
+  assert.match(api, /collectExportableGames\(this\.saveDir,\s*pid,\s*\{\s*strict:\s*true\s*(?:\}|,\s*resolveReview:)/,
     'api.js 的导出路由不再 strict 收集对局 —— 损坏存档会被静默跳过');
 });
 

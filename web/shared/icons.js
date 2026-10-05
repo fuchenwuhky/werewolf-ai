@@ -357,7 +357,7 @@
     const o = opts || {};
     const cls = o.cls ? `${ICON_CLASS} ${o.cls}` : ICON_CLASS;
     const size = o.size || '1em';
-    const name = has(o.label) ? o.label : ICON_NAME[key];
+    const name = has(o.label) ? o.label : (global.I18N ? global.I18N.t(`icons.${key}`) : ICON_NAME[key]);
     const href = `#${symbolId(key)}`;
     return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}"` +
       ` role="img" aria-label="${name}" focusable="false" style="vertical-align:-.125em">` +

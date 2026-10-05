@@ -234,7 +234,7 @@ const TEXT_EXT = new Set(['.js', '.html', '.css', '.json', '.md']);
 /** 行尾归一：Windows 工作区可能是 CRLF，而包里是 LF，不该因此判为"不是同一份" */
 const norm = (s) => String(s).replace(/\r\n/g, '\n');
 
-/** 需要跟着包走的源码清单：server.js + src/** + web/**（跳过构建产物与缓存） */
+/** 需要跟着包走的源码清单：版本权威文件、server.js + src/** + web/** + content/**。 */
 function sourceFiles() {
   const skip = new Set(['node_modules', '.git', 'release', 'app', 'logs', 'saves', 'dist', 'android']);
   const out = [];
@@ -246,7 +246,7 @@ function sourceFiles() {
       else out.push(path.relative(ROOT, p).split(path.sep).join('/'));
     }
   };
-  for (const rel of ['server.js', 'src', 'web']) {
+  for (const rel of ['server.js', 'release-version.json', 'src', 'web', 'content']) {
     const p = path.join(ROOT, rel);
     if (!fs.existsSync(p)) continue;
     if (fs.statSync(p).isDirectory()) walk(p);

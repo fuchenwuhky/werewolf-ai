@@ -62,7 +62,7 @@ test('流式请求收到网关 JSON 成功包：直接复用已付费回答，�
   const result = await chat({ onDelta() {} });
   assert.equal(result.content, '连接成功');
   assert.equal(result.streamed, false);
-  assert.equal(currentStreamMode(), 'off');
+  assert.equal(currentStreamMode(cfg), 'off');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.stream, true);
   const next = await chat({ onDelta() {} });

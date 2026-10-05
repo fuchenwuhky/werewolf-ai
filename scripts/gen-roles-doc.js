@@ -13,7 +13,9 @@ lines.push('');
 lines.push('> 生成命令：`npm run gen-docs`。角色技能描述与 `src/engine/roles.js` 完全一致，');
 lines.push('> 同时也是 AI 提示词与游戏内角色图鉴的数据源。');
 lines.push('');
-lines.push('| 角色 | 阵营 | 类别 | 技能（官方口径） |');
+lines.push('> 本项目部分兼容公开规则，非网易官方出品；具体行为以本局规则版本为准，未决细则见规则目录台账。');
+lines.push('');
+lines.push('| 角色 | 阵营 | 类别 | 技能（项目实现） |');
 lines.push('|---|---|---|---|');
 for (const r of Object.values(ROLES)) {
   // 阵营不固定的角色（暗恋者：绑定后随对象变动，见 Game.categoryOf）不能按 team/category 平铺成

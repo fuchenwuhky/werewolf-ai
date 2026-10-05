@@ -14,16 +14,20 @@ function computeScores(game) {
     rows.set(p.seat, {
       // 整改 LOGIC-01：team 用最终胜负阵营（暗恋者随绑定对象变动），不再读静态 ROLES.team
       seat: p.seat, name: p.name, role: p.role, team: game.factionOf(p), alive: p.alive,
-      score: 0, details: [],
+      score: 0, details: [], detailEntries: [],
       _speeches: 0, _votes: [], _checks: 0, _checksHit: 0,
       _guards: [], _kills: [],
     });
   }
-  const add = (seat, pts, why) => {
+  const add = (seat, pts, why, code, params = {}) => {
     const r = rows.get(seat);
     if (!r) return;
     r.score += pts;
-    if (why) r.details.push(`${pts > 0 ? '+' : ''}${pts} ${why}`);
+    if (why) {
+      const original = `${pts > 0 ? '+' : ''}${pts} ${why}`;
+      r.details.push(original);
+      r.detailEntries.push({ points: pts, code, params, original });
+    }
   };
 
   // ---- 技能与行动明细（按事件流） ----
@@ -64,11 +68,11 @@ function computeScores(game) {
     const role = ROLES[r.role];
     // 平局（winner === 'draw'）：谁都不算"阵营获胜"，不给这 20 分
     const won = (game.winner === 'good' || game.winner === 'wolf') && (game.factionOf(game.player(r.seat)) === 'wolf') === (game.winner === 'wolf');
-    if (won) add(r.seat, 20, '阵营获胜');
-    if (r.alive) add(r.seat, 10, '存活到最后');
+    if (won) add(r.seat, 20, '阵营获胜', 'win');
+    if (r.alive) add(r.seat, 10, '存活到最后', 'survive');
 
     // ---- 发言参与（封顶 8） ----
-    if (r._speeches) add(r.seat, Math.min(8, r._speeches), `发言 ${r._speeches} 次`);
+    if (r._speeches) add(r.seat, Math.min(8, r._speeches), `发言 ${r._speeches} 次`, 'speech', { n: r._speeches });
 
     // ---- 放逐投票准确率 ----
     let voteHits = 0;
@@ -76,19 +80,19 @@ function computeScores(game) {
       const tp = game.player(t);
       if (tp && game.factionOf(tp) === 'wolf') voteHits++;
     }
-    if (voteHits) add(r.seat, voteHits * 6, `投中狼 ${voteHits} 次`);
+    if (voteHits) add(r.seat, voteHits * 6, `投中狼 ${voteHits} 次`, 'vote_hits', { n: voteHits });
 
     // ---- 技能价值 ----
-    if (r.role === 'seer' && r._checksHit) add(r.seat, r._checksHit * 5, `验出狼 ${r._checksHit} 次`);
-    if (role.team === 'wolf' && wolfKillHits) add(r.seat, wolfKillHits * 3, `狼刀得手 ${wolfKillHits} 夜（全队共享）`);
+    if (r.role === 'seer' && r._checksHit) add(r.seat, r._checksHit * 5, `验出狼 ${r._checksHit} 次`, 'check_hits', { n: r._checksHit });
+    if (role.team === 'wolf' && wolfKillHits) add(r.seat, wolfKillHits * 3, `狼刀得手 ${wolfKillHits} 夜（全队共享）`, 'wolf_hits', { n: wolfKillHits });
     if (r.role === 'witch') {
       for (const e of events) {
         const d = e.data || {};
         if (e.actor !== r.seat) continue;
-        if (e.type === 'witch_action' && d.antidote && d.killTarget) add(r.seat, 3, '解药救人');
+        if (e.type === 'witch_action' && d.antidote && d.killTarget) add(r.seat, 3, '解药救人', 'antidote');
         if (e.type === 'witch_action' && d.poison) {
           const tp = game.player(d.poison);
-          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -10, `毒${tp && game.factionOf(tp) === 'wolf' ? '中狼' : '错人'}`);
+          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -10, `毒${tp && game.factionOf(tp) === 'wolf' ? '中狼' : '错人'}`, tp && game.factionOf(tp) === 'wolf' ? 'poison_wolf' : 'poison_good');
         }
       }
     }
@@ -97,7 +101,7 @@ function computeScores(game) {
         const d = e.data || {};
         if (e.type === 'shoot' && e.actor === r.seat && d.target) {
           const tp = game.player(d.target);
-          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -10, `枪${tp && game.factionOf(tp) === 'wolf' ? '中狼' : '错好人'}`);
+          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -10, `枪${tp && game.factionOf(tp) === 'wolf' ? '中狼' : '错好人'}`, tp && game.factionOf(tp) === 'wolf' ? 'shot_wolf' : 'shot_good');
         }
       }
     }
@@ -106,7 +110,7 @@ function computeScores(game) {
         const d = e.data || {};
         if (e.type === 'duel' && e.actor === r.seat && d.target) {
           const tp = game.player(d.target);
-          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -5, `决斗${tp && game.factionOf(tp) === 'wolf' ? '成功' : '失误'}`);
+          add(r.seat, tp && game.factionOf(tp) === 'wolf' ? 10 : -5, `决斗${tp && game.factionOf(tp) === 'wolf' ? '成功' : '失误'}`, tp && game.factionOf(tp) === 'wolf' ? 'duel_win' : 'duel_fail');
         }
       }
     }
@@ -117,21 +121,21 @@ function computeScores(game) {
         const deaths = dayDeaths.get(day) || [];
         if (kill && kill === target && !deaths.includes('wolf_kill')) savedNights++;
       }
-      if (savedNights) add(r.seat, savedNights * 5, `守刀成功 ${savedNights} 夜`);
+      if (savedNights) add(r.seat, savedNights * 5, `守刀成功 ${savedNights} 夜`, 'guard', { n: savedNights });
     }
     if (r.role === 'whitewolfking') {
       for (const e of events) {
-        if (e.type === 'explode' && e.actor === r.seat && e.data && e.data.target) add(r.seat, 8, '自爆带走一人');
+        if (e.type === 'explode' && e.actor === r.seat && e.data && e.data.target) add(r.seat, 8, '自爆带走一人', 'explode');
       }
     }
     if (r.role === 'idiot') {
-      if (events.some((e) => e.type === 'idiot_save' && e.data.seat === r.seat)) add(r.seat, 5, '白痴翻牌免死');
+      if (events.some((e) => e.type === 'idiot_save' && e.data.seat === r.seat)) add(r.seat, 5, '白痴翻牌免死', 'idiot');
     }
   }
 
   const list = [...rows.values()].map((r) => ({
     seat: r.seat, name: r.name, role: r.role, team: r.team, alive: r.alive,
-    score: r.score, details: r.details,
+    score: r.score, details: r.details, detailEntries: r.detailEntries,
   }));
   list.sort((a, b) => b.score - a.score);
   const mvp = list[0] || null;

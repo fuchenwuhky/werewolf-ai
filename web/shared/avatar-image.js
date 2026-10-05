@@ -52,17 +52,18 @@
 
   /* ---------------------------------------------------------------- 文案 */
 
+  const text = (key, vars, fallback) => global.I18N ? global.I18N.t(key, vars) : fallback;
   const MSG = {
-    type: (t) => `只支持 PNG / JPEG / WebP 图片（当前：${t || '未知类型'}）`,
-    empty: '图片是空文件（0 字节），请重新选择',
-    tooBig: (size) => `图片超过 10 MiB（实际 ${(size / 1048576).toFixed(1)} MiB），请先压缩或换一张`,
-    decode: '图片无法解码（文件可能损坏，或并不是真正的 PNG / JPEG / WebP）',
-    noDecoder: '这个浏览器不支持本地图片解码（createImageBitmap 不可用），无法裁切头像',
-    badDims: (w, h) => `图片尺寸异常（${w}×${h}），无法裁切`,
-    dimsTooLarge: (w, h) => `图片尺寸 ${w}×${h} 超过 ${MAX_SOURCE_DIM}px 上限，请先缩小后再选`,
-    encodeFailed: '图片编码失败（浏览器没能生成 PNG），原头像保持不变',
-    encodedEmpty: '编码后的图片是空的，请换一张图片重试',
-    tooLargeEncoded: OVER_LIMIT_TEXT,
+    type: (t) => text('avatar.errorType', { type: t && /^[\w.+/-]+$/.test(t) ? t : '?' }, `只支持 PNG / JPEG / WebP 图片（当前：${t || '未知类型'}）`),
+    get empty() { return text('avatar.errorEmpty', null, '图片是空文件（0 字节），请重新选择'); },
+    tooBig: (size) => text('avatar.errorBig', { size: (size / 1048576).toFixed(1) }, `图片超过 10 MiB（实际 ${(size / 1048576).toFixed(1)} MiB），请先压缩或换一张`),
+    get decode() { return text('avatar.errorDecode', null, '图片无法解码（文件可能损坏，或并不是真正的 PNG / JPEG / WebP）'); },
+    get noDecoder() { return text('avatar.errorDecoder', null, '这个浏览器不支持本地图片解码（createImageBitmap 不可用），无法裁切头像'); },
+    badDims: (w, h) => text('avatar.errorDims', { w, h }, `图片尺寸异常（${w}×${h}），无法裁切`),
+    dimsTooLarge: (w, h) => text('avatar.errorLargeDims', { w, h, limit: MAX_SOURCE_DIM }, `图片尺寸 ${w}×${h} 超过 ${MAX_SOURCE_DIM}px 上限，请先缩小后再选`),
+    get encodeFailed() { return text('avatar.errorEncode', null, '图片编码失败（浏览器没能生成 PNG），原头像保持不变'); },
+    get encodedEmpty() { return text('avatar.errorEncodedEmpty', null, '编码后的图片是空的，请换一张图片重试'); },
+    get tooLargeEncoded() { return text('avatar.errorEncodedBig', null, OVER_LIMIT_TEXT); },
   };
 
   /* ------------------------------------------------------- 预检（§4.1 第 2 条） */
@@ -367,8 +368,9 @@
     let data = null;
     try { data = await res.json(); } catch (_) { data = null; }
     if (!res.ok) {
-      const err = new Error((data && data.error) || `HTTP ${res.status}`);
+      const err = new Error(global.I18N ? global.I18N.errorMessage(data, res.status) : ((data && data.error) || `HTTP ${res.status}`));
       err.status = res.status;
+      err.errorCode = data && data.errorCode;
       throw err;
     }
     return data || {};

@@ -20,6 +20,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const PublicHistory = require('./profiles/public-history');
+const { productVersion } = require('../release-version.json');
 
 // SSE 推送参数。
 // 500ms：比 1.2s 轮询的感知延迟低 2.4×，而"没变化就不构造视图"（cheapSignature）让空转成本≈0。
@@ -56,9 +58,12 @@ const HISTORY_PAGE_MAX = 200;
 const { ROLES, BOARDS, validateBoard } = require('./engine/roles');
 const { DEFAULT_RULES, RULE_META, mergeRules } = require('./engine/rules');
 const { Game } = require('./engine/game');
+const { errorEnvelope } = require('./http-error');
+const { bucketOf, isTerminated } = require('../web/shared/stats-bucket');
 const { runGame } = require('./engine/flow');
 const { computeScores } = require('./engine/score');
 const { makeAgentFactory } = require('./ai/agent');
+const { RequestLedgerStore } = require('./ai/request-ledger');
 const { DecisionJournal } = require('./ai/journal');
 const { makeRng } = require('./engine/rng');
 const { scheduler } = require('./ai/scheduler');
@@ -66,7 +71,11 @@ const { ExperienceStore } = require('./ai/experience');
 const { applyPersonalities, PERSONALITIES } = require('./ai/personalities');
 const { STRATEGY_TEMPLATES } = require('./ai/strategies');
 const { makeMockAgentFactory } = require('../scripts/mock-agent');
+const { normalizeLocale } = require('../web/shared/locale-state');
 const { testConnection } = require('./ai/llm');
+const { ModelConnection, fingerprint: modelFingerprint } = require('./model-connection');
+const ModelOperation = require('./model-operation');
+const { GameCreationStore, identity: creationIdentity, specification: creationSpec, failure: creationFailure } = require('./game-creation');
 const { maskKey, makeGameLogger } = require('./log');
 const { ALL: NAME_POOL } = require('./names');
 const { PACES, detectPace, parseApiKeys, resolveChannels, canFanOut } = require('./config');
@@ -75,6 +84,14 @@ const { scheduler: defaultScheduler } = require('./ai/scheduler');
 const { AuthManager, isTrustedOrigin, isLoopbackAddress } = require('./auth');
 const { ProfileStore, ValidationError, isValidId, avatarUrlOf } = require('./profiles/store');
 const { AnnotationStore, hasMeaningfulAnnotations } = require('./annotations/store');
+const NoteTranslation = require('./annotations/note-translations');
+const { previewNoteTranslation } = require('./translations/note-preview');
+const HistoryDisplays = require('./profiles/history-displays');
+const PrivateDisplays = require('./profiles/private-displays');
+const PrivateHistory = require('./profiles/private-history');
+const { HistoryCapabilities } = require('./profiles/history-capabilities');
+const LiveDisplays = require('./profiles/live-displays');
+const { previewHistoryTranslation, BUDGET_MS: HISTORY_PREVIEW_MS, MAX_SOURCE: HISTORY_MAX_SOURCE } = require('./translations/history-preview');
 const { ProfileMigration, readLegacyExperienceOwner } = require('./profiles/migration');
 const { AVATAR_MIME, MAX_AVATAR_BYTES } = require('./profiles/avatar');
 const transfer = require('./profiles/transfer');
@@ -90,7 +107,12 @@ function poolSnapshot() {
   };
 }
 const { reviewFacts, humanSeatOf } = require('./engine/review');
-const { generateCoachReview, ruleReview } = require('./ai/coach');
+const { projectReview, snapshot: reviewSnapshot } = require('./reviews/display');
+const { ReviewJobStore, sourceHash: reviewSourceHash, reviewCopy, UUID: REVIEW_UUID, fail: reviewFailure } = require('./reviews/jobs');
+const { completedReview } = require('./reviews/transfer');
+const ReviewDisplays = require('./reviews/display-copy');
+const { previewReviewTranslation, BUDGET_MS: REVIEW_TRANSLATION_MS } = require('./translations/review-preview');
+const { generateCoachReview, ruleReview, ruleDisplayTexts } = require('./ai/coach');
 const { extractLiveText } = require('./ai/stream');
 
 const APP_DATA_DIR = process.env.WW_DATA_DIR || process.env.DATADIR;
@@ -151,20 +173,24 @@ function etagMatches(ifNoneMatch, etag) {
 // 永远清不掉。现在命名与判定都来自 src/tmp-files.js，本文件只负责"扫自己的 saveDir"。
 
 class Api {
-  constructor({ config, logger, saveDir = null }) {
+  constructor({ config, logger, saveDir = null, noteTranslator = previewNoteTranslation, historyTranslator = previewHistoryTranslation, privateTranslator = previewHistoryTranslation, modelOperationBudgets = {} }) {
     this.config = config;      // {get(), save(partial)}
     this.logger = logger;
     // 存档目录可注入（整改 REL-03 的测试隔离要求）；默认行为与以前完全一致
     this.saveDir = saveDir || SAVE_DIR;
     this.games = new Map();    // gameId → {game, tokens:{player,god}, running, error, saveTimer}
+    this.creations = new GameCreationStore(path.join(path.dirname(this.saveDir), 'create-requests'));
     this.experience = new ExperienceStore(this.saveDir, logger); // 跨局经验池（按角色沉淀 AI 复盘教训）
+    this.requestLedger = new RequestLedgerStore(path.join(this.saveDir, 'request-ledger'));
+    this.reviewJobs = new ReviewJobStore(path.join(this.saveDir, 'review-jobs'));
+    this.reviewRuntimeId = crypto.randomUUID();
     // 决策 journal：恢复重放时命中磁盘答案 → 零重复 LLM 调用、逐字复现（P1-1/P1-2）
     this.journalDir = path.join(this.saveDir, 'journal');
     this.journal = new DecisionJournal(this.journalDir, {
       enabled: this.config.get().journal !== false,
       logger,
     });
-    const pruned = this.journal.prune(); // 每次服务启动清一次：journal 只是缓存，删掉只损失"免费复现"
+    const pruned = this.journal.prune(); // 仅显式可丢弃缓存；可能已付费的候选/历史一律保留。
     if (pruned) this.logger.info('api', `决策 journal 清理了 ${pruned} 个过期文件`);
     if (!fs.existsSync(this.saveDir)) fs.mkdirSync(this.saveDir, { recursive: true });
     // FIX-12：启动时真正清理崩溃遗留的原子写临时文件（旧实现只在定义里存在，从未被调用）
@@ -172,6 +198,20 @@ class Api {
     // 本机玩家档案与私人标注（整改方案 DATA-01）：独立 Store，不在 api.js 堆持久化实现
     this.profiles = new ProfileStore({ dataDir: path.dirname(this.saveDir), logger });
     this.annotations = new AnnotationStore({ profilesRoot: this.profiles.root, logger });
+    this._noteTranslationJobs = new Set();
+    this._noteTranslator = noteTranslator;
+    this.historyDisplays = new HistoryDisplays.HistoryDisplayStore({ profilesRoot: this.profiles.root });
+    this.liveDisplayCache = new LiveDisplays.LiveDisplayCache();
+    this._historyTranslator = historyTranslator;
+    this.privateDisplays = new PrivateDisplays.PrivateDisplayStore({ profilesRoot: this.profiles.root });
+    this.privateDisplayCache = new LiveDisplays.LiveDisplayCache({ isPublicHistoryEvent: PrivateDisplays.isPrivateDisplayEvent,
+      projectPublicHistoryRow: PrivateDisplays.projectPrivateDisplayRow });
+    this._privateTranslator = privateTranslator;
+    this.historyCapabilities = new HistoryCapabilities();
+    this._historyTranslationJobs = new Set();
+    this.reviewDisplays = new ReviewDisplays.ReviewDisplayStore(this.profiles.root);
+    this._reviewTranslator = previewReviewTranslation;
+    this._reviewTranslationJobs = new Set();
     this.defaultProfileId = null;
     // 旧经验池归属（UUID；undefined = 还没解析，null = 无主）。由迁移钉死后取回，
     // 迁移未就绪/失败的路径在首次使用时直接读磁盘（见 legacyExperienceOwnerId）。
@@ -203,6 +243,9 @@ class Api {
       this.config.save({ keyBinding: keyBindingOf(this.config.get()) });
       this.logger.info('api', '已建立密钥-地址绑定（升级自动绑定）');
     }
+    this.modelConnection = new ModelConnection(path.join(path.dirname(this.saveDir), 'connection-check.json'));
+    this._modelOperations = new Set();
+    this._modelOperationBudgets = modelOperationBudgets;
     // 定时持久化进行中的对局
     this._saveTimer = setInterval(() => this.saveActive(), 4000);
     this._saveTimer.unref && this._saveTimer.unref();
@@ -213,6 +256,34 @@ class Api {
   }
 
   // ---------- 工具 ----------
+  aiConfig(config = this.config.get()) {
+    // Runtime-only capability epoch. Never persisted/exported as a user setting or credential.
+    const snapshot = structuredClone(config);
+    snapshot._capabilityRevision = this.modelConnection.sync(snapshot).revision;
+    return snapshot;
+  }
+
+  cancelModelOperations() { for (const operation of this._modelOperations) operation.cancel(); }
+
+  invalidateModelOperations() {
+    for (const operation of this._modelOperations) {
+      try { operation.check(); } catch (_) { operation.invalidate(); }
+    }
+  }
+
+  async runModelOperation(req, res, kind, config, work) {
+    if (this._modelOperations.size) return this.json(res, 409, { ok: false, errorCode: 'MODEL_OPERATION_BUSY' });
+    const revision = this.modelConnection.sync(config).revision, hash = modelFingerprint(config);
+    const operation = ModelOperation.create({ req, res, kind, budgetMs: this._modelOperationBudgets[kind],
+      isCurrent: () => modelFingerprint(this.config.get()) === hash && this.modelConnection.sync(this.config.get()).revision === revision });
+    this._modelOperations.add(operation);
+    try { return await operation.run(() => work(operation)); }
+    catch (e) {
+      if (res.destroyed || res.writableEnded) return;
+      if (e.code === 'LLM_DEADLINE') return this.json(res, 504, { ok: false, errorCode: 'MODEL_OPERATION_TIMEOUT', params: { limit: Math.ceil(operation.timeout / 1000) } });
+      return this.json(res, this.statusOf(e), { ok: false, errorCode: e.errorCode || 'MODEL_OPERATION_FAILED' });
+    } finally { operation.close(); this._modelOperations.delete(operation); }
+  }
   /**
    * 启动时清理残留的原子写临时文件（整改阶段 3.3 崩溃一致性；FIX-12 修好"从未被调用"）。
    *
@@ -336,10 +407,12 @@ class Api {
   }
 
   json(res, code, data) {
-    const body = JSON.stringify(data);
+    const status = this.statusOf(code);
+    const body = JSON.stringify(errorEnvelope(status, data));
     // 唯一写 JSON 响应的出口：再兜一次底，任何调用点（含未来新增的）都不可能把字符串码
     // 写成 HTTP 状态（规则见 statusOf）。
-    res.writeHead(this.statusOf(code), { 'Content-Type': 'application/json; charset=utf-8' });
+    // Live state and private profile data must not be replayed by the HTTP history cache.
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(body);
   }
 
@@ -457,6 +530,23 @@ class Api {
     return meta;
   }
 
+  _saveDocument(entry) {
+    const game = entry.game;
+    return {
+      schemaVersion: 2,
+      ownerProfileId: entry.ownerProfileId || null,
+      ownerNicknameSnapshot: entry.ownerNicknameSnapshot || null,
+      ownerEnglishNameSnapshot: entry.ownerEnglishNameSnapshot,
+      ownerHumanSeat: entry.ownerHumanSeat ?? null,
+      profileSchemaVersion: 1, tokens: entry.tokens, mock: !!entry.mock,
+      // Initial matches have no phase anchor. Save their complete state and RNG cursor.
+      game: game.started ? this._saveMeta(game) : { ...game.toJSON(), rngState: game.rng.state() },
+      anchor: game._anchor || null, review: entry.review || null,
+      ...(entry.creationRequest ? { creationRequest: entry.creationRequest } : {}),
+      savedAt: Date.now(),
+    };
+  }
+
   /**
    * 存档：脏标记 + 异步写 + 原子替换。
    *
@@ -467,7 +557,8 @@ class Api {
    */
   async saveGame(entry, { force = false } = {}) {
     const game = entry.game;
-    const stamp = `${game.seq}|${game.day}|${game.phase}|${game.finished ? 1 : 0}|${game.paused ? 1 : 0}|${game.winner || ''}`;
+    const reviewRevision = entry.reviewRevision || 0, review = entry.review;
+    const stamp = `${game.seq}|${game.day}|${game.phase}|${game.finished ? 1 : 0}|${game.paused ? 1 : 0}|${game.winner || ''}|${reviewRevision}`;
     if (!force && entry.savedStamp === stamp) return false; // 脏标记：没有变化，一次磁盘都不碰
     if (entry.saving) {
       // 整改（审核 P1-4）：在途写盘不静默放弃 —— 返回在途 Promise 让优雅退出真正等得到；
@@ -482,23 +573,11 @@ class Api {
     let doc;
     try {
       // 令牌一并存档：本地单机应用，浏览器丢失会话时可从存档恢复对局
-      doc = JSON.stringify({
-        schemaVersion: 2, // 整改阶段 3.2：v1 = 无版本号（兼容读取）；新增字段一律向后兼容
-        // 归属元数据（方案 §3.3）：从创建时的 entry 固化，不从"当前档案"推导
-        ownerProfileId: entry.ownerProfileId || null,
-        ownerNicknameSnapshot: entry.ownerNicknameSnapshot || null,
-        ownerHumanSeat: entry.ownerHumanSeat ?? null,
-        profileSchemaVersion: 1,
-        tokens: entry.tokens,
-        mock: !!entry.mock,
-        game: this._saveMeta(game),
-        anchor: game._anchor || null,
-        // 局后点评一并存档：点评花钱花时间，重开页面/重启服务后不该再花一次
-        review: entry.review || null,
-        savedAt: Date.now(),
-      });
+      doc = JSON.stringify(this._saveDocument(entry));
     } catch (e) {
       entry.saving = false;
+      entry.saveFailed = true;
+      if (entry.review === review && review?.status === 'done') entry.reviewPersistence = entry.reviewJobSaved ? 'recovery' : 'failed';
       this.logger.warn('api', `存档序列化失败 ${game.id}: ${e.message}`);
       return false;
     }
@@ -508,9 +587,13 @@ class Api {
       await fs.promises.writeFile(tmp, doc);
       await fs.promises.rename(tmp, file); // 原子替换：读到的永远是完整存档
       entry.savedStamp = stamp; // 只有真正落盘成功才推进脏标记
+      entry.savedReviewRevision = reviewRevision;
+      if (entry.review === review && review?.status === 'done') entry.reviewPersistence = 'saved';
       entry.saveFailed = false; // 审核 P1-3：补救成功后清除标记（saveActive 路径同样生效）
     } catch (e) {
       this.logger.warn('api', `存档失败 ${game.id}: ${e.message}`);
+      entry.saveFailed = true;
+      if (entry.review === review && review?.status === 'done') entry.reviewPersistence = entry.reviewJobSaved ? 'recovery' : 'failed';
       return false; // 保持脏状态：savedStamp 未推进，下一轮周期保存会自动重试
     } finally {
       entry.saving = false;
@@ -535,13 +618,13 @@ class Api {
     const now = Date.now();
     let dropped = 0;
     for (const [id, e] of [...this.games]) {
-      if (e.running) continue;
+      if (e.running || e.review?.status === 'running' || ['pending', 'failed'].includes(e.reviewPersistence)) continue;
       const idle = now - (e.lastAccess || e.createdAt || now);
       if (idle > ttlMs) { this.games.delete(id); this.closeStreams(id, 'evicted'); dropped++; }
     }
     if (this.games.size > maxEntries) {
       const victims = [...this.games.entries()]
-        .filter(([, e]) => !e.running)
+        .filter(([, e]) => !e.running && e.review?.status !== 'running' && !['pending', 'failed'].includes(e.reviewPersistence))
         .sort((a, b) => (a[1].lastAccess || 0) - (b[1].lastAccess || 0)); // 最久未访问的先走
       for (const [id] of victims) {
         if (this.games.size <= maxEntries) break;
@@ -567,6 +650,7 @@ class Api {
   _rebuildFromAnchor({ id, anchor, mock, tokens, logger, agentFactory, review = null }) {
     // 整改 REL-04：读档/恢复按当前服务配置决定 LLM 并发语义（可并行时夜晚/投票才扇出）
     const game = Game.fromJSON(anchor, { agentFactory, logger, parallelLlm: canFanOut(this.config.get()) });
+    if (!mock) this.requestLedger.forGame(game); // Hydrate current reservations before showing/replaying an old anchor.
     for (const [seat, st] of Object.entries(anchor.agentStates || {})) {
       game.restoreAgentState(Number(seat), st);
     }
@@ -624,11 +708,22 @@ class Api {
   /** 断点恢复（服务重启后）：从存档锚点重建对局，重放锚点标记的阶段并继续驱动 */
   resumeGame(res, entry, body) {
     const id = entry.id;
-    if (body.token !== entry.tokens.player && body.token !== entry.tokens.god) {
+    if (typeof body.token !== 'string' || !body.token || (body.token !== entry.tokens.player && body.token !== entry.tokens.god)) {
       return this.json(res, 403, { error: 'token 无效' });
     }
     if (this.games.has(id)) return this.json(res, 409, { error: '对局仍在内存中，直接打开即可' });
     const doc = this.loadSaveDoc(id);
+    if (doc?.game && !doc.game.started && !doc.game.finished) {
+      if (!doc.mock && (!this.config.get().apiKey || !this.keyBindingValid())) {
+        return this.json(res, 400, { error: 'Model key or binding is unavailable', code: 'MODEL_BINDING_INVALID' });
+      }
+      const owner = doc.ownerProfileId ? this.profiles.get(doc.ownerProfileId) : null;
+      if (doc.ownerProfileId && (!owner || owner.archivedAt)) return this.json(res, 409, { error: 'The owning profile is unavailable', code: 'PROFILE_NOT_FOUND' });
+      const restored = this._restoreUnstarted(doc);
+      this.games.set(id, restored);
+      // Restoring a confirmed but unstarted match is not permission to run paid calls.
+      return this.json(res, 200, { ...this._creationReceipt(doc), resumed: true });
+    }
     if (!doc || !doc.anchor) return this.json(res, 404, { error: '没有可恢复的断点（对局可能从未到过白天/夜晚边界）' });
     if (doc.game && doc.game.finished) return this.json(res, 409, { error: '对局已结束' });
     const useMock = !!doc.mock;
@@ -637,6 +732,7 @@ class Api {
     if (!useMock && !this.keyBindingValid()) {
       return this.json(res, 400, { error: '接口地址或密钥已变更但未重新验证：请在设置中重新保存 API Key', auth: 'rekey' });
     }
+    try { this.journal.forget(id); } catch (error) { return this.json(res, 503, { error: error.message, code: error.code }); }
     const logger = makeGameLogger(this.logger, id);
     if (typeof logger.openGameLog === 'function') logger.openGameLog(id); // 服务重启后按局日志流需重新打开
     const newEntry = this._rebuildFromAnchor({
@@ -644,15 +740,17 @@ class Api {
       tokens: { player: tokenId(), god: tokenId() },
       agentFactory: useMock
         ? makeMockAgentFactory(Math.random, { explodeRate: 0.02 })
-        : makeAgentFactory({ ...this.config.get() }, logger, this.experienceFor(doc.ownerProfileId), this.journal),
+        : makeAgentFactory(this.aiConfig(), logger, this.experienceFor(doc.ownerProfileId), this.journal, this.requestLedger),
     });
     // 归属随存档恢复（方案 §3.4）：异步回调/定时存盘引用所属 entry 的 owner
     newEntry.ownerProfileId = doc.ownerProfileId || null;
     newEntry.ownerNicknameSnapshot = doc.ownerNicknameSnapshot || null;
+    newEntry.ownerEnglishNameSnapshot = doc.ownerEnglishNameSnapshot;
     newEntry.ownerHumanSeat = doc.ownerHumanSeat ?? null;
+    newEntry.creationRequest = doc.creationRequest;
     this.games.set(id, newEntry);
     this._drive(newEntry, doc.anchor.nextPhase);
-    return this.json(res, 200, { gameId: id, playerToken: newEntry.tokens.player, godToken: newEntry.tokens.god, resumed: true });
+    return this.json(res, 200, { gameId: id, playerToken: newEntry.tokens.player, godToken: newEntry.tokens.god, resumed: true, contentLocale: newEntry.game.contentLocale });
   }
 
   /**
@@ -662,30 +760,40 @@ class Api {
   resumePaused(res, entry, body) {
     const { game } = entry;
     const id = game.id;
-    if (body.token !== entry.tokens.player && body.token !== entry.tokens.god) {
+    if (typeof body.token !== 'string' || !body.token || (body.token !== entry.tokens.player && body.token !== entry.tokens.god)) {
       return this.json(res, 403, { error: 'token 无效' });
     }
     if (!game.paused) return this.json(res, 409, { error: '对局未处于暂停状态' });
+    // Compare against the runtime seen immediately before explicit recovery. A late duplicate
+    // must not drive a newly paused runtime again, including an immediate second provider failure.
+    if (body.expectedEpoch !== undefined && (this.games.get(id) !== entry || typeof body.expectedEpoch !== 'string' || !body.expectedEpoch || body.expectedEpoch !== entry._viewEpoch)) {
+      return this.json(res, 409, { error: 'Recovery context changed; read the current match first', code: 'RESUME_CONTEXT_CHANGED' });
+    }
     // 审核 P0-1：恢复真实局会继续产生 LLM 调用，绑定失配必须拒绝
     if (!entry.mock && !this.keyBindingValid()) {
       return this.json(res, 400, { error: '接口地址或密钥已变更但未重新验证：请在设置中重新保存 API Key', auth: 'rekey' });
     }
     const anchor = game._anchor;
     if (!anchor) return this.json(res, 409, { error: '没有可恢复的锚点（对局尚未到过白天/夜晚边界）' });
+    // Flush paid work before rebuilding; reload disk so an explicit recheck sees repairs.
+    // A failed flush leaves the old paused entry and its in-memory paid replies intact.
+    try { this.journal.forget(id); } catch (error) { return this.json(res, 503, { error: error.message, code: error.code }); }
     const logger = makeGameLogger(this.logger, id); // 进程未重启，按局日志流仍在
     const newEntry = this._rebuildFromAnchor({
       id, anchor, mock: !!entry.mock, logger, tokens: entry.tokens,
       agentFactory: entry.mock
         ? makeMockAgentFactory(Math.random, { explodeRate: 0.02 })
-        : makeAgentFactory({ ...this.config.get() }, logger, this.experienceFor(entry.ownerProfileId), this.journal),
+        : makeAgentFactory(this.aiConfig(), logger, this.experienceFor(entry.ownerProfileId), this.journal, this.requestLedger),
     });
     // 归属随存档恢复（方案 §3.4）：异步回调/定时存盘引用所属 entry 的 owner
     newEntry.ownerProfileId = entry.ownerProfileId || null;
     newEntry.ownerNicknameSnapshot = entry.ownerNicknameSnapshot || null;
+    newEntry.ownerEnglishNameSnapshot = entry.ownerEnglishNameSnapshot;
     newEntry.ownerHumanSeat = entry.ownerHumanSeat ?? null;
+    newEntry.creationRequest = entry.creationRequest;
     this.games.set(id, newEntry);
     this._drive(newEntry, anchor.nextPhase);
-    return this.json(res, 200, { gameId: id, playerToken: newEntry.tokens.player, godToken: newEntry.tokens.god, resumed: true });
+    return this.json(res, 200, { gameId: id, playerToken: newEntry.tokens.player, godToken: newEntry.tokens.god, resumed: true, contentLocale: newEntry.game.contentLocale });
   }
 
   /** 保存所有进行中的对局。返回 Promise（整改阶段 3.2：优雅退出需要等待落盘完成），
@@ -730,11 +838,11 @@ class Api {
    * 随行，攻击者无从伪造，天然免疫 CSRF；Capacitor 壳（origin=https://localhost）也因此不受影响。
    */
   /** 滑动窗口限流：超限返回 false。键为 远端地址+桶名，进程内计数（重启即清零，够用） */
-  _rateAllow(req, bucket, max, windowMs = 60 * 1000) {
+  _rateAllow(req, bucket, max, windowMs = 60 * 1000, { includeLoopback = false } = {}) {
     // 本机回环不限流：限流保护的是 LAN 暴露面；本机脚本/测试连创多局是正常用法。
     // 没有 socket 地址的请求（单元测试桩）也按本机对待。
     const ra = req.socket && req.socket.remoteAddress;
-    if (!ra || isLoopbackAddress(ra)) return true;
+    if ((!ra || isLoopbackAddress(ra)) && !includeLoopback) return true;
     const key = bucket + ':' + ra;
     const now = Date.now();
     const arr = (this._rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
@@ -791,11 +899,13 @@ class Api {
       if (authRoute !== null) return authRoute;
       const mgmt = this.auth.isManagement(req);
       if (pathname === '/api/meta' && method === 'GET') return this.json(res, 200, {
+        version: productVersion,
         roles: ROLES,
         boards: BOARDS,
         ruleMeta: RULE_META,
         defaultRules: DEFAULT_RULES,
         names: NAME_POOL,
+        namesByLocale: { 'zh-CN': NAME_POOL, 'en-US': NAME_POOL.map(name => require('../web/ai-cast').displayName(name, 'en-US')) },
         personas: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, tag: p.tag })),
         roleStrategies: STRATEGY_TEMPLATES,
         roleArt: roleArtMap(),
@@ -815,8 +925,11 @@ class Api {
         // 多出来的 Key（apiKeys）同样是密钥：只回"有几把"，绝不回内容。
         // 不回数量也不行 —— 前端就无从判断"留空"到底是"不修改"还是"清空"。
         delete cfg.apiKeys;
+        delete cfg.keyBinding; // Internal credential digest is not a UI field.
         return this.json(res, 200, {
           ...cfg,
+          keyBindingValid: this.keyBindingValid(),
+          connectionStatus: this.modelConnection.sync(c),
           // 档位是**派生**的：按当前参数反查属于哪一档，都不匹配则 'custom'（前端显示"自定义"，不谎报）
           pace: detectPace(c),
           apiKeyMasked: maskKey(c.apiKey), hasKey: !!c.apiKey,
@@ -831,6 +944,7 @@ class Api {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
         const body = await this.readBody(req);
         delete body.keyBinding; // 审核 P1-2：绑定指纹只由服务端内部写入，永不接受客户端输入
+        delete body.connectionStatus; // Only a server-observed connection test may certify this device.
         // 审核 P0-1/P1（三轮反例）最终规则：
         //   · 地址未变 → 同一已确认主机，凭证增删自由重绑（无外带风险）；
         //   · 地址变更 → 必须重输主 apiKey（非掩码且清洗后仍在）；此时附加 Key 不随迁
@@ -869,12 +983,15 @@ class Api {
         }
         // 通道数变了要对所有在跑的调度器生效：llm.js 每次调用都会校对，这里只记一条日志便于自查
         const channels = resolveChannels(saved);
+        this.invalidateModelOperations();
         this.logger.info('api', 'API 配置已更新', {
           baseUrl: saved.baseUrl, model: saved.model, key: maskKey(saved.apiKey),
           keys: parseApiKeys(saved).length, channels,
         });
         return this.json(res, 200, {
-          ok: true, apiKeyMasked: maskKey(saved.apiKey),
+          ok: true, apiKeyMasked: maskKey(saved.apiKey), hasKey: !!saved.apiKey,
+          keyBindingValid: this.keyBindingValid(),
+          connectionStatus: this.modelConnection.sync(this.config.get()),
           extraKeys: (saved.apiKeys || []).length,
           channels,
           pool: poolSnapshot(),
@@ -883,11 +1000,18 @@ class Api {
       if (pathname === '/api/config/test' && method === 'POST') {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
         if (!this._rateAllow(req, 'cfgtest', 6)) return this.json(res, 429, { error: '测试过于频繁，请稍后再试' });
-        const c = this.config.get();
-        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再测试（防止密钥被发往未确认的地址）' });
-        if (!c.apiKey) return this.json(res, 400, { ok: false, error: '请先填写 API Key' });
-        const r = await testConnection(c, this.logger);
-        return this.json(res, r.ok ? 200 : 502, r);
+        const c = structuredClone(this.config.get());
+        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再测试（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
+        if (!c.apiKey) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
+        return await this.runModelOperation(req, res, 'test', c, async operation => {
+          const attempt = this.modelConnection.begin(c);
+          const r = await testConnection(this.aiConfig(c), this.logger, { signal: operation.signal });
+          operation.check();
+          if (['MODEL_TEST_OUTPUT_LIMIT', 'MODEL_CONTEXT_BUDGET'].includes(r.errorCode)) return this.json(res, 422, { ...r, connectionStatus: this.modelConnection.snapshot() });
+          const connectionStatus = this.modelConnection.complete(attempt, this.config.get(), r);
+          if (!connectionStatus) return this.json(res, 409, { ok: false, errorCode: 'CONFIG_VERIFICATION_STALE' });
+          return this.json(res, r.ok ? 200 : 502, { ...r, connectionStatus });
+        });
       }
       /**
        * 探测每把 Key 的**实际**并发额度，并直接写进调度器。
@@ -897,29 +1021,41 @@ class Api {
       if (pathname === '/api/config/probe' && method === 'POST') {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
         if (!this._rateAllow(req, 'probe', 3)) return this.json(res, 429, { error: '探测过于频繁，请稍后再试' });
-        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再探测（防止密钥被发往未确认的地址）' });
-        const c = this.config.get();
+        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再探测（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
+        const body = await this.readBody(req);
+        const c = structuredClone(this.config.get());
+        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, errorCode: 'MODEL_BINDING_INVALID' });
         const keys = parseApiKeys(c);
-        if (!keys.length) return this.json(res, 400, { ok: false, error: '请先填写 API Key' });
-        const body = await this.readBody(req).catch(() => ({}));
-        const max = Math.max(1, Math.min(Number(body && body.max) || 4, 8));
+        if (!keys.length) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
+        const max = Math.max(1, Math.min(Math.floor(Number(body && body.max)) || 4, 8));
         this.logger.warn('api', `开始探测并发额度（最多 ${max} 档 × ${keys.length} 把 Key 的极短请求）`);
-        const results = await probeKeys(c, { max, keys });
-        for (const r of results) defaultScheduler.setKeyLimit(r.index, r.limit, 'probe');
-        const snap = poolSnapshot();
-        this.logger.info('api', `探测完成：每把 Key 的并发额度 ${results.map((r) => r.limit).join('/')} → 当前容量 ${snap.channels}`);
-        return this.json(res, 200, {
-          ok: true, max,
-          results: results.map((r) => ({ index: r.index, key: r.key, limit: r.limit, reason: r.reason })),
-          pool: snap,
+        return await this.runModelOperation(req, res, 'probe', c, async operation => {
+          const results = await probeKeys(c, { max, keys, signal: operation.signal });
+          operation.check();
+          if (results.some(r => !r.results.some(round => round.ok))) return this.json(res, 502, { ok: false, errorCode: 'MODEL_PROBE_FAILED' });
+          // Synchronize slots only after all keys have usable, current evidence.
+          defaultScheduler.setPool({ keys: keys.length, maxPerKey: c.maxChannelsPerKey, adaptive: c.adaptiveConcurrency !== false });
+          for (const r of results) defaultScheduler.setKeyLimit(r.index, r.limit, 'probe');
+          const snap = poolSnapshot();
+          this.logger.info('api', `探测完成：每把 Key 的并发额度 ${results.map((r) => r.limit).join('/')} → 当前容量 ${snap.channels}`);
+          return this.json(res, 200, {
+            ok: true, max,
+            results: results.map((r) => ({ index: r.index, key: r.key, limit: r.limit, reason: r.reason })),
+            pool: snap,
+          });
         });
       }
 
       const gameMatch = pathname.match(/^\/api\/games\/([^/]+)(\/.*)?$/);
+      const creationMatch = pathname.match(/^\/api\/game-creations\/([^/]+)$/);
+      if (creationMatch && method === 'GET') {
+        if (!mgmt) return this._denyManagement(res);
+        return await this.creationStatus(res, query.get('profileId'), creationMatch[1]);
+      }
       if (pathname === '/api/games' && method === 'POST') {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
         if (!this._rateAllow(req, 'create', 10)) return this.json(res, 429, { error: '创建过于频繁，请稍后再试' });
-        return this.createGame(res, await this.readBody(req));
+        return await this.createGame(res, await this.readBody(req));
       }
       if (pathname === '/api/games' && method === 'GET') {
         if (!mgmt) return this._denyManagement(res);
@@ -1006,6 +1142,59 @@ class Api {
       // 不被那条吃到；真正的理由是同一类顺序陷阱（长路由被短兜底吃掉）：profileMatch 只允许
       // id 后面跟**一个**小写字母段，/games/<gameId>/history 不是它的形状，所以这条正则必须独立存在，
       // 否则整条路由会静默落到 404「not found」。
+      const privateHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/private(?:\/(access)|\/translations\/([1-9][0-9]{0,15})(\/preview)?)?$/);
+      if (privateHistoryMatch) {
+        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+        const [, pid, gid, access, seq, preview] = privateHistoryMatch;
+        if (access && method === 'POST') return this.profilePrivateHistoryAccess(res, pid, gid, await this.readBody(req));
+        if (access && method === 'DELETE') {
+          const body = await this.readBody(req); this.historyCapabilities.revoke(body?.token, pid, gid);
+          return this.json(res, 200, { ok: true });
+        }
+        if (!access && !seq && method === 'GET') return this.profilePrivateHistory(res, pid, gid, query);
+        if (seq && method === 'GET' && !preview) return this.profilePrivateHistoryDisplayGet(res, pid, gid, Number(seq), query.get('token'));
+        if (seq && (method === 'PUT' && !preview || method === 'POST' && preview)) {
+          return this.profilePrivateHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview);
+        }
+        return this.json(res, 405, { error: 'Method not allowed' });
+      }
+      const historyDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/translations\/([1-9][0-9]{0,15})(\/preview)?$/);
+      if (historyDisplayMatch) {
+        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+        const [, pid, gid, seq, preview] = historyDisplayMatch;
+        const allowLive = query.get('live') === '1';
+        if (method === 'GET' && !preview) return this.profileHistoryDisplayGet(res, pid, gid, Number(seq), allowLive);
+        if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
+          return this.profileHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview, allowLive);
+        }
+        return this.json(res, 405, { error: 'Method not allowed' });
+      }
+      const profileReviewMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review$/);
+      const reviewDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/display(\/preview)?$/);
+      if (reviewDisplayMatch) {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        const [, pid, gid, preview] = reviewDisplayMatch;
+        if (method === 'GET' && !preview) return this.profileReviewDisplay(req, res, pid, gid, null, false);
+        if (method === 'PUT' && !preview || method === 'POST' && preview) return this.profileReviewDisplay(req, res, pid, gid, await this.readBody(req), !!preview);
+        return this.json(res, 405, { error: 'Method not allowed' });
+      }
+      if (profileReviewMatch) {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        if (method !== 'GET') return this.json(res, 405, { error: 'Method not allowed' });
+        return this.profileGameReview(res, profileReviewMatch[1], profileReviewMatch[2]);
+      }
+      const profileReviewRetry = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/retry$/);
+      if (profileReviewRetry) {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
+        return this.profileRetryReview(res, profileReviewRetry[1], profileReviewRetry[2], await this.readBody(req));
+      }
+      const profileReviewSave = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/save$/);
+      if (profileReviewSave) {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
+        return this.profileSaveReview(res, profileReviewSave[1], profileReviewSave[2]);
+      }
       const profileHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history$/);
       if (profileHistoryMatch && method === 'GET') {
         if (!mgmt) return this._denyManagement(res);
@@ -1087,8 +1276,10 @@ class Api {
           const gm = doc.game;
           const human = (gm.players || []).find((p) => p.isHuman);
           return this.json(res, 200, { gameId: id, tokenValid, inMemory: !!live, started: !!gm.started, finished: !!gm.finished,
+            resumable: !gm.finished && (!gm.started || !!doc.anchor),
             ownerProfileId: doc.ownerProfileId || null, ownerNickname: doc.ownerNicknameSnapshot || null,
-            mock: !!doc.mock, day: gm.day, phase: gm.phase, paused: gm.paused || null,
+            ownerEnglishName: this.ownerEnglishName(doc),
+            mock: !!doc.mock, day: gm.day, phase: gm.phase, paused: gm.paused || null, contentLocale: normalizeLocale(gm.contentLocale, 'zh-CN'),
             me: human ? { seat: human.seat } : null });
         }
         // 断点恢复：① 内存中因配额/套餐暂停的对局 → 从内存锚点续跑
@@ -1129,6 +1320,7 @@ class Api {
         if (sub === '/action' && method === 'POST') return this.action(res, entry, await this.readBody(req));
         if (sub === '/review' && method === 'POST') return this.startReview(res, entry, await this.readBody(req));
         if (sub === '/review' && method === 'GET') return this.getReview(res, entry, query);
+        if (sub === '/review/save' && method === 'POST') return this.retryReviewSave(res, entry, await this.readBody(req));
         if (sub === '/explode' && method === 'POST') return this.explodeAction(res, entry, await this.readBody(req));
         if (sub === '/duel' && method === 'POST') return this.duelAction(res, entry, await this.readBody(req));
         if (sub === '/wolftalk' && method === 'POST') return this.wolfTalk(res, entry, await this.readBody(req));
@@ -1144,6 +1336,22 @@ class Api {
           // 撤销/清除单个座位的笔记（FIN-07 缺口收口）：凭对局令牌或管理会话
           return this.gameAnnotationDelete(res, entry, req, query);
         }
+        if (sub === '/annotations/translation' && method === 'PUT') {
+          return this.gameNoteTranslationPut(res, entry, req, await this.readBody(req));
+        }
+        if (sub === '/annotations/translation/preview' && method === 'POST') {
+          return this.gameNoteTranslationPreview(res, entry, req, await this.readBody(req));
+        }
+        const privateDisplayMatch = sub.match(/^\/private-displays\/([1-9][0-9]{0,15})(\/preview)?$/);
+        if (privateDisplayMatch) {
+          const [, seq, preview] = privateDisplayMatch;
+          if (method === 'GET' && !preview) return this.gamePrivateDisplayGet(res, entry, query.get('token'), Number(seq));
+          if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
+            if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+            return this.gamePrivateDisplayWrite(req, res, entry, Number(seq), await this.readBody(req), !!preview);
+          }
+          return this.json(res, 405, { error: 'Method not allowed' });
+        }
         if (sub === '/agent' && method === 'GET') return this.agentDebug(res, entry, query);
         if (sub === '/replay' && method === 'GET') return this.replay(res, entry, query);
       }
@@ -1153,24 +1361,122 @@ class Api {
       this.logger.error('api', `接口异常 ${method} ${pathname}: ${err.message}`, { stack: err.stack });
       // 整改 §1.4：携带语义状态码的错误（413/415/400）按码返回，其余 500。
       // statusOf 负责把 fs 的字符串码（'EPERM'…）归一成 500，绝不写进 res.writeHead。
-      return this.json(res, this.statusOf(err), { error: String(err.message || err) });
+      return this.json(res, this.statusOf(err), { error: String(err.message || err), ...(err.errorCode ? { code: err.errorCode } : {}) });
     }
   }
 
   // ---------- 实现 ----------
+  _readCreationSave(spec) {
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(path.join(this.saveDir, `${spec.gameId}.json`), 'utf8')); }
+    catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw creationFailure(503, 'CREATE_RECORD_CORRUPT', 'The match save cannot be read; no replacement was created');
+    }
+    if (doc?.game?.id !== spec.gameId || doc.ownerProfileId !== spec.profileId
+      || doc.creationRequest?.requestId !== spec.requestId || doc.creationRequest?.fingerprint !== spec.fingerprint
+      || typeof doc.tokens?.god !== 'string') {
+      throw creationFailure(503, 'CREATE_RECORD_CORRUPT', 'The match save does not match this creation request');
+    }
+    return doc;
+  }
+
+  _creationReceipt(doc) {
+    const entry = this.games.get(doc.game.id), game = entry?.game || doc.game, tokens = entry?.tokens || doc.tokens;
+    return { gameId: game.id, playerToken: tokens.player, godToken: tokens.god, mock: !!doc.mock,
+      mySeat: game.players.findIndex(player => player.isHuman) + 1, contentLocale: game.contentLocale,
+      ownerProfileId: doc.ownerProfileId, inMemory: !!entry, started: !!game.started, finished: !!game.finished };
+  }
+
+  _commitCreation(spec) {
+    try {
+      const record = this.creations.read(spec);
+      if (record?.state === 'prepared') this.creations.commit(record);
+    } catch (_) { this.logger.warn('api', 'Creation receipt is durable; intent compaction will be retried on replay'); }
+  }
+
+  async creationStatus(res, profileId, requestId) {
+    const identity = creationIdentity(profileId, requestId);
+    await this._profileMigrationReady;
+    if (!this.profiles.get(profileId)) return this.json(res, 404, { error: 'Profile not found', code: 'PROFILE_NOT_FOUND' });
+    const record = this.creations.read(identity);
+    if (!record) return this.json(res, 200, { requestId: identity.requestId, ownerProfileId: profileId,
+      state: this.creations.queues.has(identity.gameId) ? 'pending' : 'absent' });
+    const doc = this._readCreationSave(record);
+    if (doc) return this.json(res, 200, { requestId: record.requestId, ownerProfileId: profileId,
+      state: 'created', receipt: this._creationReceipt(doc) });
+    if (record.state === 'committed') return this.json(res, 410, { error: 'The original save is missing; a replacement will not be created', code: 'CREATE_SAVE_MISSING' });
+    return this.json(res, 200, { requestId: record.requestId, ownerProfileId: profileId, state: 'pending' });
+  }
+
+  _restoreUnstarted(doc) {
+    const cfg = structuredClone(this.config.get());
+    if (!doc.mock && doc.creationRequest?.configFingerprint && doc.creationRequest.configFingerprint !== modelFingerprint(cfg)) {
+      throw creationFailure(409, 'MODEL_CONFIG_CHANGED', 'Restore the confirmed model settings before recovering this match');
+    }
+    const id = doc.game.id, logger = makeGameLogger(this.logger, id);
+    const game = Game.fromJSON(doc.game, { logger, parallelLlm: canFanOut(cfg), agentFactory: doc.mock
+      ? makeMockAgentFactory(Math.random, { explodeRate: 0.02 })
+      : makeAgentFactory(this.aiConfig(cfg), logger, this.experienceFor(doc.ownerProfileId), this.journal, this.requestLedger) });
+    return { game, running: false, error: null, mock: !!doc.mock, tokens: doc.tokens,
+      ownerProfileId: doc.ownerProfileId, ownerNicknameSnapshot: doc.ownerNicknameSnapshot,
+      ownerEnglishNameSnapshot: doc.ownerEnglishNameSnapshot, ownerHumanSeat: doc.ownerHumanSeat ?? null,
+      creationRequest: doc.creationRequest, review: doc.review || null, createdAt: doc.savedAt, lastAccess: Date.now() };
+  }
+
+  async _createIdempotent(res, body, spec) {
+    await this._profileMigrationReady;
+    const record = this.creations.read(spec);
+    if (record && record.fingerprint !== spec.fingerprint) return this.json(res, 409,
+      { error: 'This request UUID belongs to different confirmed inputs', code: 'CREATE_REQUEST_CONFLICT' });
+    const doc = this._readCreationSave(spec);
+    if (doc) {
+      this._commitCreation(spec);
+      return this.json(res, 200, { ...this._creationReceipt(doc), replayed: true });
+    }
+    if (record?.state === 'committed') return this.json(res, 410,
+      { error: 'The original save is missing; a replacement will not be created', code: 'CREATE_SAVE_MISSING' });
+    if (!record) return this._createGameOnce(res, body, spec);
+    let entry = this.games.get(spec.gameId);
+    if (!entry) entry = this._restoreUnstarted(record.initialDoc);
+    const registered = await this.profiles._serialize(async () => {
+      const owner = this.profiles.get(spec.profileId);
+      if (!owner || owner.archivedAt) return false;
+      this.games.set(spec.gameId, entry); return true;
+    });
+    if (!registered) return this.json(res, 409, { error: 'The owning profile is unavailable', code: 'PROFILE_NOT_FOUND' });
+    if (!await this.saveGame(entry, { force: true })) {
+      entry.saveFailed = true;
+      return this.json(res, 503, { error: 'Initial match save failed', code: 'CREATE_SAVE_FAILED' });
+    }
+    this._commitCreation(spec);
+    return this.json(res, 200, { ...this._creationReceipt(this._saveDocument(entry)), replayed: true });
+  }
+
   async createGame(res, body) {
+    if (body.requestId !== undefined) {
+      const spec = creationSpec(body);
+      return this.creations.serialize(spec, () => this._createIdempotent(res, structuredClone(body), spec));
+    }
+    return this._createGameOnce(res, body);
+  }
+
+  async _createGameOnce(res, body, spec = null) {
+    if (body.contentLocale !== undefined && !normalizeLocale(body.contentLocale)) {
+      return this.json(res, 400, { error: '不支持的对局语言', code: 'CONTENT_LOCALE_INVALID' });
+    }
     const boardDef = body.boardId && BOARDS[body.boardId] ? BOARDS[body.boardId] : null;
     const board = boardDef ? boardDef.roles : body.board;
     const check = validateBoard(board);
-    if (!check.ok) return this.json(res, 400, { error: '板子不合法：' + check.errors.join('；') });
+    if (!check.ok) return this.json(res, 400, { error: '板子不合法：' + check.errors.join('；'), code: 'BOARD_INVALID' });
     const players = Array.isArray(body.players) ? body.players : [];
-    if (players.length !== check.total) return this.json(res, 400, { error: `玩家数(${players.length})与板子人数(${check.total})不一致` });
+    if (players.length !== check.total) return this.json(res, 400, { error: `玩家数(${players.length})与板子人数(${check.total})不一致`, code: 'PLAYER_COUNT_MISMATCH', params: { actual: players.length, expected: check.total } });
     let humans = players.filter((p) => p.isHuman).length;
-    if (humans > 1) return this.json(res, 400, { error: '最多 1 名人类玩家' });
+    if (humans > 1) return this.json(res, 400, { error: '最多 1 名人类玩家', code: 'TOO_MANY_HUMANS', params: { limit: 1 } });
     // 规则优先级：用户设置 > 板子内置板规（如狼美人局女巫不可自救） > 默认值
     const rules = mergeRules({ ...(boardDef && boardDef.rules || {}), ...(body.rules || {}) });
     const useMock = !!body.mock;
-    if (!useMock && !this.config.get().apiKey) return this.json(res, 400, { error: '尚未配置 API Key（或在设置中勾选 Mock 试玩）' });
+    if (!useMock && !this.config.get().apiKey) return this.json(res, 400, { error: '尚未配置 API Key（或在设置中勾选 Mock 试玩）', code: 'MODEL_KEY_REQUIRED' });
     // 对局归属固化（方案 PROF-02）：以创建时的不可变归属为准，不从"当前档案"推导存盘归属。
     // 兼容期：缺 profileId 的请求归入默认档案并记录弃用日志（本机旧客户端）。
     // 审核 P0（三轮/四轮）：createGame 必须等待迁移完成后再解析归属，
@@ -1178,6 +1484,7 @@ class Api {
     await this._profileMigrationReady;
     let ownerProfileId = this.defaultProfileId;
     let ownerNicknameSnapshot = null;
+    let ownerEnglishNameSnapshot = '';
     let ownerHumanSeat = null;
     if (body.profileId !== undefined) {
       if (typeof body.profileId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.profileId)) {
@@ -1188,26 +1495,40 @@ class Api {
       if (!prof || prof.archivedAt) return this.json(res, 400, { error: '档案不存在或已归档' });
       ownerProfileId = prof.id;
       ownerNicknameSnapshot = prof.nickname;
+      ownerEnglishNameSnapshot = prof.englishName || '';
     } else {
       this.logger.warn('api', `请求未携带 profileId，归入默认档案（兼容期，新客户端应显式携带）`);
-      if (ownerProfileId) ownerNicknameSnapshot = this.profiles.get(ownerProfileId).nickname;
+      if (ownerProfileId) {
+        const prof = this.profiles.get(ownerProfileId);
+        ownerNicknameSnapshot = prof.nickname;
+        ownerEnglishNameSnapshot = prof.englishName || '';
+      }
     }
-    const humanSeat = (players || []).find((p) => p.isHuman);
-    ownerHumanSeat = humanSeat ? humanSeat.seat : null;
+    const contentLocale = normalizeLocale(body.contentLocale,
+      normalizeLocale(ownerProfileId ? this.profiles.get(ownerProfileId)?.preferences?.uiLocale : undefined, 'zh-CN'));
     // 整改（审核 P0-1）：真实对局的 LLM 出口也必须校验密钥-地址绑定（内存标记重启即失，
     // 不能作为唯一防线）
     if (!useMock && !this.keyBindingValid()) {
-      return this.json(res, 400, { error: '接口地址或密钥已变更但未重新验证：请在设置中重新保存 API Key', auth: 'rekey' });
+      return this.json(res, 400, { error: '接口地址或密钥已变更但未重新验证：请在设置中重新保存 API Key', auth: 'rekey', code: 'MODEL_BINDING_INVALID' });
     }
 
 
-    const gameId = 'g' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-    const llmCfg = { ...this.config.get() };
+    if ((!useMock && spec && body.expectedModelConfigRevision === undefined)
+      || (body.expectedModelConfigRevision !== undefined && (!Number.isSafeInteger(body.expectedModelConfigRevision) || body.expectedModelConfigRevision < 1))) {
+      return this.json(res, 400, { error: 'Invalid model configuration revision', code: 'MODEL_CONFIG_REVISION_INVALID' });
+    }
+    const gameId = spec?.gameId || 'g' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    const llmCfg = structuredClone(this.config.get());
+    const configRevision = useMock ? null : this.modelConnection.sync(llmCfg).revision;
+    const configFingerprint = useMock ? null : modelFingerprint(llmCfg);
+    if (!useMock && body.expectedModelConfigRevision !== undefined && body.expectedModelConfigRevision !== configRevision) {
+      return this.json(res, 409, { error: 'Model settings changed after confirmation; review them before creating a match', code: 'MODEL_CONFIG_CHANGED' });
+    }
     // 盖 gameId 戳的对局日志器：引擎与 AI 调用的日志同时进 server.log 和 game-<id>.log
     const logger = makeGameLogger(this.logger, gameId);
     const agentFactory = useMock
       ? makeMockAgentFactory(Math.random, { explodeRate: 0.02 })
-      : makeAgentFactory(llmCfg, logger, this.experienceFor(ownerProfileId), this.journal);
+      : makeAgentFactory(this.aiConfig(llmCfg), logger, this.experienceFor(ownerProfileId), this.journal, this.requestLedger);
 
     // 性格：玩家自定义优先，未填写的 AI 随机分配（每局不重样）。
     // 显式 seed 时改用同一随机源，保证"同种子 + 同配置 = 同一局"（配合决策 journal 可完整复现）。
@@ -1231,13 +1552,18 @@ class Api {
     } else {
       mySeat = players.findIndex((p) => p.isHuman) + 1; // 无人类（观战）时为 0
     }
+    ownerHumanSeat = mySeat || null;
 
+    // An English match uses the selected English name, without editing the profile's original.
+    if (contentLocale === 'en-US' && ownerEnglishNameSnapshot) {
+      for (const p of players) if (p.isHuman && p.name === ownerNicknameSnapshot) p.name = ownerEnglishNameSnapshot;
+    }
     applyPersonalities(players, seedRng);
     // 引擎是否扇出互不依赖的调用：只要**可能**跑出 >1 并发就开（单 Key + 自适应也算 ——
     // 调度器可能已经把这把 Key 的额度探到 3 条）。真正的并发度始终由调度器决定，
     // 引擎只负责表达"这些调用互不依赖"。直播缓冲已支持多路，所以扇出不会再显示错人。
-    const parallelLlm = canFanOut(this.config.get());
-    const game = new Game({ id: gameId, board, rules, players, agentFactory, logger, seed, parallelLlm });
+    const parallelLlm = canFanOut(llmCfg);
+    const game = new Game({ id: gameId, board, boardId: boardDef?.id, rules, players, agentFactory, logger, seed, parallelLlm, contentLocale });
     const entry = {
       game, running: false, error: null,
       // mock 必须存在 entry 上：存档写的就是 entry.mock，恢复时按 doc.mock 决定用 Mock 还是真实 agentFactory。
@@ -1248,8 +1574,10 @@ class Api {
       // 对局归属固化（方案 PROF-02）：创建时锁定，存盘/恢复/异步回调全程引用
       ownerProfileId,
       ownerNicknameSnapshot,
+      ownerEnglishNameSnapshot,
       ownerHumanSeat,
       createdAt: Date.now(), lastAccess: Date.now(), // 内存治理（TTL/LRU）用
+      ...(spec ? { creationRequest: { ...spec, configRevision, configFingerprint } } : {}),
     };
     // R05（契约 §3.1）：登记的这一刻**再判一次**档案状态，并与登记一起放进同一个档案级串行周期。
     // 归档的 [判定 + 写盘] 走同一条锁，所以两者不可能交错：
@@ -1262,17 +1590,26 @@ class Api {
         const cur = this.profiles.get(ownerProfileId);
         if (!cur || cur.archivedAt) return false;
       }
+      if (!useMock && (modelFingerprint(this.config.get()) !== configFingerprint
+        || this.modelConnection.sync(this.config.get()).revision !== configRevision)) return 'config_changed';
+      if (spec) this.creations.prepare(spec, this._saveDocument(entry));
       this.games.set(gameId, entry);
       return true;
     });
     if (!registered) return this.json(res, 400, { error: '档案不存在或已归档' });
+    if (registered === 'config_changed') return this.json(res, 409, { error: 'Model settings changed after confirmation', code: 'MODEL_CONFIG_CHANGED' });
     logger.openGameLog(gameId);
     logger.info('api', `对局已创建 ${gameId}（${useMock ? 'Mock' : llmCfg.model}，${check.total}人${mySeat ? '，你在 ' + mySeat + ' 号' : '，纯观战'}）`, { gameId });
-    await this.saveGame(entry, { force: true });
+    if (!await this.saveGame(entry, { force: true })) {
+      entry.saveFailed = true;
+      return this.json(res, 503, { error: 'Initial match save failed; check this same creation request before retrying', code: 'CREATE_SAVE_FAILED' });
+    }
+    if (spec) this._commitCreation(spec);
     // FIX-09：建局 = 服务端可观测的"使用这份档案" → 更新 lastUsedAt（档案列表排序字段）。
     // 放在存盘之后、响应之前；失败只 warn，绝不影响开局（见 _touchProfileUsage）。
     await this._touchProfileUsage(ownerProfileId);
-    return this.json(res, 200, { gameId, playerToken: entry.tokens.player, godToken: entry.tokens.god, mock: useMock, mySeat });
+    if (spec) return this.json(res, 200, this._creationReceipt(this._saveDocument(entry)));
+    return this.json(res, 200, { gameId, playerToken: entry.tokens.player, godToken: entry.tokens.god, mock: useMock, mySeat, contentLocale });
   }
 
   startGame(res, entry, body) {
@@ -1280,7 +1617,7 @@ class Api {
     // 重复驱动。暂停局必须走 /resume（恢复锚点），直接 /start 会跳过锚点重放。
     // NEW-11：这组**状态守卫之前**必须先过授权 —— 旧顺序把它们排在 token 检查前面，
     // 未授权调用者于是能用 409 的具体文案（对局已开始/已结束/暂停/异常终止）反推对局状态。
-    if (body.token !== entry.tokens.player && body.token !== entry.tokens.god) {
+    if (typeof body.token !== 'string' || !body.token || (body.token !== entry.tokens.player && body.token !== entry.tokens.god)) {
       return this.json(res, 403, { error: 'token 无效' });
     }
     if (entry.running) return this.json(res, 409, { error: '对局已开始' });
@@ -1288,6 +1625,7 @@ class Api {
     if (entry.game.paused) return this.json(res, 409, { error: '对局处于暂停态，请走断点恢复（resume）' });
     if (entry.error) return this.json(res, 409, { error: '对局上次异常终止，请从存档恢复' });
     if (entry.game.started) return this.json(res, 409, { error: '对局已开始' });
+    if (entry.saveFailed) return this.json(res, 503, { error: 'The initial save has not succeeded', code: 'CREATE_SAVE_FAILED' });
     // R05（契约 §3.1）：开始对局前**同步**再判一次所属档案。归档的 [判定 + 写盘] 在档案级
     // 串行周期里跑，而 startGame 是同步的（remediation 的既有用例同步调用它，不能改成 async），
     // 所以这里用两半合围：① 这里同步拦住"档案已归档"；② 下面立刻置 running，归档那边的计数
@@ -1409,6 +1747,8 @@ class Api {
       game.finished = true;
       game.winner = null;
       game.winReason = '对局未开始即被终止';
+      game.terminated = true;
+      game.terminationReason = 'before_start';
       await this.saveGame(entry, { force: true });
       this.logger.info('api', `未开局对局 ${game.id} 已被终止清理`);
       return this.json(res, 200, { ok: true, settled: true });
@@ -1458,12 +1798,27 @@ class Api {
    * `view()`（轮询）与 `/stream`（SSE 推送）共用这一份构造逻辑——
    * 两条通道必须给出**逐字段一致**的数据，否则前端会出现"刷新一下才对"的诡异差异。
    */
+  ownerEnglishName(entry) {
+    if (typeof entry.ownerEnglishNameSnapshot === 'string') return entry.ownerEnglishNameSnapshot;
+    // Legacy matches have no frozen alias. Read a display copy only; never mutate their save or owner.
+    try { return entry.ownerProfileId ? this.profiles.get(entry.ownerProfileId).englishName || '' : ''; }
+    catch (_) { return ''; }
+  }
+
   buildView(entry, viewer, after) {
     const { game } = entry;
+    const terminal = game.finished || game.forceEnded;
+    const interactive = !terminal && !game.paused;
+    // Ordering metadata is per in-memory entry, not a game fact or persistent save field.
+    // Pending/live can change without emitting an event; an events cursor cannot order those views.
+    if (!entry._viewEpoch) entry._viewEpoch = crypto.randomUUID();
+    entry._viewRevision = (entry._viewRevision || 0) + 1;
     const events = game.visibleEvents(viewer, after);
     const isGod = viewer === 'god';
+    const ownerEnglishName = this.ownerEnglishName(entry);
     const players = game.players.map((p) => {
       const pub = { seat: p.seat, name: p.name, alive: p.alive, isSheriff: p.isSheriff, lostVote: p.lostVote, isHuman: p.isHuman };
+      if (p.isHuman && p.name === entry.ownerNicknameSnapshot && ownerEnglishName) pub.englishName = ownerEnglishName;
       const canSeeRole = isGod || game.finished || p.revealed || (viewer !== 'god' && p.seat === viewer);
       if (canSeeRole && p.role) { pub.role = p.role; pub.revealed = p.revealed; }
       return pub;
@@ -1472,15 +1827,15 @@ class Api {
     // 狼队讨论状态：人类狼在讨论期间随时可插话/加轮/结束（上帝也能看进度）
     let wolfTalk = null;
     const wt = game.wolfTalk;
-    if (wt && wt.active) {
-      const iAmWolf = me && me.alive && me.role && ROLES[me.role].team === 'wolf';
+    if (interactive && wt && wt.active) {
+      const iAmWolf = me && game.nightWolves().some(p => p.seat === me.seat);
       if (isGod || iAmWolf) wolfTalk = { active: true, round: wt.round, rounds: wt.rounds, canTalk: !isGod && !!iAmWolf };
     }
     // M2-a：pending 里带上**当前任务的唯一 id**（引擎每次 ask 生成新值，任务结束/被替换即作废）。
     // 客户端提交 action 时必须回传它，服务端在产生任何副作用之前比对（见 action()）。
     // 兼容说明：只有手工构造的 pending 桩（老测试/内部代码）没有 id —— 那种情况取 null，
     // 服务端不做 id 比对（没有可比的基准），见 action() 的注释。
-    const pending = (game.pending && !isGod && game.pending.seat === viewer) ? {
+    const pending = (interactive && game.pending && !isGod && game.pending.seat === viewer) ? {
       pendingId: game.pending.id || null,
       task: game.pending.request.task,
       candidates: game.pending.request.candidates || null,
@@ -1492,42 +1847,73 @@ class Api {
     // 已排队未生效的打断请求（自爆/决斗）：让前端常驻提示"当前发言结束后生效"，避免误以为卡死
     const isMe = !isGod && viewer;
     const queued = {
-      explode: game.explodeRequest && (!isMe || game.explodeRequest.seat === viewer) ? game.explodeRequest : null,
-      duel: game.duelRequest && (!isMe || game.duelRequest.seat === viewer) ? game.duelRequest : null,
+      explode: interactive && game.explodeRequest && (!isMe || game.explodeRequest.seat === viewer) ? game.explodeRequest : null,
+      duel: interactive && game.duelRequest && (!isMe || game.duelRequest.seat === viewer) ? game.duelRequest : null,
     };
     return {
-      gameId: game.id, day: game.day, phase: game.phase,
+      gameId: game.id, day: game.day, phase: game.phase, contentLocale: game.contentLocale,
+      observation: { epoch: entry._viewEpoch, revision: entry._viewRevision, fullHistory: after === 0 },
       started: game.started, inMemory: this.games.has(game.id), finished: game.finished, winner: game.winner, winReason: game.winReason,
+      terminated: game.terminated, terminationReason: game.terminationReason,
+      rulesetId: game.rulesetId, rulesetVersion: game.rulesetVersion,
+      boardId: game.boardId, boardVersion: game.boardVersion, rulesDigest: game.rulesDigest,
       error: entry.error,
       // 暂停态：配额/套餐等外部原因，前端据此显示横幅与"恢复对局"
-      paused: game.paused || null,
+      paused: terminal ? null : game.paused || null,
       players, events, pending, queued, rules: game.rules, wolfTalk,
+      ...this.publicGameDisplays(entry, viewer),
+      ...this.privateGameDisplays(entry, viewer),
       // AC-04：本局实际归属快照（顶栏/恢复守卫用；客户端当前浏览档案 ≠ 本局 owner）
       ownerProfileId: entry.ownerProfileId || null,
       ownerNickname: entry.ownerNicknameSnapshot || null,
+      ownerEnglishName,
       mock: !!entry.mock,
       // 终局评分（MVP 体系）：对局结束后计算并缓存
       score: game.finished ? (entry.score || (entry.score = computeScores(game))) : undefined,
       // 局后 AI 教练（P2-4）：状态与文本随视图下发，SSE 会把它推给前端（无需额外轮询）
-      review: entry.review ? {
-        status: entry.review.status,
-        mode: entry.review.mode || null,
-        text: entry.review.text || '',
-        fallbackReason: entry.review.fallbackReason || null,
-        seat: entry.review.seat || null,
-        at: entry.review.at || null,
-      } : null,
+      review: this._withReviewDisplay(projectReview(entry.review, { game, mock: entry.mock, persistence: entry.reviewPersistence }), entry.ownerProfileId, game.id),
       me: me ? { seat: me.seat, name: me.name, role: me.role, alive: me.alive, isSheriff: me.isSheriff, lostVote: me.lostVote, teammates: game.wolves().some((w) => w.seat === me.seat) ? game.wolves().filter((w) => w.alive && w.seat !== me.seat).map((w) => w.seat) : [] } : null,
       // 流式直播缓冲（"打字中"）：公开发言全员可见，私密决策仅本人与上帝，reasoning 仅上帝
       // 只在 AI 正在输出时才非 null，不能拿它判断"能否继续对局"
-      live: this.cleanLive(game.liveFor(viewer)),
+      live: interactive ? this.cleanLive(game.liveFor(viewer)) : null,
       // 日切反思进度（"AI 正在整理记忆…"）
-      memory: game.memory || null,
+      memory: interactive ? game.memory || null : null,
       llmStats: isGod ? game.llmStats : undefined,
       // 单并发通道状态（队列积压/当前任务/等待时长）：只有上帝视角可见
       scheduler: isGod ? scheduler.snapshot() : undefined,
       board: game.board,
     };
+  }
+
+  /** Display-only copies of authorized PUBLIC events; never decorate the original event or AI context. */
+  publicGameDisplays(entry, viewer) {
+    if (!entry.ownerProfileId || !entry.game.started) return { publicDisplays: {} };
+    let records = {}, publicDisplaysError;
+    try {
+      if (this.profiles.get(entry.ownerProfileId).archivedAt) return { publicDisplays: {} };
+      records = this.historyDisplays.peek(entry.ownerProfileId, entry.game.id);
+    } catch (_) { publicDisplaysError = 'HISTORY_DISPLAY_STORAGE_FAILED'; }
+    // Include older rows as well: a display edit does not advance the game event cursor.
+    const events = entry.game.visibleEvents(viewer, 0).filter(PublicHistory.isPublicHistoryEvent);
+    const publicDisplays = this.liveDisplayCache.project(`${entry.ownerProfileId}:${entry.game.id}:${viewer}`, events, entry.game, records);
+    return { publicDisplays, ...(publicDisplaysError ? { publicDisplaysError } : {}) };
+  }
+
+  /** A separate bounded cache; select only capability-derived records and visibility-filter sources before projection. */
+  privateGameDisplays(entry, viewer) {
+    const scope = PrivateDisplays.scopeOf(viewer), empty = { privateDisplayScope: scope, privateDisplays: {} };
+    if (!scope || !entry.ownerProfileId || !entry.game.started) return empty;
+    let records = {}, privateDisplaysError;
+    try {
+      const owner = this.profiles.get(entry.ownerProfileId);
+      if (!owner || owner.archivedAt) return empty;
+      records = this.privateDisplays.peek(entry.ownerProfileId, entry.game.id)[scope] || {};
+    } catch (_) { privateDisplaysError = 'HISTORY_DISPLAY_STORAGE_FAILED'; }
+    const counts = new Map();
+    for (const e of entry.game.events) counts.set(e?.seq, (counts.get(e?.seq) || 0) + 1);
+    const events = entry.game.visibleEvents(viewer, 0).filter(e => counts.get(e?.seq) === 1 && PrivateDisplays.isPrivateDisplayEvent(e, scope));
+    const privateDisplays = this.privateDisplayCache.project(`${entry.ownerProfileId}:${entry.game.id}:${scope}`, events, entry.game, records, scope);
+    return { privateDisplayScope: scope, privateDisplays, ...(privateDisplaysError ? { privateDisplaysError } : {}) };
   }
 
   // ---------- 局后 AI 教练（P2-4）----------
@@ -1542,7 +1928,57 @@ class Api {
    *  ③ **不静默降级**：调用失败时不但要能玩，还要让用户知道为什么——
    *     `generateCoachReview` 会退回规则点评并带上 `fallbackReason`，前端如实标注。
    */
-  startReview(res, entry, body) {
+  _setReview(entry, review) {
+    entry.review = review; entry.reviewRevision = (entry.reviewRevision || 0) + 1;
+    entry.reviewPersistence = review.status === 'done' ? 'pending' : null;
+  }
+
+  async _persistReview(entry, { writeJob = true } = {}) {
+    const review = entry.review, revision = entry.reviewRevision || 0;
+    entry.reviewPersistence = 'pending';
+    if (writeJob && entry.reviewJob && ['done', 'error'].includes(review?.status)) {
+      try {
+        const record = { ...entry.reviewJob, status: review.status, revision: entry.reviewJob.revision + 1, review: reviewCopy(review) };
+        await this.reviewJobs.write(record); entry.reviewJob = record; entry.reviewJobSaved = true;
+      }
+      catch (_) { entry.reviewJobSaved = false; }
+    }
+    try {
+      // Wait for the prior snapshot before forcing the current review. A prior successful save is not proof of this result.
+      if (entry.saving && entry.savePromise) await entry.savePromise;
+      if (entry.review !== review) return false;
+      const ok = await this.saveGame(entry, { force: true });
+      if (entry.review !== review) return false;
+      const saved = ok === true && entry.savedReviewRevision === revision;
+      entry.reviewPersistence = saved ? 'saved' : entry.reviewJobSaved ? 'recovery' : 'failed';
+      if (!saved) entry.saveFailed = true;
+      return saved;
+    } catch (_) {
+      if (entry.review === review) { entry.reviewPersistence = entry.reviewJobSaved ? 'recovery' : 'failed'; entry.saveFailed = true; }
+      return false;
+    }
+  }
+
+  async retryReviewSave(res, entry, body) {
+    if (this.viewerOf(entry, body.token) == null) return this.json(res, 403, { error: 'token 无效' });
+    try {
+      return await this.reviewJobs.serialize(entry.game.id, async () => {
+        // Share admission with generation/history sync; never write an old result over a newly admitted request.
+        if (!entry.game.finished || entry.review?.status !== 'done'
+          || entry.reviewJob && entry.reviewPersistence === 'pending' && !entry.reviewJobSaved) return this.json(res, 409, { errorCode: 'REVIEW_NOT_READY' });
+        const saved = await this._persistReview(entry, { writeJob: !entry.reviewJobSaved });
+        return this.json(res, saved ? 200 : 503, { ok: saved, persistence: entry.reviewPersistence, ...(!saved ? { errorCode: 'REVIEW_SAVE_FAILED' } : {}) });
+      });
+    } catch (e) { return this.json(res, this.statusOf(e, 503), { errorCode: e.errorCode || 'REVIEW_JOB_UNAVAILABLE' }); }
+  }
+
+  async startReview(res, entry, body) {
+    if (this.viewerOf(entry, body.token) == null) return this.json(res, 403, { error: 'token 无效' });
+    try { return await this.reviewJobs.serialize(entry.game.id, () => this._startReview(res, entry, body)); }
+    catch (e) { return this.json(res, this.statusOf(e, 503), { errorCode: e.errorCode || 'REVIEW_JOB_UNAVAILABLE' }); }
+  }
+
+  async _startReview(res, entry, body) {
     const viewer = this.viewerOf(entry, body.token);
     if (viewer == null) return this.json(res, 403, { error: 'token 无效' });
     const game = entry.game;
@@ -1558,46 +1994,141 @@ class Api {
     }
     const seat = requested !== null ? requested : (humanSeatOf(game) || null);
     if (!seat) return this.json(res, 400, { error: '本局没有人类玩家座位；请显式指定要点评的座位号' });
-    if (entry.review && entry.review.status === 'running') return this.json(res, 200, { ok: true, status: 'running' });
+    const job = !entry.mock ? this._readReviewJob(entry.ownerProfileId, game) : null;
+    if (job) {
+      if (body.requestId !== undefined && !REVIEW_UUID.test(body.requestId)) throw reviewFailure(400, 'REVIEW_REQUEST_INVALID');
+      const prior = job.priorRequests?.find(r => r.requestId === body.requestId?.toLowerCase());
+      if (prior) {
+        if (prior.seat !== seat) throw reviewFailure(409, 'REVIEW_REQUEST_CONFLICT');
+        return this.json(res, 200, { ok: true, status: 'superseded', cached: true });
+      }
+      if (body.requestId?.toLowerCase() === job.requestId) {
+        if (seat !== job.seat) throw reviewFailure(409, 'REVIEW_REQUEST_CONFLICT');
+        return this.json(res, 200, { ok: true, status: job.status === 'running' && job.runtimeId !== this.reviewRuntimeId ? 'interrupted' : job.status, cached: true });
+      }
+      if (job.status === 'running' && job.runtimeId !== this.reviewRuntimeId) {
+        if (body.confirmRetry !== true || !body.regenerate || !REVIEW_UUID.test(body.requestId || '')) throw reviewFailure(409, 'REVIEW_INTERRUPTED_CONFIRM_REQUIRED');
+      } else if (job.status === 'done' && !body.regenerate) return this.json(res, 200, { ok: true, status: 'done', cached: true });
+    }
+    if (entry.review && entry.review.status === 'running' && (!job || job.runtimeId === this.reviewRuntimeId)) return this.json(res, 200, { ok: true, status: 'running' });
     if (entry.review && entry.review.status === 'done' && !body.regenerate) {
       return this.json(res, 200, { ok: true, status: 'done', cached: true });
+    }
+    if (entry.review?.status === 'done' && ['pending', 'failed'].includes(entry.reviewPersistence)) {
+      return this.json(res, 409, { errorCode: 'REVIEW_SAVE_REQUIRED' });
     }
     const facts = reviewFacts(game, seat);
     if (!facts) return this.json(res, 400, { error: `座位 ${seat} 不存在` });
     // Mock 试玩按定义"不调用 API"：直接给规则点评，避免"试玩却偷偷花了一次真调用"
     if (entry.mock) {
-      entry.review = {
+      this._setReview(entry, {
         status: 'done', mode: 'rule', text: ruleReview(facts, game), seat, at: Date.now(), ms: 0,
-        fallbackReason: '本局是 Mock 试玩（不调用 API），因此只给规则点评',
-      };
-      this.saveGame(entry, { force: true }).catch(() => {});
+        contentLocale: game.contentLocale, displayTexts: ruleDisplayTexts(facts, game), fallbackReasonCode: 'mock',
+        fallbackReason: game.contentLocale === 'en-US' ? 'This is a Mock practice match. No model was called; the review is rule-based.' : '本局是 Mock 试玩（不调用 API），因此只给规则点评',
+      });
+      if (!await this._persistReview(entry)) return this.json(res, 503, { ok: false, status: 'done', errorCode: 'REVIEW_SAVE_FAILED', persistence: 'failed' });
       return this.json(res, 200, { ok: true, status: 'done', mode: 'rule' });
     }
+    // Persist the exact finished source and intent BEFORE any potentially paid request.
+    if (!REVIEW_UUID.test(entry.ownerProfileId || '')) throw reviewFailure(409, 'REVIEW_OWNER_REQUIRED');
+    if (body.requestId !== undefined && !REVIEW_UUID.test(body.requestId)) throw reviewFailure(400, 'REVIEW_REQUEST_INVALID');
+    if (entry.saving && entry.savePromise) await entry.savePromise;
+    if (!await this.saveGame(entry, { force: true })) throw reviewFailure(503, 'REVIEW_SOURCE_SAVE_FAILED');
+    const disk = this._readSaveDocStrict(path.join(this.saveDir, game.id + '.json'));
+    if (!disk.ok || disk.doc.ownerProfileId !== entry.ownerProfileId || reviewSourceHash(disk.doc.game) !== reviewSourceHash(game)) throw reviewFailure(503, 'REVIEW_SOURCE_SAVE_FAILED');
+    const record = { schemaVersion: 1, gameId: game.id, ownerProfileId: entry.ownerProfileId,
+      requestId: body.requestId?.toLowerCase() || crypto.randomUUID(), runtimeId: this.reviewRuntimeId,
+      sourceHash: reviewSourceHash(game), contentLocale: game.contentLocale || 'zh-CN', seat,
+      at: Date.now(), revision: (job?.revision || 0) + 1, status: 'running' };
+    record.priorRequests = job ? [...(job.priorRequests || []), { requestId: job.requestId, seat: job.seat }] : [];
+    if (record.priorRequests.length > 1024) throw reviewFailure(413, 'REVIEW_REQUEST_LIMIT');
+    await this.reviewJobs.write(record); entry.reviewJob = record; entry.reviewJobSaved = false;
     // 新一次生成：中止上一次（用户连点/重新生成时不该有两份在跑，单并发通道更该珍惜）
     if (entry.reviewAbort) { try { entry.reviewAbort.abort(); } catch (_) { /* ignore */ } }
     const ac = new AbortController();
     entry.reviewAbort = ac;
-    entry.review = { status: 'running', seat, at: Date.now() };
+    this._setReview(entry, { status: 'running', seat, at: Date.now() });
     this.logger.info('api', `局后点评开始：${game.id} 座位 ${seat}`);
-    generateCoachReview({ game, facts, llmCfg: this.config.get(), logger: this.logger, signal: ac.signal })
+    generateCoachReview({ game, facts, llmCfg: this.aiConfig(), logger: this.logger, signal: ac.signal, requestLedgerStore: this.requestLedger })
       .then((r) => {
         if (entry.reviewAbort !== ac) return; // 已被新一次生成取代
-        entry.review = { status: 'done', mode: r.mode, text: r.text, fallbackReason: r.fallbackReason || null, seat, at: Date.now(), ms: r.ms };
+        this._setReview(entry, { status: 'done', mode: r.mode, text: r.text, contentLocale: r.contentLocale,
+          displayTexts: r.displayTexts || null, fallbackReasonCode: r.fallbackReasonCode || null,
+          fallbackReason: r.fallbackReason || null, seat, at: Date.now(), ms: r.ms });
         if (r.mode === 'rule') this.logger.warn('api', `局后点评退化为规则点评：${r.fallbackReason}`);
         else this.logger.info('api', `局后点评完成：${game.id} ${r.ms}ms`);
       })
       .catch((e) => { // generateCoachReview 内部已兜底，这里只防意外
         if (entry.reviewAbort !== ac) return;
-        entry.review = { status: 'error', seat, at: Date.now(), fallbackReason: e && e.message ? e.message : String(e), text: '' };
+        this._setReview(entry, { status: 'error', seat, at: Date.now(), contentLocale: game.contentLocale || 'zh-CN', fallbackReason: e && e.message ? e.message : String(e), text: '' });
       })
-      .then(() => { this.saveGame(entry, { force: true }).catch(() => {}); });
-    return this.json(res, 202, { ok: true, status: 'running' });
+      .then(() => this._persistReview(entry));
+    return this.json(res, 202, { ok: true, status: 'running', requestId: record.requestId });
+  }
+
+  _readReviewJob(pid, game, events = game.events) {
+    const job = this.reviewJobs.read(game.id);
+    if (!job) return null;
+    if (job.ownerProfileId !== pid || job.sourceHash !== reviewSourceHash(game, events)) throw reviewFailure(409, 'REVIEW_SOURCE_CHANGED');
+    return job;
+  }
+
+  _withReviewDisplay(review, pid, gid) {
+    if (review?.status !== 'done' || !pid) return review;
+    try { return ReviewDisplays.apply(review, this.reviewDisplays.get(pid, gid)); }
+    catch (_) { return { ...review, displayCopy: null, displayCopyStatus: 'unavailable', displayCopyError: 'REVIEW_DISPLAY_STORAGE_FAILED' }; }
+  }
+
+  _resolvedReview(source, pid, live = null, withDisplay = true) {
+    const project = (review, scope = source) => {
+      const out = projectReview(review, scope);
+      return withDisplay ? this._withReviewDisplay(out, pid, source.game.id) : out;
+    };
+    // Our current process owns this in-flight write. A transient partial .pending is not a failed read.
+    const job = live?.reviewJob?.runtimeId === this.reviewRuntimeId ? live.reviewJob : this._readReviewJob(pid, source.game, source.events);
+    if (job && (job.ownerProfileId !== pid || job.sourceHash !== reviewSourceHash(source.game, source.events))) throw reviewFailure(409, 'REVIEW_SOURCE_CHANGED');
+    if (job?.status === 'running' && job.runtimeId !== this.reviewRuntimeId) return { status: 'interrupted', seat: job.seat,
+      at: job.at, contentLocale: job.contentLocale, requestId: job.requestId, mayHaveCharged: true,
+      previousReview: source.savedReview?.status === 'done' ? project(source.savedReview) : null };
+    if (job && job.status !== 'running' && !(live?.review?.status === 'running' && live.reviewJob?.requestId !== job.requestId)) {
+      const inArchive = source.savedReview?.status === job.status && source.savedReview.text === job.review.text;
+      return project(job.review, { ...source, persistence: inArchive && source.persistence !== 'failed' ? source.persistence : 'recovery' });
+    }
+    if (!live && source.savedReview?.status === 'running') return { status: 'interrupted', seat: source.savedReview.seat || null,
+      at: source.savedReview.at || null, contentLocale: source.game.contentLocale || 'zh-CN', mayHaveCharged: !source.mock };
+    return project(source.savedReview);
   }
 
   getReview(res, entry, query) {
     const viewer = this.viewerOf(entry, query.get('token'));
     if (viewer == null) return this.json(res, 403, { error: 'token 无效' });
-    return this.json(res, 200, { review: entry.review || null });
+    try { return this.json(res, 200, { review: this._resolvedReview({ game: entry.game, savedReview: entry.review,
+      mock: entry.mock, persistence: entry.reviewPersistence }, entry.ownerProfileId, entry) }); }
+    catch (e) { return this._reviewReadFailure(res, e, entry.ownerProfileId, { game: entry.game, events: entry.game.events }); }
+  }
+
+  /** Keep failed reads failed. Only a separately verified archive may supply an earlier result. */
+  _reviewReadFailure(res, error, pid, source) {
+    const code = error.errorCode;
+    let reviewIssue;
+    if (['REVIEW_JOB_CORRUPT', 'REVIEW_JOB_UNAVAILABLE', 'REVIEW_SOURCE_CHANGED'].includes(code)) {
+      let archivedReview = null;
+      try {
+        const disk = this._readSaveDocStrict(path.join(this.saveDir, source.game.id + '.json'));
+        const doc = disk.ok ? disk.doc : null;
+        const lists = [doc?.game?.events, doc?.anchor?.events];
+        const events = lists.find(x => Array.isArray(x) && x.length) || lists.find(Array.isArray);
+        if (doc?.ownerProfileId === pid && doc.game.finished === true && Array.isArray(events)
+          && reviewSourceHash(doc.game, events) === reviewSourceHash(source.game, source.events)
+          && doc.review?.status === 'done') {
+          const projected = projectReview(doc.review, { game: doc.game, events, mock: doc.mock, persistence: 'saved' });
+          if (projected?.text && ['ai', 'rule'].includes(projected.mode) && doc.game.players.some(p => p.seat === projected.seat)) archivedReview = projected;
+        }
+      } catch (_) { /* An unreadable/mismatched archive cannot manufacture a prior result. */ }
+      reviewIssue = { code, archivedReview };
+    }
+    return this.json(res, this.statusOf(error, 503), { error: code || error.message,
+      errorCode: code, ...(reviewIssue ? { reviewIssue } : {}) });
   }
 
   // ---------- SSE 推送（P2-2）----------
@@ -1638,6 +2169,7 @@ class Api {
       ticks: 0,
       closed: false,
       sawFinished: false,
+      displayDelta: query.get('displayDelta') === '1',
     };
     if (!this.streams.has(gameId)) this.streams.set(gameId, new Set());
     this.streams.get(gameId).add(st);
@@ -1707,8 +2239,11 @@ class Api {
       g.explodeRequest ? 'E' : '', g.duelRequest ? 'D' : '',
       liveVisible ? `L${live.seat}:${(live.text || '').length}:${live.updatedAt || ''}` : '',
       entry.error ? 'err' : '',
-      entry.review ? `R${entry.review.status}${(entry.review.text || '').length}` : '', // 教练状态/文本变化要推帧
-      viewer === 'god' ? `c${(g.llmStats && g.llmStats.calls) || 0}` : '',
+      entry.review ? `R${entry.reviewRevision || 0}:${entry.review.status}:${(entry.review.text || '').length}:${entry.reviewPersistence || ''}` : '', // 内容或落盘状态变化都要推帧
+      `display${entry._publicDisplayRevision || 0}`,
+      `reviewDisplay${entry._reviewDisplayRevision || 0}`,
+      `privateDisplay${entry._privateDisplayRevisions?.[PrivateDisplays.scopeOf(viewer)] || 0}`,
+      viewer === 'god' ? `c${g.llmStats?.calls || 0}:r${g.llmStats?.requestLedger?.revision || 0}` : '',
     ].join('|');
   }
 
@@ -1723,9 +2258,12 @@ class Api {
       payload.pending ? `${payload.pending.task}:${payload.pending.pendingId || ''}` : '',
       payload.memory ? `${payload.memory.day}/${payload.memory.done}` : '',
       payload.queued.explode ? 1 : 0, payload.queued.duel ? 1 : 0,
-      payload.review ? `R${payload.review.status}:${(payload.review.text || '').length}` : '',
+      payload.review ? `R${entry.reviewRevision || 0}:${payload.review.status}:${(payload.review.text || '').length}:${payload.review.persistence || ''}` : '',
+      `display${entry._publicDisplayRevision || 0}`,
+      `reviewDisplay${entry._reviewDisplayRevision || 0}`,
+      `privateDisplay${entry._privateDisplayRevisions?.[PrivateDisplays.scopeOf(viewer)] || 0}`,
       live ? `${live.seat || ''}:${live.chars != null ? live.chars : (live.text || '').length}` : '',
-      viewer === 'god' && sched ? `${sched.current ? sched.current.task : ''}|${sched.queued != null ? sched.queued : (sched.queue || []).length}|${(payload.llmStats || {}).calls || 0}` : '',
+      viewer === 'god' ? `${sched?.current?.task || ''}|${sched ? sched.queued != null ? sched.queued : (sched.queue || []).length : ''}|${payload.llmStats?.calls || 0}|${payload.llmStats?.requestLedger?.revision || 0}` : '',
       // 座位状态（存活/警长/翻牌）变化也要推：否则头像上的"出局"标记不会更新
       payload.players.map((p) => `${p.alive ? 1 : 0}${p.isSheriff ? 's' : ''}${p.revealed ? 'r' : ''}${p.role || ''}`).join(''),
     ].join('|');
@@ -1772,7 +2310,9 @@ class Api {
       for (const e of payload.events) if (e.seq > st.after) st.after = e.seq;
       try {
         // id: 让浏览器在断线重连时用 Last-Event-ID 告诉服务端"我收到哪了"
-        st.res.write(`id: ${st.after}\nevent: view\ndata: ${JSON.stringify(payload)}\n\n`);
+        const patch = st.displayDelta ? LiveDisplays.streamPatch(st.displaySnapshot, payload) : null;
+        st.res.write(`id: ${st.after}\nevent: view\ndata: ${JSON.stringify(patch ? patch.payload : payload)}\n\n`);
+        if (patch) st.displaySnapshot = patch.next;
         pushed = true;
       } catch (_) {
         this.dropStream(st);
@@ -1811,6 +2351,8 @@ class Api {
     // 409「当前没有等待中的操作」（那是给正常用户的提示，不是安全边界）。
     if (body.token !== entry.tokens.player) return this.json(res, 403, { error: 'token 无效' });
     if (!game.pending) return this.json(res, 409, { error: '当前没有等待中的操作' });
+    if (game.finished || game.forceEnded) return this.json(res, 409, { error: '对局已结束', errorCode: 'SESSION_FINISHED' });
+    if (game.paused) return this.json(res, 409, { error: '对局已暂停', errorCode: 'SESSION_NOT_ACTIVE' });
     /**
      * M2-a：等待中的任务必须带**当前** pendingId。三条语义（有意为之，勿"顺手放宽"）：
      *   ① 相等 ⇒ 正常应用（同一任务的非法载荷仍由 resolveHuman 校验拒绝，pending 与 id 都保留供改正重试）；
@@ -1853,10 +2395,12 @@ class Api {
   wolfTalk(res, entry, body) {
     const { game } = entry;
     if (body.token !== entry.tokens.player) return this.json(res, 403, { error: 'token 无效' });
+    if (game.finished || game.forceEnded) return this.json(res, 409, { error: '对局已结束', errorCode: 'SESSION_FINISHED' });
+    if (game.paused) return this.json(res, 409, { error: '对局已暂停', errorCode: 'SESSION_NOT_ACTIVE' });
     const wt = game.wolfTalk;
     if (!wt || !wt.active) return this.json(res, 409, { error: '当前不在狼队讨论阶段' });
     const me = game.players.find((p) => p.isHuman);
-    if (!me || !me.alive || !me.role || ROLES[me.role].team !== 'wolf') {
+    if (!me || !game.nightWolves().some(p => p.seat === me.seat)) {
       return this.json(res, 403, { error: '只有存活的人类狼人可以参与狼队讨论' });
     }
     if (body.kind === 'say') {
@@ -1867,7 +2411,7 @@ class Api {
     } else if (body.kind === 'extra') {
       if (wt.rounds >= 10) return this.json(res, 400, { error: '讨论轮数已达上限（10 轮）' });
       wt.rounds += 1;
-      game.emit('system', { visibleTo: game.wolves().map((p) => p.seat), text: '狼队讨论：人类队友追加了一轮发言机会。' });
+      game.emit('system', { visibleTo: game.wolves().map((p) => p.seat), data: { code: 'wolf_extra_round' }, text: '狼队讨论：人类队友追加了一轮发言机会。' });
     } else if (body.kind === 'end') {
       wt.endNow = true;
     } else {
@@ -2150,6 +2694,7 @@ class Api {
       // 与 GET /api/profiles 的摘要字段保持一致（不把内部存储细节泄漏成新契约）
       const summary = {
         id: prof.id, nickname: prof.nickname, avatarId: prof.avatarId, bio: prof.bio,
+        englishName: prof.englishName || '', englishBio: prof.englishBio || null,
         // M1 §4.2：恢复后前端拿到的摘要字段与 GET /api/profiles 完全一致（含自定义头像与取图 URL）
         customAvatar: prof.customAvatar || null,
         avatarUrl: avatarUrlOf(prof),
@@ -2301,6 +2846,8 @@ class Api {
         nickname: checked.profile.nickname,
         avatarId: checked.profile.avatarId || 'scholar',
         bio: checked.profile.bio || '',
+        englishName: checked.profile.englishName,
+        englishBio: checked.profile.englishBio,
         preferences: checked.profile.preferences, // 偏好随包继承（PROF-04）
       });
       const gameMap = transfer.buildGameIdMap(checked);
@@ -2315,10 +2862,13 @@ class Api {
         let importedNotes = 0;
         for (const g of checked.games) {
           const newId = gameMap[g.id];
+          const { review: importedReview, ...facts } = g;
           const doc = { schemaVersion: 2, tokens: {}, mock: !!g.mock,
             ownerProfileId: prof.id, ownerNicknameSnapshot: prof.nickname,
+            ownerEnglishNameSnapshot: prof.englishName || '',
             ownerHumanSeat: (g.players || []).find((p) => p.isHuman)?.seat ?? null, profileSchemaVersion: 1,
-            game: { ...g, id: newId, finished: true }, anchor: null, review: null, savedAt: Date.now() };
+            game: { ...facts, id: newId, finished: true, contentLocale: normalizeLocale(g.contentLocale, 'zh-CN') }, anchor: null,
+            review: completedReview(importedReview, facts), savedAt: Date.now() };
           const finalFile = path.join(this.saveDir, newId + '.json');
           const tmpFile = tmpPathFor(finalFile); // 命名统一（TMP_PREFIX 家族，见文件头注释）
           tmps.push(tmpFile);
@@ -2331,9 +2881,13 @@ class Api {
           // FIX-07：判据同 profileExport —— 只有"有意义"的标注才落地/计数，
           // 全默认值（旧前端的"清除"痕迹）既不建文件也不进 importedNotes（存储不再只增不减）
           if (hasMeaningfulAnnotations(noteDoc)) {
-            await this.annotations.put({ profileId: prof.id, gameId: newId, expectedRevision: 0, seats: noteDoc.seats });
+            await this.annotations.put({ profileId: prof.id, gameId: newId, expectedRevision: 0, seats: noteDoc.seats, importedTranslations: noteDoc.noteTranslations });
             importedNotes++;
           }
+          const displays = checked.historyDisplays?.[g.id];
+          if (displays && Object.keys(displays).length) await this.historyDisplays.importRecords(prof.id, newId, displays);
+          const privateDisplays = checked.privateDisplays?.[g.id];
+          if (privateDisplays && Object.keys(privateDisplays).length) await this.privateDisplays.importRecords(prof.id, newId, privateDisplays);
         }
         // NEW-08：导入数量必须来自**真正完成落盘的记录**，不能用"写循环之前就定好的重映射表键数"
         // 冒充成功数（写入被吞/循环提前结束时，键数会报"全部成功"——实测把 rename 从第 2 局起变成
@@ -2471,8 +3025,7 @@ class Api {
         const gm = doc.game;
         const human = (gm.players || []).find((p) => p.isHuman) || null;
         const spectate = !(gm.players || []).some((p) => p.isHuman);
-        const isTerminated = /终止/.test(gm.winReason || '');
-        const bucket = doc.mock ? 'mock' : spectate ? 'spectate' : isTerminated ? 'terminated' : 'real';
+        const bucket = bucketOf({ ...gm, mock: !!doc.mock, spectate });
         // 最终阵营：暗恋者按 crush 还原（A12 动态阵营）
         let faction = null;
         if (human && human.role) {
@@ -2605,10 +3158,13 @@ class Api {
       try { mtimeMs = fs.statSync(full).mtimeMs; haveMtime = true; } catch (_) { /* 拿不到 mtime 就回落 null，不编时间 */ }
       const rawSaved = doc.savedAt || null; // 与旧实现同形：文档值优先，缺失/假值回落 mtime
       const row = {
-        id, day: gm.day, phase: gm.phase, finished: !!gm.finished, winner: gm.winner || null, mock: !!doc.mock,
+        id, day: gm.day, phase: gm.phase, finished: !!gm.finished, winner: gm.winner || null, mock: !!doc.mock, contentLocale: normalizeLocale(gm.contentLocale, 'zh-CN'),
+        terminated: isTerminated(gm),
+        terminationReason: gm.terminationReason || (isTerminated(gm) ? 'legacy' : null),
         started: !!gm.started, inMemory: this.games.has(id),
-        resumable: !!(doc.anchor && gm.started && !gm.finished),
+        resumable: !gm.finished && (!gm.started || !!doc.anchor),
         ownerProfileId: doc.ownerProfileId, ownerNickname: doc.ownerNicknameSnapshot || prof.nickname,
+        ...(this.ownerEnglishName(doc) ? { ownerEnglishName: this.ownerEnglishName(doc) } : {}),
         savedAt: rawSaved !== null ? rawSaved : (haveMtime ? new Date(mtimeMs).toISOString() : null),
       };
       // anchor 只留在内部条目里（供内存行重算 resumable），不进响应 —— 行字段集是公开摘要白名单
@@ -2621,18 +3177,21 @@ class Api {
       const t = base ? base.t : this._timeValue(entry.lastAccess || entry.createdAt || 0, 0);
       const row = Object.assign({}, base ? base.row : {}, {
         id: gid,
-        day: gm.day, phase: gm.phase,
+        day: gm.day, phase: gm.phase, contentLocale: normalizeLocale(gm.contentLocale, 'zh-CN'),
         finished: !!gm.finished, // 状态以内存为准（磁盘可能是上一拍快照）
         winner: gm.winner || null,
+        terminated: isTerminated(gm),
+        terminationReason: gm.terminationReason || (isTerminated(gm) ? 'legacy' : null),
         mock: !!entry.mock,
         started: !!gm.started,
         inMemory: true,
         // 派生字段必须跟着"以内存为准"重算，不能继承磁盘行里的旧结论：
         // 磁盘快照说 finished:true 时它的 resumable=false（旧结论），而内存说这局还在跑 ⇒ 仍可恢复。
         // 判据 = 磁盘有没有锚点（唯一的重建来源）+ 内存的权威状态。
-        resumable: !!(base && base.anchor) && !!gm.started && !gm.finished,
+        resumable: !gm.finished && (!!(base && base.anchor) || (!gm.started && !!base)),
         ownerProfileId: pid,
         ownerNickname: (base && base.row.ownerNickname) || entry.ownerNicknameSnapshot || prof.nickname,
+        ...(this.ownerEnglishName(entry) ? { ownerEnglishName: this.ownerEnglishName(entry) } : {}),
         savedAt: base ? base.row.savedAt : new Date(t).toISOString(),
       });
       byId.set(String(gid), { row, t, key: String(gid) });
@@ -2686,7 +3245,7 @@ class Api {
    *   · 事件只做"过滤 + 截断 + 白名单映射"，没有任何写盘或续跑分支。
    *
    * 下游可见性：只下发 `visibleTo === 'all'` 的公开事件，且字段白名单
-   * （seq/day/phase/type/actor/text/ts）—— 座位私有事件（发牌身份、狼队密谈、查验结果）
+   * （seq/day/phase/type/actor/text/ts；可选 displayLocale 返回独立 presentation）—— 座位私有事件（发牌身份、狼队密谈、查验结果）
    * 与 `visibleTo: 'god'` 的事件、`data`（可能带内部结构）一律不出现在响应里。
    *
    * 错误语义：
@@ -2696,7 +3255,8 @@ class Api {
    *   · 对局未结束 → 409（与 /resume 的"仍在运行中"同一种状态冲突语义）；
    *   · 存档损坏或已结束局缺事件流 → 500 + 可读原因（绝不退化成空历史）。
    *
-   * @param {URLSearchParams} [query] after（事件游标，默认 0）、limit（默认 100、上限 200）
+   * text 从公开事件的类型专属白名单补齐（真实引擎 speech/vote 正文不在 event.text）；不拷贝 data。
+   * @param {URLSearchParams} [query] after（事件游标，默认 0）、limit（默认 100、上限 200）、displayLocale（en-US/zh-CN）
    */
   profileGameHistory(res, pid, gameId, query) {
     try {
@@ -2711,44 +3271,20 @@ class Api {
       if (after.error) return this.json(res, 400, { error: after.error });
       const limit = this._pagingInt(query, 'limit', HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX);
       if (limit.error) return this.json(res, 400, { error: limit.error });
+      const displayLocale = query.get('displayLocale');
+      if (displayLocale && !['en-US', 'zh-CN'].includes(displayLocale)) return this.json(res, 400, { error: 'Invalid displayLocale' });
 
-      const file = path.join(this.saveDir, `${gameId}.json`);
-      const read = this._readSaveDocStrict(file);
-      const doc = read.ok ? read.doc : null;
-      const live = this.games.get(gameId) || null;
-      const ownedByDisk = !!doc && doc.ownerProfileId === pid;
-      const ownedByMem = !!live && !!live.game && live.ownerProfileId === pid;
-      if (!ownedByDisk && !ownedByMem) {
-        if (!read.ok && !read.missing) {
-          return this.json(res, 500, { error: `存档损坏，无法读取该对局历史：${read.error}` });
-        }
-        return this.json(res, 404, { error: '对局不存在或不属于该档案' });
-      }
-      // 状态以内存为准：内存里这局还在跑 ⇒ 即使磁盘是"已结束"的旧快照也不能当历史放开
-      const finished = (live && live.game) ? !!live.game.finished : !!(doc && doc.game && doc.game.finished);
-      if (!finished) return this.json(res, 409, { error: '该对局尚未结束，历史仅对已结束对局开放' });
-
-      const eventLists = [
-        live && live.game ? live.game.events : null,
-        doc && doc.game ? doc.game.events : null,
-        doc && doc.anchor ? doc.anchor.events : null, // 旧存档的终局事件只落在 anchor 里
-      ];
-      const events = eventLists.find((x) => Array.isArray(x) && x.length)
-        || eventLists.find((x) => Array.isArray(x))
-        || null;
-      if (events === null) {
-        return this.json(res, 500, { error: `存档缺少事件流（${path.basename(file)}），无法生成该对局历史` });
-      }
+      const history = this._ownedPublicHistory(pid, gameId);
       // 只保留公开事件，并**显式按 seq 排序**（不依赖存档里数组的物理顺序）
-      const pub = events
-        .filter((e) => e && e.visibleTo === 'all' && Number.isFinite(Number(e.seq)))
+      const pub = history.events
+        .filter((e) => PublicHistory.isPublicHistoryEvent(e) && Number.isFinite(Number(e.seq)))
         .sort((a, b) => Number(a.seq) - Number(b.seq));
       const tail = pub.filter((e) => Number(e.seq) > after.value);
-      const page = tail.slice(0, limit.value)
-        .map((e) => ({
-          seq: Number(e.seq), day: e.day, phase: e.phase, type: e.type,
-          actor: e.actor === undefined ? null : e.actor, text: e.text || '', ts: e.ts,
-        }));
+      const records = displayLocale ? this.historyDisplays.get(pid, gameId) : null;
+      const page = tail.slice(0, limit.value).map((e) => {
+        const row = PublicHistory.projectPublicHistoryRow(e, history.game, !!displayLocale);
+        return records ? HistoryDisplays.applyDisplay(row, records) : row;
+      });
       const nextAfter = page.length ? page[page.length - 1].seq : after.value;
       return this.json(res, 200, {
         gameId,
@@ -2799,7 +3335,16 @@ class Api {
   profileExport(res, pid) {
     try {
       const prof = this.profiles.get(pid);
-      const games = transfer.collectExportableGames(this.saveDir, pid, { strict: true });
+      const games = transfer.collectExportableGames(this.saveDir, pid, { strict: true, resolveReview: (doc, events) => {
+        const live = this.games.get(doc.game.id);
+        if (live && (live.ownerProfileId !== pid || live.review?.status === 'done'
+          && reviewSourceHash(live.game) !== reviewSourceHash(doc.game, events))) throw reviewFailure(409, 'REVIEW_SOURCE_CHANGED');
+        const job = this._readReviewJob(pid, doc.game, events);
+        if (job?.status === 'done') return ReviewDisplays.apply(job.review, this.reviewDisplays.get(pid, doc.game.id));
+        // Export completed results, not interrupted/running tasks or their permission to retry.
+        const review = live?.review?.status === 'done' ? live.review : doc.review;
+        return review?.status === 'done' ? ReviewDisplays.apply(review, this.reviewDisplays.get(pid, doc.game.id)) : review;
+      } });
       // M1 §4.4：导出前**重新读盘并重新计算哈希**与档案元数据核对（ProfileStore.readAvatar 内部三重核对）。
       // 文件丢失、结构损坏或被换过 ⇒ 整次导出失败（500 + 指明头像问题），绝不静默导出一份看似完整的包。
       let avatar = null;
@@ -2810,7 +3355,7 @@ class Api {
           return this.json(res, 500, { error: `导出失败：${e.message}` });
         }
       }
-      const notes = {};
+      const notes = {}, historyDisplays = {}, privateDisplays = {};
       for (const g of games) {
         // §7：笔记文件**缺失**可以表示"没有笔记"，但**损坏或读取错误不能静默当作没有笔记** ——
         // 否则导出包看起来完整，用户归档/删除档案后这些笔记就再无出口（静默丢数据）。
@@ -2821,13 +3366,24 @@ class Api {
         // 旧前端用 PUT 写全默认值来"清除标注"，那些座位与"已清空"无法区分，
         // 按 `Object.keys(seats).length` 计数会让导出包虚报"这局有笔记"。
         if (doc && hasMeaningfulAnnotations(doc)) notes[g.id] = doc;
+        const records = this.historyDisplays.get(pid, g.id);
+        if (Object.keys(records).length) {
+          HistoryDisplays.validateSourceMap(records, g.events, 500);
+          historyDisplays[g.id] = records;
+        }
+        const scopes = this.privateDisplays.get(pid, g.id);
+        if (Object.keys(scopes).length) {
+          PrivateDisplays.validateSourceMap(scopes, g.events, g.players, 500);
+          privateDisplays[g.id] = scopes;
+        }
       }
-      const pkg = transfer.buildExportPackage({ profile: prof, games, notes, hostLabel: '本机导出', avatar });
+      const pkg = transfer.buildExportPackage({ profile: prof, games, notes, historyDisplays, privateDisplays, hostLabel: '本机导出', avatar });
       const body = JSON.stringify(pkg, null, 2);
       if (Buffer.byteLength(body) > transfer.MAX_BYTES) {
         return this.json(res, 413, { error: `导出包超过上限（${Math.round(transfer.MAX_BYTES / 1048576)} MiB），请减少可导出对局后重试` });
       }
-      const fname = `ww-profile-${(prof.nickname || 'player').replace(/[^\w\u4e00-\u9fa5-]+/g, '_')}-${new Date().toISOString().slice(0, 10)}.json`;
+      // Stable, language-neutral name for browser, Electron and Android. Source names stay in the package.
+      const fname = `ww-profile-${prof.id}-${new Date().toISOString().slice(0, 10)}.json`;
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fname)}`,
@@ -2835,6 +3391,323 @@ class Api {
       });
       return void res.end(body);
     } catch (e) { return this.json(res, this.statusOf(e, 500), { error: e.message }); }
+  }
+
+  _ownedPublicHistory(pid, gameId, allowLive = false) {
+    const reject = (code, message) => { throw Object.assign(new Error(message), { code }); };
+    if (this.profiles.get(pid).archivedAt) reject(404, '该档案已归档');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(String(gameId))) reject(400, 'gameId 非法');
+    const file = path.join(this.saveDir, gameId + '.json'), read = this._readSaveDocStrict(file);
+    const doc = read.ok ? read.doc : null, live = this.games.get(gameId) || null;
+    if (live?.game && live.ownerProfileId !== pid) reject(404, '对局不存在或不属于该档案');
+    if ((!doc || doc.ownerProfileId !== pid) && (!live?.game || live.ownerProfileId !== pid)) {
+      if (!read.ok && !read.missing) reject(500, '存档损坏，无法读取该对局历史：' + read.error);
+      reject(404, '对局不存在或不属于该档案');
+    }
+    // Memory state takes precedence, including an unfinished match over a finished disk snapshot.
+    if (!(live?.game ? live.game.finished : doc?.game?.finished) && !(allowLive && live?.ownerProfileId === pid && live.game.started)) {
+      reject(409, '该对局尚未结束，历史仅对已结束对局开放');
+    }
+    const lists = [live?.game?.events, doc?.game?.events, doc?.anchor?.events];
+    const events = lists.find(x => Array.isArray(x) && x.length) || lists.find(Array.isArray);
+    if (!events) reject(500, '存档缺少事件流（' + path.basename(file) + '），无法生成该对局历史');
+    return { game: live?.game || doc.game, events, savedReview: live ? live.review : doc.review, mock: live ? live.mock : doc.mock,
+      persistence: live ? live.reviewPersistence : 'saved' };
+  }
+
+  /** Finished, owned, management-only saved coaching. Never starts an engine, model or write. */
+  profileGameReview(res, pid, gameId) {
+    let source;
+    try {
+      source = this._ownedPublicHistory(pid, gameId);
+      return this.json(res, 200, { gameId, review: this._resolvedReview(source, pid, this.games.get(gameId)) });
+    } catch (e) {
+      if (source) return this._reviewReadFailure(res, e, pid, source);
+      return this.json(res, this.statusOf(e, 500), { error: e.message, errorCode: e.errorCode });
+    }
+  }
+
+  /** A finished-data adapter, not a restored game engine. Never starts a scheduler or issues public credentials. */
+  async profileReviewDisplay(req, res, pid, gid, body, preview) {
+    let timer, controller, disconnect, abortListener, job;
+    const resolve = () => {
+      const source = this._ownedPublicHistory(pid, gid);
+      const review = this._resolvedReview(source, pid, this.games.get(gid), false);
+      ReviewDisplays.sourceHash(review);
+      return review;
+    };
+    const record = review => this.reviewDisplays.get(pid, gid) || review.displayCopy || null;
+    try {
+      const review = resolve(), copy = record(review);
+      if (!body) return this.json(res, 200, ReviewDisplays.snapshot(review, copy));
+      if (!preview) {
+        const out = await this.profiles._serialize(() => this.reviewDisplays.put(pid, gid, resolve, body));
+        const entry = this.games.get(gid);
+        if (entry?.ownerProfileId === pid) entry._reviewDisplayRevision = (entry._reviewDisplayRevision || 0) + 1;
+        return this.json(res, 200, out);
+      }
+      if (body.confirmPaid !== true) throw ReviewDisplays.fail(400, 'REVIEW_DISPLAY_CONSENT_REQUIRED');
+      const before = ReviewDisplays.check(review, copy, body), cfg = this.aiConfig();
+      if (!parseApiKeys(cfg).length || !cfg.model) throw ReviewDisplays.fail(400, 'REVIEW_DISPLAY_MODEL_REQUIRED');
+      if (!this.keyBindingValid()) throw ReviewDisplays.fail(400, 'MODEL_BINDING_INVALID');
+      job = pid + ':' + gid;
+      if (this._reviewTranslationJobs.has(job)) throw ReviewDisplays.fail(409, 'REVIEW_DISPLAY_BUSY');
+      if (!this._rateAllow(req, 'review-translation', 3, 60000, { includeLoopback: true })) throw ReviewDisplays.fail(429, 'REVIEW_DISPLAY_RATE_LIMITED');
+      this._reviewTranslationJobs.add(job); controller = new AbortController();
+      disconnect = () => { if (!res.writableEnded) controller.abort(ReviewDisplays.fail(409, 'REVIEW_DISPLAY_CANCELLED')); };
+      res.on('close', disconnect);
+      timer = setTimeout(() => controller.abort(ReviewDisplays.fail(504, 'REVIEW_DISPLAY_TIMEOUT')), REVIEW_TRANSLATION_MS);
+      const aborted = new Promise((_, reject) => { abortListener = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', abortListener, { once: true }); });
+      const out = await Promise.race([this._reviewTranslator(cfg, review.text, { signal: controller.signal }), aborted]);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      const latest = resolve(); ReviewDisplays.check(latest, record(latest), body);
+      try { ReviewDisplays.validText(out.text); if (/```/u.test(out.text)) throw Error('Fence'); }
+      catch (_) { throw ReviewDisplays.fail(502, 'REVIEW_DISPLAY_OUTPUT_INVALID'); }
+      return this.json(res, 200, { ...before, text: out.text, translatorVersion: ReviewDisplays.VERSION });
+    } catch (error) {
+      const status = this.statusOf(error, preview ? 502 : 500);
+      const errorCode = error.errorCode || (error.code === 'LLM_DEADLINE' ? 'REVIEW_DISPLAY_TIMEOUT' : 'REVIEW_DISPLAY_FAILED');
+      return this.json(res, status, { errorCode });
+    } finally {
+      clearTimeout(timer); if (disconnect) res.off('close', disconnect);
+      if (abortListener) controller.signal.removeEventListener('abort', abortListener);
+      if (controller) this._reviewTranslationJobs.delete(job);
+    }
+  }
+
+  _finishedReviewEntry(pid, gameId, source, review) {
+    let entry = this.games.get(gameId);
+    if (entry) return entry;
+    const game = reviewSnapshot(source.game, source.events);
+    if (!game) throw reviewFailure(409, 'REVIEW_SOURCE_CHANGED');
+    const disk = this._readSaveDocStrict(path.join(this.saveDir, gameId + '.json'));
+    if (!disk.ok || disk.doc.ownerProfileId !== pid) throw reviewFailure(503, 'REVIEW_SOURCE_SAVE_FAILED');
+    // Imported finished snapshots may predate the started flag. Persist their full facts, never the RNG/initial-game branch.
+    game.started = true;
+    game.toJSON = () => ({ ...source.game, started: true, events: source.events, llmStats: game.llmStats });
+    game._anchor = disk.doc.anchor || null;
+    const token = tokenId();
+    entry = { game, mock: !!source.mock, ownerProfileId: pid,
+      ownerNicknameSnapshot: disk.doc.ownerNicknameSnapshot, ownerEnglishNameSnapshot: disk.doc.ownerEnglishNameSnapshot,
+      ownerHumanSeat: disk.doc.ownerHumanSeat, creationRequest: disk.doc.creationRequest,
+      tokens: { player: typeof disk.doc.tokens?.player === 'string' && disk.doc.tokens.player || token,
+        god: typeof disk.doc.tokens?.god === 'string' && disk.doc.tokens.god || token },
+      review, createdAt: Date.now(), lastAccess: Date.now() };
+    this.games.set(gameId, entry);
+    return entry;
+  }
+
+  /** Explicit disk-only sync. Reading history remains immutable, and a job record is never rewritten by this action. */
+  async profileSaveReview(res, pid, gameId) {
+    try {
+      return await this.reviewJobs.serialize(gameId, async () => {
+        const source = this._ownedPublicHistory(pid, gameId), job = this._readReviewJob(pid, source.game, source.events);
+        const review = this._resolvedReview(source, pid, this.games.get(gameId));
+        if (review?.status !== 'done' || review.persistence === 'pending') throw reviewFailure(409, 'REVIEW_NOT_READY');
+        if (review.persistence === 'saved') return this.json(res, 200, { ok: true, persistence: 'saved' });
+        const entry = this._finishedReviewEntry(pid, gameId, source, review);
+        if (job?.status === 'done') { entry.reviewJob = job; entry.reviewJobSaved = true; this._setReview(entry, reviewCopy(job.review)); }
+        const saved = await this._persistReview(entry, { writeJob: false });
+        return this.json(res, saved ? 200 : 503, { ok: saved, persistence: entry.reviewPersistence,
+          ...(!saved ? { errorCode: 'REVIEW_SAVE_FAILED' } : {}) });
+      });
+    } catch (e) { return this.json(res, this.statusOf(e, 503), { errorCode: e.errorCode || 'REVIEW_JOB_UNAVAILABLE' }); }
+  }
+
+  /** Explicit consent only. Reading history never calls this paid route. */
+  async profileRetryReview(res, pid, gameId, body) {
+    try {
+      if (body.confirmRetry !== true || !REVIEW_UUID.test(body.requestId || '')) throw reviewFailure(400, 'REVIEW_INTERRUPTED_CONFIRM_REQUIRED');
+      return await this.reviewJobs.serialize(gameId, async () => {
+        const source = this._ownedPublicHistory(pid, gameId), job = this._readReviewJob(pid, source.game, source.events);
+        const repeat = job && (job.requestId === body.requestId.toLowerCase() || job.priorRequests?.some(r => r.requestId === body.requestId.toLowerCase()));
+        const interrupted = this._resolvedReview(source, pid, this.games.get(gameId));
+        if (!repeat && (interrupted?.status !== 'interrupted' || (interrupted.requestId || null) !== (body.expectedRequestId || null))) throw reviewFailure(409, 'REVIEW_RETRY_STALE');
+        const entry = this._finishedReviewEntry(pid, gameId, source, interrupted?.status === 'interrupted' ? interrupted : source.savedReview);
+        return this._startReview(res, entry, { token: entry.tokens.god, seat: job?.seat || interrupted?.seat || humanSeatOf(entry.game),
+          regenerate: true, confirmRetry: true, requestId: body.requestId });
+      });
+    } catch (e) { return this.json(res, this.statusOf(e, 503), { errorCode: e.errorCode || 'REVIEW_JOB_UNAVAILABLE' }); }
+  }
+
+  profilePrivateHistoryAccess(res, pid, gid, body) {
+    try {
+      if (!body || typeof body !== 'object' || Array.isArray(body) || !['player', 'god'].includes(body.viewerScope) || body.viewerScope === 'god' && body.confirmGod !== true) {
+        throw HistoryDisplays.fail(400, 'HISTORY_PRIVATE_ACCESS_INVALID');
+      }
+      const source = this._ownedPublicHistory(pid, gid);
+      if (source.game.finished !== true) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      if (source.game.id !== gid) throw HistoryDisplays.fail(500, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      let scope = 'god';
+      if (body.viewerScope === 'player') {
+        const humans = (source.game.players || []).filter(p => p?.isHuman === true);
+        if (humans.length !== 1 || !Number.isInteger(humans[0].seat) || humans[0].seat < 1 || humans[0].seat > 128
+          || source.game.players.filter(p => p?.seat === humans[0].seat).length !== 1) throw HistoryDisplays.fail(404, 'HISTORY_PRIVATE_PLAYER_UNAVAILABLE');
+        scope = PrivateDisplays.scopeOf(humans[0].seat);
+      }
+      return this.json(res, 200, this.historyCapabilities.issue({ profileId: pid, gameId: gid, scope, sourceIdentity: PrivateHistory.sourceIdentity(source) }));
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, errorCode: e.errorCode }); }
+  }
+
+  _privateHistorySource(pid, gid, token) {
+    const lease = this.historyCapabilities.read(token, pid, gid), source = this._ownedPublicHistory(pid, gid);
+    if (source.game.finished !== true || source.game.id !== gid || PrivateHistory.sourceIdentity(source) !== lease.sourceIdentity) throw HistoryDisplays.fail(403, 'HISTORY_PRIVATE_ACCESS_REQUIRED');
+    return { ...source, scope: lease.scope };
+  }
+
+  profilePrivateHistory(res, pid, gid, query) {
+    try {
+      const source = this._privateHistorySource(pid, gid, query.get('token'));
+      const after = this._pagingInt(query, 'after', 0), limit = this._pagingInt(query, 'limit', HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX);
+      if (after.error || limit.error || query.get('displayLocale') && !['en-US', 'zh-CN'].includes(query.get('displayLocale'))) {
+        throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      }
+      const counts = new Map(); for (const e of source.events) counts.set(e?.seq, (counts.get(e?.seq) || 0) + 1);
+      const visible = source.events.filter(e => PrivateHistory.isPrivateHistoryEvent(e, source.scope)).sort((a, b) => a.seq - b.seq);
+      if (visible.some(e => counts.get(e.seq) !== 1)) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_AMBIGUOUS');
+      const tail = visible.filter(e => e.seq > after.value), records = this.privateDisplays.get(pid, gid)[source.scope] || {};
+      const rows = tail.slice(0, limit.value).map(e => {
+        const row = PrivateHistory.projectPrivateHistoryRow(e, source.game, source.scope);
+        return row.presentation.editable ? HistoryDisplays.applyDisplay(row, records, source.scope) : row;
+      });
+      return this.json(res, 200, { gameId: gid, finished: true, viewerScope: source.scope, rows, total: tail.length,
+        hasMore: rows.length < tail.length, after: after.value, limit: limit.value, nextAfter: rows.length ? rows[rows.length - 1].seq : after.value });
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, errorCode: e.errorCode }); }
+  }
+
+  _privateHistoryDisplayContext(req, pid, gid, seq, token) {
+    const { scope } = this._privateHistorySource(pid, gid, token);
+    const row = () => {
+      if (!this.auth.isManagement(req)) throw HistoryDisplays.fail(403, 'HISTORY_PRIVATE_ACCESS_REQUIRED');
+      const source = this._privateHistorySource(pid, gid, token);
+      if (!HistoryDisplays.seqOk(seq)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      const matches = source.events.filter(e => e?.seq === seq);
+      if (matches.length > 1) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_AMBIGUOUS');
+      if (!matches.length || !PrivateDisplays.isPrivateDisplayEvent(matches[0], scope)) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      return PrivateDisplays.projectPrivateDisplayRow(matches[0], source.game, true, scope);
+    };
+    return { pid, gid, scope, row, store: this.privateDisplays };
+  }
+
+  profilePrivateHistoryDisplayGet(res, pid, gid, seq, token) {
+    try {
+      const source = this._privateHistorySource(pid, gid, token), matches = source.events.filter(e => e?.seq === seq);
+      if (!HistoryDisplays.seqOk(seq)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      if (matches.length > 1) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_AMBIGUOUS');
+      if (!matches.length || !PrivateDisplays.isPrivateDisplayEvent(matches[0], source.scope)) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      return this.json(res, 200, HistoryDisplays.snapshot(PrivateDisplays.projectPrivateDisplayRow(matches[0], source.game, true, source.scope),
+        this.privateDisplays.get(pid, gid)[source.scope] || {}, source.scope));
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, errorCode: e.errorCode }); }
+  }
+
+  profilePrivateHistoryDisplayWrite(req, res, pid, gid, seq, body, preview) {
+    try {
+      const context = this._privateHistoryDisplayContext(req, pid, gid, seq, body?.token);
+      if (body.viewerScope !== context.scope) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      return this.profileHistoryDisplayWrite(req, res, pid, gid, seq, body, preview, false, context);
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, errorCode: e.errorCode }); }
+  }
+
+  _historyDisplayRow(pid, gid, seq, allowLive = false) {
+    const source = this._ownedPublicHistory(pid, gid, allowLive);
+    const matches = source.events.filter(e => PublicHistory.isPublicHistoryEvent(e) && Number(e.seq) === seq);
+    if (!HistoryDisplays.seqOk(seq)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+    if (!matches.length) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+    if (matches.length !== 1) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_AMBIGUOUS');
+    return PublicHistory.projectPublicHistoryRow(matches[0], source.game, true);
+  }
+
+  profileHistoryDisplayGet(res, pid, gid, seq, allowLive = false) {
+    try { return this.json(res, 200, HistoryDisplays.snapshot(this._historyDisplayRow(pid, gid, seq, allowLive), this.historyDisplays.get(pid, gid))); }
+    catch (e) { return this.json(res, this.statusOf(e, 500), { error: e.errorCode || e.message, ...(e.errorCode ? { errorCode: e.errorCode } : {}) }); }
+  }
+
+  async profileHistoryDisplayWrite(req, res, pid, gid, seq, body, preview, allowLive = false, context = null) {
+    let controller, job, disconnect, timer, abortListener;
+    const row = context?.row || (() => this._historyDisplayRow(pid, gid, seq, allowLive));
+    const scope = context?.scope || HistoryDisplays.SCOPE, store = context?.store || this.historyDisplays;
+    const records = () => context ? store.get(pid, gid)[scope] || {} : store.get(pid, gid);
+    const version = context ? PrivateDisplays.VERSION : HistoryDisplays.VERSION;
+    try {
+      if (!preview) {
+        // Shares the profile mutation lock: deleting/archiving an owner cannot recreate its directory.
+        const out = await this.profiles._serialize(() => store.put({ profileId: pid, gameId: gid, scope, resolveRow: row, request: body }));
+        const entry = this.games.get(gid);
+        if (entry?.ownerProfileId === pid) {
+          if (context) {
+            if (!entry._privateDisplayRevisions) entry._privateDisplayRevisions = {};
+            entry._privateDisplayRevisions[scope] = (entry._privateDisplayRevisions[scope] || 0) + 1;
+          } else entry._publicDisplayRevision = (entry._publicDisplayRevision || 0) + 1;
+        }
+        return this.json(res, 200, out);
+      }
+      if (body.confirmPaid !== true) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_CONSENT_REQUIRED');
+      const before = HistoryDisplays.checkSnapshot(row(), records(), body, scope);
+      if (before.sourceText.length > HISTORY_MAX_SOURCE) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_SOURCE_TOO_LONG');
+      const cfg = this.aiConfig();
+      if (!parseApiKeys(cfg).length || !cfg.model) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_MODEL_REQUIRED');
+      if (!this.keyBindingValid()) throw HistoryDisplays.fail(400, 'MODEL_BINDING_INVALID');
+      job = scope + ':' + pid + ':' + gid + ':' + seq;
+      if (this._historyTranslationJobs.has(job)) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_BUSY');
+      if (!this._rateAllow(req, 'history-translation', 6, 60000, { includeLoopback: true })) throw HistoryDisplays.fail(429, 'HISTORY_DISPLAY_RATE_LIMITED');
+      this._historyTranslationJobs.add(job); controller = new AbortController();
+      disconnect = () => { if (!res.writableEnded) controller.abort(HistoryDisplays.fail(409, 'HISTORY_DISPLAY_CANCELLED')); };
+      res.on('close', disconnect);
+      timer = setTimeout(() => controller.abort(HistoryDisplays.fail(504, 'HISTORY_DISPLAY_TIMEOUT')), HISTORY_PREVIEW_MS);
+      const aborted = new Promise((_, reject) => { abortListener = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', abortListener, { once: true }); });
+      // The outer deadline also bounds provider implementations that ignore cancellation.
+      const translator = context ? this._privateTranslator : this._historyTranslator;
+      const out = await Promise.race([translator(cfg, before.sourceText, { signal: controller.signal,
+        ...(context ? { privateScope: scope } : {}) }), aborted]);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      HistoryDisplays.checkSnapshot(row(), records(), body, scope);
+      try { HistoryDisplays.validText(out.text); if (/```/u.test(out.text)) throw Error('Code fence'); }
+      catch (_) { throw HistoryDisplays.fail(502, 'HISTORY_DISPLAY_OUTPUT_INVALID'); }
+      return this.json(res, 200, { ...before, text: out.text, translatorVersion: version });
+    } catch (e) {
+      const status = e.errorCode ? this.statusOf(e, 500) : this.statusOf(e, preview ? 502 : 500);
+      const errorCode = e.errorCode || (e.code === 'LLM_DEADLINE' ? 'HISTORY_DISPLAY_TIMEOUT' : 'HISTORY_DISPLAY_FAILED');
+      return this.json(res, status, { error: errorCode, errorCode });
+    } finally {
+      clearTimeout(timer); if (disconnect) res.off('close', disconnect);
+      if (abortListener) controller.signal.removeEventListener('abort', abortListener);
+      if (controller) this._historyTranslationJobs.delete(job);
+    }
+  }
+
+  /** Management is never a substitute for a private game capability. Recheck it at commit. */
+  _privateDisplayContext(entry, token, seq) {
+    const viewer = this.viewerOf(entry, token), scope = PrivateDisplays.scopeOf(viewer);
+    if (!scope) throw Object.assign(new Error('token 无效'), { code: 403 });
+    const pid = entry.ownerProfileId, gid = entry.game.id;
+    const row = () => {
+      if (this.viewerOf(entry, token) !== viewer) throw Object.assign(new Error('token 无效'), { code: 403 });
+      if (!pid || this.games.get(gid) !== entry || entry.ownerProfileId !== pid) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      const owner = this.profiles.get(pid);
+      if (!owner || owner.archivedAt) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      if (!entry.game.started) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      if (!HistoryDisplays.seqOk(seq)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      const visible = entry.game.visibleEvents(viewer, 0), matches = visible.filter(e => e?.seq === seq);
+      if (!matches.length || !PrivateDisplays.isPrivateDisplayEvent(matches[0], scope)) throw HistoryDisplays.fail(404, 'HISTORY_DISPLAY_SOURCE_UNAVAILABLE');
+      if (matches.length > 1 || entry.game.events.filter(e => e?.seq === seq).length > 1) throw HistoryDisplays.fail(409, 'HISTORY_DISPLAY_SOURCE_AMBIGUOUS');
+      return PrivateDisplays.projectPrivateDisplayRow(matches[0], entry.game, true, scope);
+    };
+    return { pid, gid, scope, row, store: this.privateDisplays };
+  }
+
+  gamePrivateDisplayGet(res, entry, token, seq) {
+    try {
+      const c = this._privateDisplayContext(entry, token, seq);
+      return this.json(res, 200, HistoryDisplays.snapshot(c.row(), c.store.get(c.pid, c.gid)[c.scope] || {}, c.scope));
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, ...(e.errorCode ? { errorCode: e.errorCode } : {}) }); }
+  }
+
+  gamePrivateDisplayWrite(req, res, entry, seq, body, preview) {
+    try {
+      const c = this._privateDisplayContext(entry, body.token, seq);
+      if (body.viewerScope !== c.scope) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
+      return this.profileHistoryDisplayWrite(req, res, c.pid, c.gid, seq, body, preview, true, c);
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, ...(e.errorCode ? { errorCode: e.errorCode } : {}) }); }
   }
 
   // ---------- 私人标注（NOTE-02）----------
@@ -2852,7 +3725,61 @@ class Api {
     if (!this._annotationAccess(req, entry, query)) return this.json(res, 403, { error: 'token 无效' });
     const pid = entry.ownerProfileId;
     if (!pid) return this.json(res, 404, { error: '该对局没有归属档案（旧局/观战局）' });
-    return this.json(res, 200, { annotations: this.annotations.get(pid, entry.game.id), revision: this.annotations.get(pid, entry.game.id).revision });
+    const doc = this.annotations.get(pid, entry.game.id, { strict: true });
+    return this.json(res, 200, this.annotationResponse(doc));
+  }
+
+  annotationResponse(doc) { return { annotations: doc, revision: doc.revision, noteDisplays: NoteTranslation.displayMap(doc) }; }
+
+  async gameNoteTranslationPut(res, entry, req, body) {
+    if (!this._annotationAccess(req, entry, null, body)) return this.json(res, 403, { error: 'token 无效' });
+    if (!entry.ownerProfileId) return this.json(res, 404, { error: '该对局没有归属档案' });
+    try {
+      if (body.targetLocale !== NoteTranslation.TARGET || !entry.game.players.some(p => p.seat === body.seat)) {
+        throw NoteTranslation.fail(400, 'NOTE_TRANSLATION_REQUEST_INVALID');
+      }
+      const doc = await this.annotations.putNoteTranslation({ profileId: entry.ownerProfileId, gameId: entry.game.id,
+        seat: body.seat, sourceHash: body.sourceHash, expectedRevision: body.expectedRevision, text: body.text });
+      return this.json(res, 200, this.annotationResponse(doc));
+    } catch (e) { return this.json(res, this.statusOf(e), { error: e.message, errorCode: e.errorCode }); }
+  }
+
+  async gameNoteTranslationPreview(res, entry, req, body) {
+    if (!this._annotationAccess(req, entry, null, body)) return this.json(res, 403, { error: 'token 无效' });
+    if (!this.auth.isManagement(req)) return this._denyManagement(res);
+    if (!entry.ownerProfileId) return this.json(res, 404, { error: '该对局没有归属档案' });
+    const pid = entry.ownerProfileId, gid = entry.game.id;
+    let job, controller, disconnect;
+    try {
+      if (body.confirmPaid !== true) throw NoteTranslation.fail(400, 'NOTE_TRANSLATION_CONSENT_REQUIRED');
+      if (body.targetLocale !== NoteTranslation.TARGET || !entry.game.players.some(p => p.seat === body.seat)) {
+        throw NoteTranslation.fail(400, 'NOTE_TRANSLATION_REQUEST_INVALID');
+      }
+      const before = NoteTranslation.checkSnapshot(this.annotations.get(pid, gid, { strict: true }), body.seat, body.sourceHash, body.expectedRevision);
+      const cfg = this.aiConfig();
+      if (!parseApiKeys(cfg).length || !cfg.model) throw NoteTranslation.fail(400, 'NOTE_TRANSLATION_MODEL_REQUIRED');
+      if (!this.keyBindingValid()) throw NoteTranslation.fail(400, 'MODEL_BINDING_INVALID');
+      job = `${pid}:${gid}:${body.seat}`;
+      if (this._noteTranslationJobs.has(job)) throw NoteTranslation.fail(409, 'NOTE_TRANSLATION_BUSY');
+      if (!this._rateAllow(req, 'note-translation', 6, 60000, { includeLoopback: true })) throw NoteTranslation.fail(429, 'NOTE_TRANSLATION_RATE_LIMITED');
+      this._noteTranslationJobs.add(job);
+      controller = new AbortController();
+      disconnect = () => { if (!res.writableEnded) controller.abort(); };
+      res.on?.('close', disconnect);
+      const preview = await this._noteTranslator(cfg, before.sourceNote, { signal: controller.signal });
+      if (controller.signal.aborted) throw NoteTranslation.fail(409, 'NOTE_TRANSLATION_CANCELLED');
+      const latest = NoteTranslation.checkSnapshot(this.annotations.get(pid, gid, { strict: true }), body.seat, body.sourceHash, body.expectedRevision);
+      // Preview only. Even a successful model response cannot replace a manual display record.
+      try { NoteTranslation.validText(preview.text); } catch (_) { throw NoteTranslation.fail(502, 'NOTE_TRANSLATION_OUTPUT_INVALID'); }
+      return this.json(res, 200, { text: preview.text, translatorVersion: NoteTranslation.VERSION,
+        sourceHash: latest.sourceHash, expectedRevision: body.expectedRevision, targetLocale: NoteTranslation.TARGET });
+    } catch (e) {
+      const errorCode = e.errorCode || (e.code === 'LLM_DEADLINE' ? 'NOTE_TRANSLATION_TIMEOUT' : 'NOTE_TRANSLATION_FAILED');
+      return this.json(res, e.errorCode ? this.statusOf(e) : 502, { error: errorCode, errorCode });
+    } finally {
+      if (disconnect) res.off?.('close', disconnect);
+      if (controller) this._noteTranslationJobs.delete(job);
+    }
   }
 
   async gameAnnotationsPut(res, entry, req, body) {
@@ -2863,7 +3790,7 @@ class Api {
     // 旧实现 putSync() 在队列外同步执行，与入队的 clearSeat 并发时双方都 200、PUT 内容丢失
     try {
       const doc = await this.annotations.put({ profileId: pid, gameId: entry.game.id, expectedRevision: body.expectedRevision, seats: body.seats || {} });
-      return this.json(res, 200, { annotations: doc, revision: doc.revision });
+      return this.json(res, 200, this.annotationResponse(doc));
     } catch (e) {
       if (e.code === 409 || e.name === 'AnnotationConflict') return this.json(res, 409, { error: e.message, code: 409 });
       // 数值语义码（4xx）透传；真实 IO 故障（EACCES/ENOSPC 等字符串码）按服务端错误 500
@@ -2885,7 +3812,7 @@ class Api {
         profileId: pid, gameId: entry.game.id, seat: Number(seat),
         expectedRevision: rev === null ? undefined : Number(rev),
       });
-      return this.json(res, 200, { annotations: doc, revision: doc.revision });
+      return this.json(res, 200, this.annotationResponse(doc));
     } catch (e) {
       if (e.name === 'AnnotationConflict' || e.code === 409) return this.json(res, 409, { error: e.message, code: 409 });
       return this.json(res, this.statusOf(e), { error: e.message });
@@ -2901,12 +3828,14 @@ class Api {
           const g = j.game || j; // 兼容新旧存档格式
           return {
             id: g.id, day: g.day, phase: g.phase, finished: g.finished, started: !!g.started, inMemory: this.games.has(g.id),
-            winner: g.winner, winReason: g.winReason,
+            winner: g.winner, winReason: g.winReason, contentLocale: normalizeLocale(g.contentLocale, 'zh-CN'),
+            terminated: g.terminated, terminationReason: g.terminationReason,
             paused: g.paused || null,
             ownerProfileId: j.ownerProfileId || null, ownerNickname: j.ownerNicknameSnapshot || null,
+            ownerEnglishName: this.ownerEnglishName(j),
             mock: !!j.mock, // 让界面能标出"试玩局"，也便于排查"恢复后是否还走 Mock"
             // 服务重启后（不在内存）或内存中处于暂停态的对局，都可以从锚点续跑
-            resumable: !!(j.anchor && g.started && !g.finished && (!this.games.has(g.id) || !!g.paused)),
+            resumable: !!(!g.finished && (!g.started || j.anchor) && (!this.games.has(g.id) || !!g.paused)),
             seats: g.players.length, date: fs.statSync(path.join(this.saveDir, f)).mtime,
           };
         } catch (_) { return null; }

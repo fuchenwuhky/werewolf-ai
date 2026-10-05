@@ -34,7 +34,7 @@
  * ⚠ 这段注释里**不要**出现"版本号赋值语句"的原样字面量：test/sw-shell.test.js 用
  * `match` 取**第一处**形如 `const VERSION` 的赋值，写在这里会被它当成真的版本号（实测踩过）。
  */
-const VERSION = 'ww-v25-m3';
+const VERSION = 'ww-v41-roster';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 
@@ -47,8 +47,15 @@ const SHELL = [
   '/shared/nocturne.css',
   '/shared/nocturne-mobile.css',
   '/shared/presentation.js',
+  '/shared/model-config-session.js',
   '/shared/card-frame-kit.css',
   '/i18n.js',
+  '/shared/locale-state.js',
+  '/shared/audio-catalog.js',
+  '/shared/audio-player.js',
+  '/shared/audio-ui.js',
+  '/assets/audio/manifest.json',
+  '/shared/game-locale.js',
   '/card-frame.js',
   '/codex.js',
   '/rulebook.js',
@@ -62,11 +69,20 @@ const SHELL = [
   '/shared/avatar-image.js',
   '/shared/icons.js',
   '/shared/phase-label.js',
+  '/shared/content-locale.js',
   '/shared/prefs-queue.js',
   '/shared/request-guard.js',
+  '/shared/http-request.js',
+  '/shared/view-sync.js',
   '/shared/switch-guard.js',
   '/shared/draft-store.js',
+  '/shared/public-history-ui.js',
+  '/shared/review-reader.js',
+  '/shared/timeline-reader.js',
+  '/shared/private-notes-ui.js',
+  '/shared/profile-data-ui.js',
   '/shared/setup-wizard.js',
+  '/shared/setup-recovery-ui.js',
   '/shared/stats-bucket.js',
   '/shared/export-status.js',
   '/shared/entry-portal.js',
@@ -81,6 +97,7 @@ const SHELL = [
   '/m/index.html',
   '/m/m.css',
   '/m/m.js',
+  '/m/setup-roster-ui.js',
   '/assets/icon.svg',
   '/assets/icon-192.png',
   '/assets/icon-512.png',

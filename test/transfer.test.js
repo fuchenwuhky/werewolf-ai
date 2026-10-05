@@ -28,7 +28,7 @@ test('导出：已结束局收集 + 包内无敏感字段（无令牌/锚点/jou
     anchor: { secret: 'anchor-data' }, journal: { x: 1 },
     game: { id: 'exp-1', day: 3, phase: 'over', started: true, finished: true, winner: 'good',
       players: [{ seat: 1, name: '砚舟', isHuman: true, role: 'seer' }], events: [{ seq: 1 }], board: { wolf: 1 } },
-    review: { status: 'done', text: '复盘' },
+    review: { status: 'done', mode: 'rule', text: '复盘', seat: 1, at: 1, contentLocale: 'zh-CN' },
     savedAt: 1,
   };
   fs.writeFileSync(path.join(savesDir, 'exp-1.json'), JSON.stringify(doc));
@@ -41,6 +41,7 @@ test('导出：已结束局收集 + 包内无敏感字段（无令牌/锚点/jou
   assert.ok(!raw.includes('anchor-data'), '导出包不得包含锚点');
   assert.ok(!raw.includes('journal'), '导出包不得包含 journal');
   assert.strictEqual(pkg.manifest.counts.games, 1);
+  assert.strictEqual(pkg.manifest.counts.reviews, 1);
 });
 
 test('导入：校验拒绝坏包（未结束局/缺昵称/坏 id），合法包落地为新档案+重映射 id', async (t) => {
@@ -119,7 +120,7 @@ test('导入校验 400 语义：缺 manifest/exportVersion 缺失或错误/未�
     { name: '包不是对象', pkg: null, msg: /导入包/ },
     { name: 'manifest 缺失', pkg: { profile: { nickname: 'X' }, games: [] }, msg: /导出版本/ },
     { name: 'exportVersion 缺失', pkg: { manifest: {}, profile: { nickname: 'X' }, games: [] }, msg: /导出版本/ },
-    { name: 'exportVersion 错误', pkg: { manifest: { exportVersion: 2 }, profile: { nickname: 'X' }, games: [] }, msg: /导出版本/ },
+    { name: 'exportVersion 错误', pkg: { manifest: { exportVersion: 99 }, profile: { nickname: 'X' }, games: [] }, msg: /导出版本/ },
     { name: '缺档案昵称', pkg: { manifest: { exportVersion: 1 }, profile: {}, games: [] }, msg: /昵称/ },
     { name: 'games 不是数组', pkg: { manifest: { exportVersion: 1 }, profile: { nickname: 'X' }, games: 'not-array' }, msg: /对局列表/ },
     { name: '含未结束局', pkg: { manifest: { exportVersion: 1 }, profile: { nickname: 'X' }, games: [{ id: 'g1', finished: false }] }, msg: /未结束/ },

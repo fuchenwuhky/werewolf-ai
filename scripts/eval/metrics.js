@@ -242,6 +242,14 @@ function extractGameMetrics(game, opts = {}) {
       latencyP90: percentile(stats.latencies || [], 0.9),
       latencyP99: percentile(stats.latencies || [], 0.99),
       latencyMax: stats.latencyMsMax || null,
+      ...(stats.requestLedger ? { requestAccounting: {
+        reservations: stats.requestLedger.requests, sent: stats.requestLedger.sentRequests,
+        succeeded: stats.requestLedger.succeeded, failed: stats.requestLedger.failed,
+        cancelled: stats.requestLedger.cancelled, uncertain: stats.requestLedger.uncertain,
+        retries: stats.requestLedger.retries, protocolFallbacks: stats.requestLedger.protocolFallbacks,
+        unknownUsage: stats.requestLedger.unknownUsageRequests,
+        reported: { ...stats.requestLedger.reported }, estimated: { ...stats.requestLedger.estimated },
+      } } : {}),
     },
     isolationProblems: opts.audit || [],
   };

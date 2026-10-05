@@ -13,16 +13,24 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { AVATAR_MIME, sha256Hex, decodeAvatarPayload } = require('./avatar');
+const { captureRuleset, LEGACY_RULESET } = require('../engine/ruleset');
+const { mergeRules, DEFAULT_RULES, LEGACY_RULES } = require('../engine/rules');
+const { normalizeLocale } = require('../../web/shared/locale-state');
+const NoteTranslation = require('../annotations/note-translations');
+const DisplayText = require('./display-text');
+const HistoryDisplays = require('./history-displays');
+const PrivateDisplays = require('./private-displays');
+const { completedReview } = require('../reviews/transfer');
 
 const MAX_BYTES = 20 * 1024 * 1024;
-const EXPORT_VERSION = 1;
+const EXPORT_VERSION = 5; // v5 adds completed reviews, never review tasks; accepts v1/v2/v3/v4.
 
 function newId() { return crypto.randomUUID(); }
 
 /** 从存档目录收集可导出的已结束对局（不含密钥/令牌/锚点/journal）。
  *  事件流来源（审核 P1-3）：终局存档 game.events 全量保留；旧存档（game 元数据被剥过 events）
  *  回落到 anchor.events（锚点只拍在昼/夜边界，可能缺最后一段——已是存档里能拿到的最全一份）。 */
-function collectExportableGames(savesDir, ownerProfileId, { strict = false } = {}) {
+function collectExportableGames(savesDir, ownerProfileId, { strict = false, resolveReview } = {}) {
   const out = [];
   if (!fs.existsSync(savesDir)) return out;
   for (const f of fs.readdirSync(savesDir)) {
@@ -43,11 +51,17 @@ function collectExportableGames(savesDir, ownerProfileId, { strict = false } = {
       continue;
     }
     if (!doc || doc.ownerProfileId !== ownerProfileId || !doc.game || !doc.game.finished) continue;
+    const contentLocale = doc.game.contentLocale === undefined ? 'zh-CN' : normalizeLocale(doc.game.contentLocale);
+    if (!contentLocale) {
+      if (strict) throw Object.assign(new Error(`存档 ${f} 的 contentLocale 不受支持，已拒绝导出错误的语言标记`), { code: 500 });
+      continue;
+    }
     const events = (Array.isArray(doc.game.events) && doc.game.events.length)
       ? doc.game.events
       : ((doc.anchor && Array.isArray(doc.anchor.events)) ? doc.anchor.events : []);
-    out.push({
+    const game = {
       id: doc.game.id,
+      contentLocale,
       finished: !!doc.game.finished,
       day: doc.game.day || 0,
       winner: doc.game.winner || null,
@@ -58,7 +72,15 @@ function collectExportableGames(savesDir, ownerProfileId, { strict = false } = {
       events,
       board: doc.game.board || null,
       rules: doc.game.rules || null,
-    });
+      ...(doc.game.crush !== undefined ? { crush: doc.game.crush } : {}),
+      rulesetId: doc.game.rulesetId, rulesetVersion: doc.game.rulesetVersion,
+      boardId: doc.game.boardId, boardVersion: doc.game.boardVersion, rulesDigest: doc.game.rulesDigest,
+      terminated: doc.game.terminated, terminationReason: doc.game.terminationReason,
+    };
+    // A running task is not portable. Its earlier completed result remains a useful immutable result.
+    const review = resolveReview ? resolveReview(doc, events) : doc.review;
+    if (review?.status === 'done') game.review = completedReview({ ...review, contentLocale: review.contentLocale || contentLocale }, game, 500);
+    out.push(game);
   }
   return out;
 }
@@ -72,13 +94,13 @@ function collectExportableGames(savesDir, ownerProfileId, { strict = false } = {
  *    文件丢失/损坏/被换过时抛错让整次导出失败，绝不静默导出一份"看起来完整"的包；
  *  · 只放这三个字段：不含原始文件名、EXIF（服务端落盘前已剥离，见 avatar.js）、本机绝对路径。
  */
-function buildExportPackage({ profile, games, notes = {}, hostLabel = '', avatar = null }) {
+function buildExportPackage({ profile, games, notes = {}, historyDisplays = {}, privateDisplays = {}, hostLabel = '', avatar = null }) {
   const manifest = {
     exportVersion: EXPORT_VERSION,
     packageId: newId(),
     createdAt: new Date().toISOString(),
     source: hostLabel,
-    counts: { games: games.length, notes: Object.keys(notes).length },
+    counts: { games: games.length, notes: Object.keys(notes).length, reviews: games.filter(g => g.review?.status === 'done').length },
   };
   const outProfile = {
     nickname: profile.nickname,
@@ -87,6 +109,8 @@ function buildExportPackage({ profile, games, notes = {}, hostLabel = '', avatar
     preferences: profile.preferences || {},
     createdAt: profile.createdAt || null,
   };
+  if (profile.englishName !== undefined) outProfile.englishName = DisplayText.englishName(profile.englishName);
+  if (profile.englishBio !== undefined) outProfile.englishBio = DisplayText.normalizeEnglishBio(profile.englishBio);
   const ca = profile.customAvatar || null;
   if (ca) {
     const data = avatar && Buffer.isBuffer(avatar.data) ? avatar.data : null;
@@ -101,7 +125,7 @@ function buildExportPackage({ profile, games, notes = {}, hostLabel = '', avatar
     }
     outProfile.customAvatar = { mime: AVATAR_MIME, sha256: digest, dataBase64: data.toString('base64') };
   }
-  return { manifest, profile: outProfile, games, notes };
+  return { manifest, profile: outProfile, games, notes, historyDisplays, privateDisplays };
 }
 
 /** 校验并规范化导入包。失败抛 ValidationError 语义（code 400）；返回规范化后的包。
@@ -123,12 +147,14 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
       `导入包超过上限（${Math.round(Number(maxBytes) / 1048576)} MiB，实际约 ${(approxBytes / 1048576).toFixed(2)} MiB）`
     ), { code: 413 });
   }
-  if (!pkg.manifest || Number(pkg.manifest.exportVersion) !== EXPORT_VERSION) {
+  if (!pkg.manifest || ![1, 2, 3, 4, EXPORT_VERSION].includes(Number(pkg.manifest.exportVersion))) {
     throw Object.assign(new Error('不支持的导出版本'), { code: 400 });
   }
   if (!pkg.profile || typeof pkg.profile.nickname !== 'string' || !pkg.profile.nickname.trim()) {
     throw Object.assign(new Error('导入包缺少档案昵称'), { code: 400 });
   }
+  if (pkg.profile.englishName !== undefined) DisplayText.englishName(pkg.profile.englishName);
+  if (pkg.profile.englishBio !== undefined) DisplayText.normalizeEnglishBio(pkg.profile.englishBio);
   if (pkg.profile.preferences !== undefined && (typeof pkg.profile.preferences !== 'object' || pkg.profile.preferences === null || Array.isArray(pkg.profile.preferences))) {
     throw Object.assign(new Error('导入包 preferences 必须是对象'), { code: 400 });
   }
@@ -149,6 +175,13 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
       throw Object.assign(new Error(`导入包内对局 id 重复：${g.id}（重复 id 重映射后会互相覆盖，导致静默丢局）`), { code: 400 });
     }
     seenGameIds.add(g.id);
+    if (g.contentLocale !== undefined && !normalizeLocale(g.contentLocale)) {
+      throw Object.assign(new Error(`对局 ${g.id} 的 contentLocale 不受支持`), { code: 400 });
+    }
+    if (g.review != null) {
+      if (Number(pkg.manifest.exportVersion) < 5) throw Object.assign(new Error('REVIEW_TRANSFER_INVALID'), { code: 400 });
+      completedReview(g.review, g);
+    }
     if (!g.finished) throw Object.assign(new Error('导入包包含未结束对局（不允许）'), { code: 400 });
     // 记录级类型校验：players/events 必须是数组（players 里的条目必须是对象），
     // board/rules/winner/winReason 类型受限 —— 坏类型会在写入循环里半路抛错，留下半份导入。
@@ -160,6 +193,12 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
         throw Object.assign(new Error(`对局 ${g.id} 的 players 含非对象条目`), { code: 400 });
       }
     }
+    if (g.crush !== undefined && (!g.crush || typeof g.crush !== 'object' || Array.isArray(g.crush)
+      || Object.entries(g.crush).some(([seat, target]) => !/^[1-9][0-9]{0,2}$/.test(seat)
+        || !Number.isInteger(target) || !(g.players || []).some(p => p.seat === Number(seat))
+        || !(g.players || []).some(p => p.seat === target)))) {
+      throw Object.assign(new Error(`对局 ${g.id} 的 crush 必须引用本局座位`), { code: 400 });
+    }
     if (g.events !== undefined && !Array.isArray(g.events)) {
       throw Object.assign(new Error(`对局 ${g.id} 的 events 必须是数组`), { code: 400 });
     }
@@ -168,9 +207,26 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
         throw Object.assign(new Error(`对局 ${g.id} 的 ${field} 必须是对象`), { code: 400 });
       }
     }
-    for (const field of ['winner', 'winReason']) {
+    for (const field of ['winner', 'winReason', 'rulesetId', 'rulesetVersion', 'boardId', 'boardVersion', 'rulesDigest', 'terminationReason']) {
       if (g[field] !== undefined && g[field] !== null && typeof g[field] !== 'string') {
         throw Object.assign(new Error(`对局 ${g.id} 的 ${field} 必须是字符串`), { code: 400 });
+      }
+    }
+    if (g.terminated !== undefined && typeof g.terminated !== 'boolean') {
+      throw Object.assign(new Error(`对局 ${g.id} 的 terminated 必须是布尔值`), { code: 400 });
+    }
+    if (g.rulesDigest !== undefined && g.rulesDigest !== null && !/^[a-f0-9]{64}$/.test(g.rulesDigest)) {
+      throw Object.assign(new Error(`对局 ${g.id} 的规则摘要格式不合法`), { code: 400 });
+    }
+    // Versioned packages must be restorable before any profile/save is written.
+    // Unversioned historical exports retain their legacy compatibility path.
+    if (['rulesetId', 'rulesetVersion', 'boardVersion', 'rulesDigest'].some(k => g[k] !== undefined)) {
+      try {
+        if (!g.board || !g.rules) throw new Error('版本化对局缺少板型或规则');
+        const legacy = g.rulesetId === LEGACY_RULESET.id;
+        captureRuleset(g.board, mergeRules(g.rules, legacy ? LEGACY_RULES : DEFAULT_RULES), { saved: g, legacy });
+      } catch (e) {
+        throw Object.assign(new Error(`对局 ${g.id} 的规则快照无效：${e.message}`), { code: 400 });
       }
     }
   }
@@ -185,6 +241,27 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
       if (doc.seats !== undefined && (typeof doc.seats !== 'object' || doc.seats === null || Array.isArray(doc.seats))) {
         throw Object.assign(new Error(`笔记 ${gid} 的 seats 必须是对象`), { code: 400 });
       }
+      if (doc.noteTranslations !== undefined) {
+        if (Number(pkg.manifest.exportVersion) < 2 || !seenGameIds.has(gid)) throw NoteTranslation.fail(400, 'NOTE_TRANSLATION_RECORD_INVALID');
+        NoteTranslation.normalizeMap(doc.noteTranslations);
+      }
+    }
+  }
+  if (pkg.historyDisplays !== undefined) {
+    if (Number(pkg.manifest.exportVersion) < 3 || !pkg.historyDisplays || Array.isArray(pkg.historyDisplays) || typeof pkg.historyDisplays !== 'object') throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_RECORD_INVALID');
+    for (const [gid, raw] of Object.entries(pkg.historyDisplays)) {
+      if (!seenGameIds.has(gid)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_RECORD_INVALID');
+      const records = HistoryDisplays.normalizeMap(raw), game = pkg.games.find(g => g.id === gid);
+      // Stale display hashes are retained for review, but cannot attach to private, missing or ambiguous events.
+      HistoryDisplays.validateSourceMap(records, game.events);
+    }
+  }
+  if (pkg.privateDisplays !== undefined) {
+    if (Number(pkg.manifest.exportVersion) < 4 || !pkg.privateDisplays || Array.isArray(pkg.privateDisplays) || typeof pkg.privateDisplays !== 'object') throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_RECORD_INVALID');
+    for (const [gid, raw] of Object.entries(pkg.privateDisplays)) {
+      if (!seenGameIds.has(gid)) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_RECORD_INVALID');
+      const scopes = PrivateDisplays.normalizeScopes(raw), game = pkg.games.find(g => g.id === gid);
+      PrivateDisplays.validateSourceMap(scopes, game.events, game.players);
     }
   }
   return pkg;
@@ -194,9 +271,11 @@ function validateImportPackage(pkg, { maxBytes = MAX_BYTES } = {}) {
 function previewImport(pkg) {
   return {
     nickname: pkg.profile.nickname,
+    ...(pkg.profile.englishName ? { englishName: pkg.profile.englishName } : {}),
     games: pkg.games.length,
     finishedOnly: true,
     notes: Object.keys(pkg.notes || {}).length,
+    ...(Number(pkg.manifest.exportVersion) >= 5 ? { reviews: pkg.games.filter(g => g.review?.status === 'done').length } : {}),
     // M1 §4.4：预览要能让用户看清"这个包带自定义头像"，否则导入后头像凭空出现
     avatar: !!(pkg.profile && pkg.profile.customAvatar),
   };

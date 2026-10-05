@@ -14,6 +14,7 @@ saves/
 .playwright-cli/
 output/playwright/
 output/feedback-images-*/
+/output/b1ac-eval-contract.json
 
 # 依赖
 node_modules/
@@ -54,6 +55,9 @@ Thumbs.db
 # 所以表面上一切正常，但**往 src/profiles/ 新增文件会被静默忽略、永远不会进提交**。
 /profiles/
 /migrations/
+# Device-private creation receipts may contain initial game tokens; never commit them.
+/create-requests/
+/connection-check.json
 
 # Figma 画布生成器是设计工具内执行的 JS 片段（可含顶层 await/return），不是 Node/浏览器源码。
 # 设计交付的文档、预览和资产仍保留在 design/gothic-ui-v1/。

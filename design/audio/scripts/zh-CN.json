@@ -1,0 +1,632 @@
+{
+  "schemaVersion": 1,
+  "packVersion": "judge-core-1",
+  "locale": "zh-CN",
+  "voiceId": "choose-in-Gemini",
+  "cues": [
+    {
+      "eventId": "match-start",
+      "transcript": "对局开始，身份牌已经发放。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:phase.setup;initial-view-primes-cursor-without-history-playback",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "9eeaff3d6d58a748389049a4ffe0fefcdafd64597c38a6bee858e1ac08406add"
+    },
+    {
+      "eventId": "night-open",
+      "transcript": "天黑了，请闭眼。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "de3b66640de428fabf67d35874f6b5cc5ce87fd234da832c21f7b51591c9bea0"
+    },
+    {
+      "eventId": "day-open",
+      "transcript": "天亮了，请睁眼。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "60e40ff02f8de69dd8004689e865b5078bde335e7ed4e7a22338365d02f74931"
+    },
+    {
+      "eventId": "sheriff-open",
+      "transcript": "现在开始警长竞选。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "d528df37906c5ef0b3c91235569e13c44f9d3335b51df9c111a3282c2e330ecc"
+    },
+    {
+      "eventId": "speech-open",
+      "transcript": "现在开始白天发言，请依次陈述。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "0504541a9dad3af5e754e74b0877c247c9cc10273608764fbbd4fcec5b09e48d"
+    },
+    {
+      "eventId": "vote-open",
+      "transcript": "现在开始放逐投票。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "4d6ffdd5ac798bed06024a8dcfc80dcbf74de2c174be0d45cad8b5d39ed780f8"
+    },
+    {
+      "eventId": "pk-open",
+      "transcript": "平票玩家，请进行追加发言。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "0706465536440206b2e7dfe1fe5c10db43de3b66092424eac86ddabdcf6e30a8"
+    },
+    {
+      "eventId": "night-admirer",
+      "transcript": "暗恋者，请选择你的目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a9383034cc2bf78660c6f7caa73fbecfd350d5aebd5007c11c8a3a1c47fdb085"
+    },
+    {
+      "eventId": "night-guard",
+      "transcript": "守卫，请选择守护目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "2e40f6f78cf089460343625698155c76a89f6c022b00e64090c5b5a6983b6254"
+    },
+    {
+      "eventId": "night-dreamer",
+      "transcript": "摄梦人，请选择入梦目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "ccf1d67c5fbc339b1d9c5612e2abe95b7014cf5db10fc8c3fc2bf5e94ca2116a"
+    },
+    {
+      "eventId": "night-wolfbeauty",
+      "transcript": "狼美人，请选择魅惑目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "f74df40afe7902a8ff9a4ba8d6751ae1f92435d5e45cce667219b6a197d58a90"
+    },
+    {
+      "eventId": "night-crow",
+      "transcript": "乌鸦，请选择诅咒目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a96a84073a0e2bca81e355c54d574a1ac865549bc8cb154ecee00f3b64e1aa8e"
+    },
+    {
+      "eventId": "night-wolf",
+      "transcript": "狼人，请商议并选择袭击目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "52b5397702f389369518f039181f5784ee244ea0f0e1a431b2bdf9581b948fab"
+    },
+    {
+      "eventId": "night-seer",
+      "transcript": "预言家，请选择查验目标。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "b3248c110d9caf129f67bdb5bd95d270a445cc882016c2c967f6f42b52b08c68"
+    },
+    {
+      "eventId": "night-witch",
+      "transcript": "女巫，请决定是否使用药剂。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "81b952b48c5a05a6d361734de43b6aad2feda02f1eefd5926684fec9cbe7ae94"
+    },
+    {
+      "eventId": "peaceful-night",
+      "transcript": "昨夜平安，无人出局。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "8b9efc7d2bd1f16a3586f3f0f6dd3f52f10b37806439f9974e41672cc87ea6ee"
+    },
+    {
+      "eventId": "deaths-announced",
+      "transcript": "昨夜出局名单已经公布，请查看记录。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "889d11fa952dc274c417dab52ad085cf3df6c4b9767180561666fe941f70557b"
+    },
+    {
+      "eventId": "sheriff-join",
+      "transcript": "有玩家加入警长竞选。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "3533255fb5fc8e475c8f5ef81077928368d103faf2475bc669c6434be21a2d91"
+    },
+    {
+      "eventId": "sheriff-decline",
+      "transcript": "有玩家选择不上警。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "46d78e44491b4af037b506b7a9cb09d4cfaaee9ae1060e2ed02307680a4ae6cd"
+    },
+    {
+      "eventId": "sheriff-withdraw",
+      "transcript": "有竞选玩家退水。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "7af64c4795d97dab634a8c5b166d3296d1e337fe572969a21c9e30b3856af5d0"
+    },
+    {
+      "eventId": "sheriff-none",
+      "transcript": "本次竞选没有选出警长。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "9d95e467511368faec25dff8a90ab94ab16a54b21b4efde1149c518f481c0cd7"
+    },
+    {
+      "eventId": "sheriff-elected",
+      "transcript": "警长已经选出。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "eac0838f184f36e95379a9e1f243228fd316acb55b8dbf80cb33b6dd12febb6b"
+    },
+    {
+      "eventId": "badge-transfer",
+      "transcript": "警徽已经移交。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "f19189e774fdb4c2cfd9a5fe09e5b54c5db7702242efa470acfdf24ec7bb2606"
+    },
+    {
+      "eventId": "badge-destroy",
+      "transcript": "警徽已经销毁。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "ea13216154804119eae8c5cb72a8a9ed51ecdad953b4452febeea4d787d77b70"
+    },
+    {
+      "eventId": "order-cw",
+      "transcript": "请按顺时针顺序发言。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "42a3918ff4338c32d726b8a6778ee28ce36b6ea2983c7eb2a5bda6f622799489"
+    },
+    {
+      "eventId": "order-ccw",
+      "transcript": "请按逆时针顺序发言。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "2b92e5aa585cf011f488e03371ac6ea46dadb25ec27c6febce51269ff1947157"
+    },
+    {
+      "eventId": "explode",
+      "transcript": "狼人自爆，白天流程被打断。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "9af13e0595dc1124c6c4b509dfb5b111e03e981ff6e40e96e0bf930ac0adf154"
+    },
+    {
+      "eventId": "shoot-hit",
+      "transcript": "开枪目标已确认。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "47ebfa6a328d68e1094128e725794959ba898ffe6276c00195d06312bd9f9f7e"
+    },
+    {
+      "eventId": "shoot-skip",
+      "transcript": "玩家选择不开枪。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "0b86e35f538d7b18e0150e2c5c8c7113a1024024bd4447ed6b3e0ba44bf47c1d"
+    },
+    {
+      "eventId": "duel",
+      "transcript": "骑士发动决斗。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a2f0baa5aa2023564396e7cbcb5d61f76d46b1f7c3382e570f968aac0711cead"
+    },
+    {
+      "eventId": "idiot-save",
+      "transcript": "白痴翻牌免于此次放逐，并失去投票权。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "cdd3014be8e49a7a1125ceec7f73a8a79b9fe7bce6a6d7bfec35eaba9ac629aa"
+    },
+    {
+      "eventId": "vote-results",
+      "transcript": "投票结果已经公开，请查看票型。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "b2a1e46e22e1ca317887dc22f00b8b96c64238056b16583747a3470b2efd149c"
+    },
+    {
+      "eventId": "exile-tie",
+      "transcript": "放逐投票平票，进入追加发言。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "15ac4c0281e5dae15f481169bd600d0efed902c74b156698e255e33ba4c31ce6"
+    },
+    {
+      "eventId": "exile-none",
+      "transcript": "本轮没有玩家被放逐。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "3eb8dd22de1026882332be41377dd23ed55eca8d9835cc0064ed5a902f091d64"
+    },
+    {
+      "eventId": "exile-result",
+      "transcript": "本轮放逐结果已经公布。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "7d5af19996efa528ee92168afa6a52f8662003066bac3de54cec6463fd568d10"
+    },
+    {
+      "eventId": "sheriff-tie",
+      "transcript": "警长竞选平票，进入追加发言。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "18645daeac9026fd130a6c384d3dc9d9c5eaaa2d1e2a266603edf31c558a35b6"
+    },
+    {
+      "eventId": "sheriff-retie",
+      "transcript": "警长竞选再次平票，未选出警长。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "13f8f5430842db115efe5dcf06fe4102b3f15e5af3244895d91b6d020ce45eb3"
+    },
+    {
+      "eventId": "sheriff-candidates",
+      "transcript": "警长竞选名单已经公布。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "01444253d6dc140d00aafd4ca00436e7bef17976290b5169c6cfa5451c812286"
+    },
+    {
+      "eventId": "badge-swallowed",
+      "transcript": "警徽被吞，本局不再有警长。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a6d78cf5e0cac68a8f02bd06b78a604ea95b03e924e476b2cb9640b4cda73d63"
+    },
+    {
+      "eventId": "election-interrupted",
+      "transcript": "竞选被打断，请以本局记录中的后续安排为准。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "1ad0ade90dfff6a97357c39684ed945554a6c1c753e9f789a0b89c3eee9b1094"
+    },
+    {
+      "eventId": "duel-win",
+      "transcript": "决斗成功，目标玩家出局。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a272e79c6f3090002bb83b3a1aaf9f607726153ab46e65680365cb02855f2ad3"
+    },
+    {
+      "eventId": "duel-fail",
+      "transcript": "决斗失败，骑士出局。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "861aa42fadb8ffa1c043936b01ea491e7c41305ea4902a158576b99835fccb49"
+    },
+    {
+      "eventId": "game-paused",
+      "transcript": "对局已暂停，进度保留。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "aad38251d1713f65104ee688746d67afd7f65b827810c267c5d9c7b730d97859"
+    },
+    {
+      "eventId": "game-ended",
+      "transcript": "对局提前结束。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "6343e1a66a9340cdfe249278b094b0990dbb10ccb08e79a5f18dfa8a4ad325a9"
+    },
+    {
+      "eventId": "good-win",
+      "transcript": "好人阵营获胜，对局结束。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "06945a1e136575af7e22212ad73de53dbc305fbfb3b2fc4383282c97679046c8"
+    },
+    {
+      "eventId": "wolf-win",
+      "transcript": "狼人阵营获胜，对局结束。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "eb46c7050dac5325f311eb32c2716fe778e6d4d8abe902dc66d117e8d0cac273"
+    },
+    {
+      "eventId": "draw",
+      "transcript": "对局结束，未产生获胜阵营。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "53bbcba0970c8aa5f523397b0c1ccdba14583abbe77d5be1d59bf3664f97d366"
+    },
+    {
+      "eventId": "sound-check",
+      "transcript": "欢迎来到月夜议会。法官播报声音已准备就绪。",
+      "visibility": "public",
+      "style": "低沉温和的成年法官，清晰普通话，中等偏慢语速，克制且自然；只念 transcript，不朗读风格说明。",
+      "pronunciation": "按正文自然断句；角色名称逐字清楚。警长读 jǐng zhǎng，摄梦人读 shè mèng rén，退水读 tuì shuǐ。",
+      "trigger": "explicit-user-preview",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "ff3f58b26f1dd97e0a64160098426852eb593c152c69af1a729b91f20d1ca1ec"
+    }
+  ]
+}

@@ -63,7 +63,9 @@
       const hasBase = Object.prototype.hasOwnProperty.call(b, k);
       const serverChanged = !sameValue(s[k], b[k]);
       const sameAsLocal = sameValue(s[k], changes[k]);
-      if (hasBase && serverChanged && !sameAsLocal) conflict[k] = { local: changes[k], server: s[k] };
+      // A missing locale is a legacy initialization, not permission to replace a concurrent choice.
+      const initializedLocale = (k === 'uiLocale' || k === 'audioLocale') && typeof s[k] === 'string';
+      if ((hasBase || initializedLocale) && serverChanged && !sameAsLocal) conflict[k] = { local: changes[k], server: s[k] };
       else safe[k] = changes[k];
     }
     return { safe, conflict };
@@ -96,6 +98,7 @@
       if (!queues.has(pid)) {
         queues.set(pid, {
           pending: {},
+          blocked: new Set(), // Same-field conflicts wait for an explicit edit of that field.
           waiters: [],
           running: false,
           scheduled: false,
@@ -136,7 +139,7 @@
         if (fresh && fresh.revision !== undefined) st.revision = fresh.revision;
         if (!Object.keys(safe).length) {
           // 全部字段都是同字段冲突：没有"无冲突字段"可重试，直接保留草稿交回用户选择
-          return { status: 'conflict', profileId, error: null, conflict, draft: draftOfConflicts(conflict), profile: null };
+          return { status: 'conflict', profileId, error: null, conflict, draft: draftOfConflicts(conflict), profile: fresh || null };
         }
         try {
           res = await attempt(mergeChanges(serverPrefs, safe));
@@ -150,7 +153,7 @@
             // 二次 409（或重试本身失败）：**不再重试**；这次没存进去的字段（无冲突的 safe
             // 与同字段冲突的本地值）全部回到草稿里，绝不静默丢失
             draft: mergeChanges(safe, draftOfConflicts(conflict)),
-            profile: null,
+            profile: fresh || null,
           };
         }
         remember(st, res);
@@ -179,15 +182,19 @@
       st.running = true;
       let last = null;
       try {
-        while (Object.keys(st.pending).length) {
-          const batch = st.pending;
-          st.pending = {};
+        while (Object.keys(st.pending).some(key => !st.blocked.has(key))) {
+          const batch = {};
+          for (const key of Object.keys(st.pending)) {
+            if (st.blocked.has(key)) continue;
+            batch[key] = st.pending[key]; delete st.pending[key];
+          }
           last = await sendBatch(profileId, st, batch);
           if (last.status !== 'saved') {
             // 没成功写进服务端的改动一律**放回队列**：`pendingOf` 因此是"还没落盘的改动"的
             // 唯一真值（错误与同字段冲突都适用），下一次 submit 会带着它们一起重试。
             // 冲突时到此为止，等用户选择；错误时同样不自动重试（避免离线时无限打服务端）。
-            st.pending = mergeChanges(st.pending, last.draft);
+            st.pending = mergeChanges(last.draft, st.pending);
+            for (const key of Object.keys(last.conflict || {})) st.blocked.add(key);
             break;
           }
         }
@@ -211,6 +218,7 @@
      */
     function submit(profileId, changes) {
       const st = stateOf(profileId);
+      for (const key of Object.keys(changes || {})) st.blocked.delete(key);
       st.pending = mergeChanges(st.pending, changes);
       const p = new Promise((resolve) => st.waiters.push(resolve));
       if (!st.running && !st.scheduled) {

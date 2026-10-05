@@ -203,7 +203,7 @@ test('降级：400 → json_object → off，逐级自适应且不消耗重试�
     assert.strictEqual(bodies[0].response_format.type, 'json_schema');
     assert.deepStrictEqual(bodies[1].response_format, { type: 'json_object' });
     assert.strictEqual(bodies[2].response_format, undefined, '最终退回纯提示词模式');
-    assert.strictEqual(currentStructuredMode(), 'off');
+    assert.strictEqual(currentStructuredMode({ baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, structuredOutput: 'auto' }), 'off');
     assert.strictEqual(out.content, '{"target":3}');
   } finally { global.fetch = orig; resetStructuredMode(); }
 });
@@ -223,7 +223,7 @@ test('降级：只降一次到 json_object 后成功（服务商支持 json_obje
     const rf = schemaFor('vote', { candidates: [1, 2, 3] });
     await chatCompletion({ baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, structuredOutput: 'auto' },
       [{ role: 'user', content: 'hi' }], { scheduler: new LlmScheduler(), responseFormat: rf, meta: {} });
-    assert.strictEqual(currentStructuredMode(), 'json_object');
+    assert.strictEqual(currentStructuredMode({ baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, structuredOutput: 'auto' }), 'json_object');
     assert.deepStrictEqual(bodies[1].response_format, { type: 'json_object' });
   } finally { global.fetch = orig; resetStructuredMode(); }
 });
@@ -239,7 +239,7 @@ test('强制 json_schema：不降级，失败直接暴露（便于配置排查�
       { baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, structuredOutput: 'json_schema' },
       [{ role: 'user', content: 'hi' }], { scheduler: new LlmScheduler(), responseFormat: rf, meta: {} }));
     assert.strictEqual(n, 1, '强制模式不得静默降级重试');
-    assert.strictEqual(currentStructuredMode(), 'json_schema');
+    assert.strictEqual(currentStructuredMode({ baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, structuredOutput: 'json_schema' }), 'json_schema');
   } finally { global.fetch = orig; resetStructuredMode(); }
 });
 

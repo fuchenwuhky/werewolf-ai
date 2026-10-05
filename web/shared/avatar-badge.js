@@ -121,7 +121,8 @@
   }
 
   function nameOf(id) {
-    return AVATAR_NAME[normalizeId(id)];
+    const key = normalizeId(id);
+    return global.I18N ? global.I18N.t(`avatars.${key}`) : AVATAR_NAME[key];
   }
 
   /**
@@ -151,14 +152,15 @@
     const cls = o.cls || BADGE_CLASS;
     const size = o.size || '1.2em';
     const href = `#${symbolId(key)}`;
+    const localeAttr = ' data-i18n-aria="' + 'avatars.' + key + '"';
     return `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}"` +
-      ` role="img" aria-label="${AVATAR_NAME[key]}" focusable="false">` +
+      ` role="img"${localeAttr} aria-label="${nameOf(key)}" focusable="false">` +
       `<use href="${href}" xlink:href="${href}"/></svg>`;
   }
 
   /** 纯文本标签（SVG 放不进去的地方，例如 `<option>`）：用可读名字保住"哪个头像"这条信息 */
   function textLabel(id) {
-    return AVATAR_NAME[normalizeId(id)];
+    return nameOf(id);
   }
 
   /**

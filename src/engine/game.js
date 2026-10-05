@@ -5,11 +5,13 @@
 'use strict';
 const crypto = require('node:crypto');
 const { ROLES, buildRoleDeck, validateBoard } = require('./roles');
-const { mergeRules, describeRules } = require('./rules');
+const { mergeRules, describeRules, LEGACY_RULES } = require('./rules');
+const { captureRuleset } = require('./ruleset');
 const { makeRng, seedFrom } = require('./rng');
 const { assertEventVisibility } = require('./visibility');
 const { sanitizeInline } = require('./text');
 const { GamePaused, ForceEnded } = require('../errors');
+const { normalizeLocale } = require('../../web/shared/locale-state');
 
 function shuffle(arr, rnd = Math.random) {
   const a = arr.slice();
@@ -47,8 +49,15 @@ class Game {
     if (opts.players.length !== check.total) throw new Error(`玩家数(${opts.players.length})与板子人数(${check.total})不一致`);
 
     this.id = opts.id;
-    this.board = boardRoles;
-    this.rules = mergeRules(opts.rules);
+    const contentLocale = opts.contentLocale === undefined ? 'zh-CN' : normalizeLocale(opts.contentLocale);
+    if (!contentLocale) throw new TypeError('Invalid content locale');
+    Object.defineProperty(this, 'contentLocale', { value: contentLocale, enumerable: true });
+    this.board = Object.freeze({ ...boardRoles });
+    this.rules = opts.legacyRules ? mergeRules(opts.rules, LEGACY_RULES) : mergeRules(opts.rules);
+    Object.freeze(this.rules.lastWords);
+    Object.freeze(this.rules.nightOrder);
+    Object.freeze(this.rules);
+    Object.assign(this, captureRuleset(this.board, this.rules, { boardId: opts.boardId, saved: opts.savedRuleset, legacy: !!opts.legacyRules }));
     // 多 Key（keypool）时才允许"互不依赖的调用扇出"：单 Key 下扇出只是换个写法，
     // 却会让 beginLive/endLive 的区间重叠（"正在思考"提示会显示错人）。所以默认关，多 Key 才开。
     this.parallelLlm = !!opts.parallelLlm;
@@ -86,6 +95,8 @@ class Game {
     this.winReason = null;
     this.started = false;
     this.finished = false;
+    this.terminated = false;
+    this.terminationReason = null;
     this.paused = null;      // 因配额/套餐等外部原因暂停 {kind, code, message, nextFlushTime, at, seat, task}
     this.pendingDeaths = []; // 已结算未公布 [{seat, cause}]
     this.live = null;        // 最近一路流式直播缓冲（兼容旧读取方；真实存储见 lives）
@@ -100,9 +111,11 @@ class Game {
     this.lastDreamMap = {};  // 摄梦人上一夜摄梦目标（跨夜，seat→target）
     this.charmMap = {};      // 狼美人当前魅惑目标（wolfbeautySeat→targetSeat）
     this.crush = {};         // 暗恋者暗恋对象（seat→targetSeat，首夜后终身有效）
-    this.activeCurse = [];   // 乌鸦诅咒生效中的座位（当日放逐投票 +0.5 票）
+    this.activeCurse = [];   // 当前白天被诅咒的座位，票权取建局规则。
+    this.lastCurseMap = {};  // crowSeat -> previous target; persists across night anchors.
     this.witch = { antidoteUsed: false, poisonUsed: false };
     this._agents = new Map();
+    this._decisionCursors = new Map();
     this._agentStates = new Map(); // 恢复对局时的待回填记忆（agent 惰性创建，见 restoreAgentState）
     this._abort = new AbortController(); // terminate() 时中断在途 LLM 调用，结束对局立即生效
     this._anchor = null;       // 断点恢复锚点（markAnchor 在白天/夜晚边界拍摄）
@@ -131,8 +144,12 @@ class Game {
     });
   }
 
-  /** 夜晚参与狼队行动（讨论/刀口）的狼：不含夜里不睁眼的隐狼 */
-  nightWolves() { return this.aliveWolves().filter((p) => p.role !== 'hiddenwolf'); }
+  /** 隐狼只有在其他狼人全出局、且本局开启接刀时才获得夜间行动权。 */
+  nightWolves() {
+    const alive = this.aliveWolves();
+    const ordinary = alive.filter(p => p.role !== 'hiddenwolf');
+    return ordinary.length || !this.rules.hiddenWolfTakeover ? ordinary : alive;
+  }
 
   /** 玩家的有效阵营类别（暗恋者随绑定对象终身变动，用于屠边胜负判定） */
   categoryOf(p) {
@@ -178,7 +195,7 @@ class Game {
   deal() {
     const deck = shuffle(buildRoleDeck(this.board), this.rnd);
     this.phase = 'setup';
-    this.emit('phase', { data: { title: `游戏开始（${this.players.length}人局）` }, text: '游戏开始，身份牌随机发放。' });
+    this.emit('phase', { data: { code: 'setup', params: { count: this.players.length }, title: `游戏开始（${this.players.length}人局）` }, text: '游戏开始，身份牌随机发放。' });
     this.players.forEach((p, i) => {
       p.role = deck[i];
       this.emit('deal', { actor: p.seat, visibleTo: [p.seat], data: { role: p.role }, text: `${p.seat}号获得身份` });
@@ -196,7 +213,7 @@ class Game {
    *  遗言/警徽/开枪等任务允许已出局的座位响应（request._allowDead = true）。
    *  人类挂起时每次都生成新的 pending id（M2-a）：API 层据此拒绝"过期答案"与重复提交。 */
   async ask(seat, request) {
-    if (this.forceEnded) throw new ForceEnded();
+    if (this.finished || this.forceEnded) throw new ForceEnded();
     const p = this.player(seat);
     if (!p || (!p.alive && !request._allowDead)) throw new Error(`座位${seat}无法响应（不存在或已出局）`);
     if (p.isHuman) {
@@ -210,9 +227,12 @@ class Game {
     const t0 = Date.now();
     try {
       const value = await agent.decide(request);
+      if (this.finished || this.forceEnded) throw new ForceEnded();
       this.logger.debug('ai', `${seat}号 ${request.task} → ${JSON.stringify(value).slice(0, 120)} (${Date.now() - t0}ms)`);
       return value;
     } catch (err) {
+      // A cancelled/late decision is not a failed model call, nor a reason to revive a pause.
+      if (this.finished || this.forceEnded) throw new ForceEnded();
       this.llmStats.errors++;
       this.logger.error('ai', `${seat}号 ${request.task} 智能体异常`, { stack: err && err.stack });
       this.emit('llm_error', { actor: seat, visibleTo: 'god', data: { task: request.task, message: String(err && err.message || err) } });
@@ -234,7 +254,7 @@ class Game {
 
   /** Only living AI seats with an existing agent need ongoing daily memory maintenance. */
   _reflectionAgents() {
-    if (this.finished) return [];
+    if (this.finished || this.forceEnded) return [];
     return this.alivePlayers().filter((p) => !p.isHuman)
       .map((p) => this._agents.get(p.seat))
       .filter((a) => a && typeof a.scheduleReflection === 'function');
@@ -274,6 +294,7 @@ class Game {
       if (p && typeof p.then === 'function') waits.push(p.catch(() => {}));
     }
     if (waits.length) await Promise.all(waits);
+    if (this.paused) throw new GamePaused(this.paused);
   }
 
   /** 日切反思进度：全部结束后清空（前端据此显示"AI 正在整理记忆…"） */
@@ -302,6 +323,7 @@ class Game {
    * 它只作为 /view 的一个瞬时字段下发，决策结束（成功/失败/暂停）立即清空。
    */
   beginLive(info = {}) {
+    if (this.finished || this.forceEnded) return null;
     // 并发下可能同时有好几路（多 Key 时几个 AI 一起打字），所以内部按座位存 Map；
     // `this.live` 仍指向"最近开始的那一路" —— 既有读取方（SSE、测试）行为不变。
     const key = info.seat != null ? `s${info.seat}` : 'game';
@@ -376,6 +398,7 @@ class Game {
    *  ⚠ 本函数**不做 pending id 比对**：那必须在 API 层、在调用本函数之前完成（M2-a），
    *  否则"拒绝过期操作"就变成"先应用了再拒绝"。 */
   resolveHuman(payload) {
+    if (this.finished || this.forceEnded) return { ok: false, error: '对局已结束', errorCode: 'SESSION_FINISHED' };
     if (!this.pending) return { ok: false, error: '当前没有等待你的操作' };
     const { request, resolve } = this.pending;
     const { validatePayload } = require('./flow');
@@ -389,15 +412,28 @@ class Game {
   }
 
   /** 手动终止对局：中断当前等待（人类 pending 直接拒绝；在途 LLM 调用经 abortSignal 立即中止） */
-  terminate(reason = '玩家手动终止对局') {
+  terminate(reason = '玩家手动终止对局', reasonCode = 'manual') {
     if (this.finished) return;
     this.forceEnded = true;
+    this.terminated = true;
+    this.terminationReason = reasonCode;
     this.terminateReason = reason;
-    try { this._abort.abort(new ForceEnded()); } catch (_) { /* 已 abort */ }
+    this._clearInteractions();
+    this.logger.info('engine', `对局被终止：${reason}`);
+  }
+
+  /** Terminal runtime cleanup; no audit events, scores, roles or saved facts are removed. */
+  _clearInteractions() {
+    // Keep the object: an interrupted wolfStep closure still accesses its queue/endNow.
+    if (this.wolfTalk) {
+      this.wolfTalk.active = false; this.wolfTalk.endNow = true; this.wolfTalk.queue = [];
+    }
+    this.explodeRequest = null; this.duelRequest = null; this.paused = null; this.memory = null;
+    this.lives.clear(); this.live = null;
     const p = this.pending;
     this.pending = null;
     if (p && p.reject) p.reject(new ForceEnded());
-    this.logger.info('engine', `对局被终止：${reason}`);
+    if (!this._abort.signal.aborted) this._abort.abort(new ForceEnded());
   }
 
   // ---------- 胜负 ----------
@@ -413,6 +449,7 @@ class Game {
   }
 
   finish() {
+    this._clearInteractions();
     const w = this.checkWin() || this._lastWin;
     if (!this.finished) {
       this.phase = 'over';
@@ -421,7 +458,7 @@ class Game {
         this.winner = 'none';
         this.winReason = this.terminateReason || '对局终止';
       }
-      this.emit('game_over', { data: { winner: this.winner, reason: this.winReason } });
+      this.emit('game_over', { data: { winner: this.winner, reason: this.winReason, terminated: this.terminated, terminationReason: this.terminationReason } });
       // 结算全员亮牌
       for (const p of this.players) {
         if (!p.revealed) {
@@ -438,16 +475,20 @@ class Game {
   // ---------- 序列化 ----------
   toJSON() {
     return {
-      id: this.id, board: this.board, rules: this.rules,
+      id: this.id, board: this.board, rules: this.rules, contentLocale: this.contentLocale,
+      rulesetId: this.rulesetId, rulesetVersion: this.rulesetVersion,
+      boardId: this.boardId, boardVersion: this.boardVersion, rulesDigest: this.rulesDigest,
       players: this.players, events: this.events,
       day: this.day, phase: this.phase, winner: this.winner, winReason: this.winReason,
       started: this.started, finished: this.finished, llmStats: this.llmStats,
+      terminated: this.terminated, terminationReason: this.terminationReason,
       paused: this.paused || null,
       // 随机种子与提示词校验码必须随存档/锚点往返：
       // journal 的命中判据包含 promptHash，若恢复后二者变了，提示词就变了 → 恢复会重新问一遍（幂等性被破坏）
       seed: this.seed, promptNonce: this.promptNonce || null,
       // 暗恋者动态阵营结算需要（整改方案 A12）：统计/复盘按 crush 还原最终阵营
       crush: this.crush,
+      ...(this._decisionCursors.size ? { decisionCursors: [...this._decisionCursors] } : {}),
     };
   }
 
@@ -496,7 +537,7 @@ class Game {
       pendingDeaths: this.pendingDeaths, lastNightDeaths: this.lastNightDeaths,
       night: this.night, witch: this.witch,
       crush: this.crush, charmMap: this.charmMap, lastDreamMap: this.lastDreamMap,
-      activeCurse: this.activeCurse, lastProtect: this.lastProtect, lastProtectMap: this.lastProtectMap,
+      activeCurse: this.activeCurse, lastCurseMap: this.lastCurseMap, lastProtect: this.lastProtect, lastProtectMap: this.lastProtectMap,
       lastSpeechOrder: this.lastSpeechOrder, _shots: this._shots,
       swallowCount: this.swallowCount, badgeSwallowed: this.badgeSwallowed,
       sheriffElectionPending: this.sheriffElectionPending,
@@ -515,13 +556,18 @@ class Game {
       personaName: p.personaName || '', personaTag: p.personaTag || '',
     }));
     const g = new Game({
-      id: data.id, board: data.board, rules: data.rules, players: playersMeta,
+      id: data.id, board: data.board, rules: data.rules, players: playersMeta, contentLocale: data.contentLocale,
       agentFactory: opts.agentFactory || null, logger: opts.logger, stepPauseMs: opts.stepPauseMs,
       seed: data.seed, // 恢复种子：提示词校验码由 id+seed 派生，必须与原局一致
+      savedRuleset: data, legacyRules: !data.rulesetId || data.rulesetId === 'legacy-1.5.2',
       // 整改 REL-04：并发执行策略是"当前服务器配置"而非存档固有属性，读档时由调用方注入
       parallelLlm: !!opts.parallelLlm,
     });
     g.promptNonce = data.promptNonce || null;
+    for (const row of data.decisionCursors || []) {
+      if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] < 0) throw new Error('Invalid decision journal cursor');
+      g._decisionCursors.set(row[0], row[1]);
+    }
     g.players.forEach((p, i) => { if (data.players[i]) Object.assign(p, data.players[i]); });
     if (data.rngState != null) g.rng.restore(data.rngState); // 续上锚点时的随机源位置
     g.events = data.events || [];
@@ -533,6 +579,8 @@ class Game {
     g.paused = data.paused || null;
     g.winner = data.winner != null ? data.winner : null;
     g.winReason = data.winReason || null;
+    g.terminated = require('../../web/shared/stats-bucket').isTerminated(data);
+    g.terminationReason = data.terminationReason || (g.terminated ? 'legacy' : null);
     g.pendingDeaths = data.pendingDeaths || [];
     g.lastNightDeaths = data.lastNightDeaths || [];
     g.night = data.night || null;
@@ -541,6 +589,7 @@ class Game {
     g.charmMap = data.charmMap || {};
     g.lastDreamMap = data.lastDreamMap || {};
     g.activeCurse = data.activeCurse || [];
+    g.lastCurseMap = data.lastCurseMap || {};
     g.lastProtect = data.lastProtect || 0;
     g.lastProtectMap = data.lastProtectMap || {};
     g.lastSpeechOrder = data.lastSpeechOrder || [];

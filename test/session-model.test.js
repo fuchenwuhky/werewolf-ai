@@ -3,6 +3,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../web/shared/session-model');
 
+test('恢复语言只取服务端快照，旧局缺字段保留中文，不接受句柄/UI 的英文漂移', async () => {
+  assert.equal(M.withView({ contentLocale: 'en-US' }, {}).contentLocale, 'zh-CN');
+  assert.equal(M.withView({ contentLocale: 'zh-CN' }, { contentLocale: 'en-US' }).contentLocale, 'en-US');
+  assert.throws(() => M.withView({}, { contentLocale: 'invalid' }), error => error.errorCode === 'CONTENT_LOCALE_INVALID');
+  const next = await M.prepare(async method => method === 'GET'
+    ? { started: true, inMemory: false, ownerProfileId: 'A', contentLocale: 'en-US' }
+    : { gameId: 'g', playerToken: 'newp', godToken: 'newg', contentLocale: 'en-US' },
+  { gameId: 'g', playerToken: 'p', contentLocale: 'zh-CN' }, 'A');
+  assert.equal(next.contentLocale, 'en-US');
+});
+
 test('无句柄只找当前档案可恢复局，不采纳其他档案或未开始/已结束局', () => {
   const rows = [
     { id: 'foreign', ownerProfileId: 'b', started: true, inMemory: true },
@@ -64,4 +75,43 @@ test('另一窗口先恢复后，旧令牌只能经管理接口换取，不用�
     : { started: true, inMemory: true, ownerProfileId: 'a', tokenValid: false };
   const next = await M.prepare(api, { gameId: 'g', playerToken: 'stale' }, 'a');
   assert.equal(next.playerToken, 'current');
+});
+
+test('created-but-unstarted Continue is explicit, owner-checked, and sends start rather than create', async () => {
+  const calls = [];
+  const api = async (method, url) => {
+    calls.push(method + ' ' + url);
+    if (url.endsWith('/tokens')) return { player: 'p', god: 'g' };
+    if (url.includes('/session')) return { started: false, inMemory: true, ownerProfileId: 'A', ownerNickname: 'Alice' };
+    assert.equal(url, '/api/games/created/start'); return {};
+  };
+  assert.equal(M.canStart(null), false);
+  assert.equal(M.canStart({ started: false, inMemory: false }), false);
+  const denied = await M.prepareStart(api, { gameId: 'created' }, 'B', () => false);
+  assert.equal(denied, null);
+  assert.equal(calls.filter(c => c.startsWith('POST')).length, 0);
+  const allowed = await M.prepareStart(api, { gameId: 'created' }, 'B', h => h.ownerProfileId === 'A');
+  assert.equal(allowed.ownerProfileId, 'A');
+  assert.equal(allowed.godToken, 'g');
+  assert.deepEqual(calls.filter(c => c.startsWith('POST')), ['POST /api/games/created/start']);
+});
+
+test('lost start response is checked; another window’s successful start is not repeated', async () => {
+  let reads = 0; let starts = 0;
+  const api = async (method, url) => {
+    if (url.includes('/session')) return { started: ++reads > 1, inMemory: true, ownerProfileId: 'A' };
+    starts++; throw new Error('lost response');
+  };
+  const next = await M.prepareStart(api, { gameId: 'g', godToken: 'g' }, 'A');
+  assert.equal(next.gameId, 'g'); assert.equal(starts, 1); assert.equal(reads, 2);
+  const already = await M.prepareStart(async method => method === 'GET' ? { started: true, inMemory: true, ownerProfileId: 'A' }
+    : assert.fail('must not send another start'), { gameId: 'g', godToken: 'g' }, 'A');
+  assert.equal(already.gameId, 'g');
+});
+
+test('failed or stale unstarted sessions cannot be reported as continued', async () => {
+  await assert.rejects(M.prepareStart(async () => ({ finished: true }), { gameId: 'g', godToken: 'g' }, 'A'), /结束/);
+  await assert.rejects(M.prepareStart(async () => ({ started: false, inMemory: false }), { gameId: 'g', godToken: 'g' }, 'A'), /不在内存/);
+  await assert.rejects(M.prepareStart(async method => { if (method === 'POST') throw new Error('offline');
+    return { started: false, inMemory: true, ownerProfileId: 'A' }; }, { gameId: 'g', godToken: 'g' }, 'A'), /offline/);
 });

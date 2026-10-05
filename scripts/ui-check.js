@@ -89,6 +89,11 @@ const EXPECTED_UNCAUGHT = [
 
 /** predicate 返回值的判定：对象含 `ok` 字段时以 ok 为准（并可携带实测值），其余按真值判断。 */
 function probeOk(v) { return !!(v && typeof v === 'object' && 'ok' in v ? v.ok : v); }
+// A diagnostic object is not proof that its condition passed. Preserve measurements, require ok === true.
+function pagePredicateResult(value) {
+  if (value && typeof value === 'object' && 'ok' in value) return { ...value, ok: value.ok === true };
+  return { ok: !!value };
+}
 
 /**
  * 条件等待：轮询到条件成立即返回实测值；**超时则带着最后一次实测值抛错**（绝不静默继续）。
@@ -228,6 +233,8 @@ class Browser {
     this.dialogs = [];
     // R01：页面发出的 /api/games/:id/action 请求体与响应码（只增不删，超长截尾）
     this.netReqs = [];
+    // 建局只计方法/路径/次数，不收集请求体、密钥或返回令牌。
+    this.creationCount = 0;
   }
 
   static async launch(port, chrome) {
@@ -312,6 +319,7 @@ class Browser {
   _noteRequest(p) {
     const req = p.request || {};
     const url = String(req.url || '');
+    if (req.method === 'POST' && /\/api\/games(?:\?|$)/.test(url)) this.creationCount++;
     if (!/\/api\/games\/[^/]+\/action(\?|$)/.test(url)) return;
     this.netReqs.push({
       requestId: p.requestId, url, method: req.method,
@@ -366,7 +374,7 @@ class Browser {
 
   async evalIn(sessionId, expr) {
     const r = await this.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }, sessionId);
-    if (r.exceptionDetails) throw new Error('页面 JS 抛错: ' + (r.exceptionDetails.text || ''));
+    if (r.exceptionDetails) throw new Error('页面 JS 抛错: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text || ''));
     return r.result && r.result.value;
   }
 
@@ -507,24 +515,30 @@ class Browser {
    * 而不是被一个假 OK 蒙过去。返回值 'OK' 才代表"真的把鼠标按在了它身上"。
    */
   async realClick(sel) {
-    const box = await this.eval(`(() => {
+    const box = await this.eval(`(async () => {
       const el = document.querySelector(${JSON.stringify(sel)});
       if (!el) return null;
-      el.scrollIntoView({ block: 'center' });
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const hit = document.elementFromPoint(cx, cy);
       const desc = (n) => !n ? null : (n.id ? '#' + n.id : n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\\s+/).join('.') : ''));
-      return {
-        x: cx, y: cy,
-        w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
-        inVp: cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight,
-        hitSelf: !!hit && (hit === el || el.contains(hit)),
-        coveredBy: hit && !(hit === el || el.contains(hit)) ? desc(hit) : null,
-      };
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const start = performance.now(); let previous = '', stableSince = start, box;
+      do {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy), style = getComputedStyle(el);
+        const key = [r.x, r.y, r.width, r.height].map(n => Math.round(n * 10)).join(',');
+        if (key !== previous) { previous = key; stableSince = performance.now(); }
+        box = { x: cx, y: cy, w: r.width, h: r.height,
+          inVp: cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight,
+          hitSelf: !!hit && (hit === el || el.contains(hit)),
+          available: el.isConnected && !el.disabled && !el.closest('[inert]') && style.visibility !== 'hidden' && Number(style.opacity) > 0,
+          coveredBy: hit && !(hit === el || el.contains(hit)) ? desc(hit) : null,
+          stable: performance.now() - stableSince >= 150 };
+        if (box.stable) break;
+      } while (performance.now() - start < 2500);
+      return box;
     })()`);
     if (!box) return 'NOT_FOUND';
-    if (!(box.w > 0) || !(box.h > 0) || !box.inVp || !box.hitSelf) {
+    if (!(box.w > 0) || !(box.h > 0) || !box.inVp || !box.hitSelf || !box.available || !box.stable) {
       return 'NOT_CLICKABLE:' + JSON.stringify({ w: box.w, h: box.h, inViewport: box.inVp, coveredBy: box.coveredBy });
     }
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
@@ -661,9 +675,33 @@ class Browser {
      * 成立即 ✓；超时则 ✗ 并打印最后一次实测值（不中断后续检查）。
      */
     const waitExpr = (label, expr, opts = {}) => waitCheck(label, async () => {
-      const v = await b.eval(`(() => { try { return { ok: !!(${expr}) }; } catch (e) { return { ok: false, err: String(e && e.message) }; } })()`);
+      const v = await b.eval(`(() => { try { return (${pagePredicateResult.toString()})(${expr}); } catch (e) { return { ok: false, err: String(e && e.message) }; } })()`);
       return v;
     }, opts);
+    // 档案列表已移到独立玩家中心，并默认收起。必须走可见 summary，不能直接点击隐藏行。
+    const openDesktopProfileList = async () => {
+      await waitExpr('玩家中心：档案管理折叠区已渲染', `!!document.querySelector('#player-page .ng-profile-manage')`, { timeout: 6000 });
+      if (!await b.eval(`document.querySelector('#player-page .ng-profile-manage')?.open === true`)) {
+        check('玩家中心：真实点击展开档案管理', await b.realClick('#player-page .ng-profile-manage > summary') === 'OK');
+      }
+      await waitExpr('玩家中心：档案列表展开且有非零尺寸', `(() => { const d = document.querySelector('#player-page .ng-profile-manage'); const r = d?.querySelector('.pm-row')?.getBoundingClientRect(); return !!d?.open && r?.width > 0 && r?.height > 0; })()`, { timeout: 4000 });
+    };
+    const openMobileProfileManager = async () => {
+      const playerVisible = await b.eval(`!document.getElementById('m-player')?.classList.contains('hidden')`);
+      if (!playerVisible) {
+        check('手机玩家中心：真实点击大厅档案入口', await b.realClick('#m-profile-chip') === 'OK');
+      }
+      await waitExpr('手机玩家中心：管理档案入口已渲染', `document.getElementById('m-pc-manage')?.getBoundingClientRect().height >= 48`, { timeout: 6000 });
+      check('手机玩家中心：真实点击管理档案子流程', await b.realClick('#m-pc-manage') === 'OK');
+      await waitExpr('手机玩家中心：档案管理弹层已渲染', `document.getElementById('m-pm-trash-entry')?.getBoundingClientRect().height >= 48`, { timeout: 6000 });
+    };
+    const desktopPendingPanel = () => b.eval(`(() => {
+      const v = state.view, p = v?.pending;
+      return { gameId: state.game?.gameId, pendingId: p?.pendingId, task: p?.task,
+        actual: document.getElementById('action-controls')?.dataset.task || '',
+        expected: p ? [v.observation?.epoch || '', p.pendingId, p.task,
+          JSON.stringify(p.candidates || ''), String(p.extra ? p.extra.killTarget : '')].join(':') : null };
+    })()`);
 
     // ---- 1. 慢启动守卫：初始化未完成时点击必须给说明，不能"点了没反应" ----
     log('=== 慢启动守卫（接口人为延迟 1.5s）===');
@@ -708,7 +746,7 @@ class Browser {
     check('规则开关渲染', setup.rules >= 8, `${setup.rules} 个`);
     check('板子模板渲染', setup.boards >= 5, `${setup.boards} 个`);
 
-    // 思考强度必须能选到中档（新默认），快速任务模型可填 —— 这两个是"发言不再等一两分钟"的入口
+    // 默认轻度以控制耗时，同时保留 low/medium/high 以及分层模型配置能力。
     const effortUi = await b.eval(`({
       efforts: [...document.querySelectorAll('#cfg-effort option')].map(o=>o.value),
       fasts: [...document.querySelectorAll('#cfg-fasteffort option')].map(o=>o.value),
@@ -716,7 +754,7 @@ class Browser {
       selected: document.getElementById('cfg-effort').value,
     })`);
     check('发言思考强度含 low/medium/high 三档', ['low', 'medium', 'high'].every((v) => effortUi.efforts.includes(v)), effortUi.efforts.join('/'));
-    check('发言思考强度默认落在中档', effortUi.selected === 'medium', effortUi.selected);
+    check('发言思考强度默认轻度（low）', effortUi.selected === 'low', effortUi.selected);
     check('快速任务强度含 medium', effortUi.fasts.includes('medium'), effortUi.fasts.join('/'));
     check('快速任务模型输入框存在（分层模型可配）', effortUi.hasModelFast === true);
 
@@ -732,6 +770,8 @@ class Browser {
     await waitCheck('FIX-17 设置页：真实鼠标点击入口后设置区真的展开', async () => await b.eval(
       `(() => { const s = document.getElementById('setup-section'); return { ok: !!s && !s.hidden, found: !!s, hidden: s ? s.hidden : null }; })()`),
     { timeout: 3000 });
+    check('设置页：真实点击展开高级配置', await b.realClick('#card-api .ng-advanced > summary') === 'OK');
+    await waitExpr('设置页：高级配置已展开且复选框可见', `document.querySelector('#card-api .ng-advanced')?.open === true && document.getElementById('cfg-cachecontrol')?.getBoundingClientRect().height > 0`, { timeout: 3000 });
     const cb = await b.eval(`(() => {
       const el = document.getElementById('cfg-cachecontrol');
       const read = () => { const s = getComputedStyle(el); return {
@@ -776,7 +816,7 @@ class Browser {
     await b.realClick('#wizard-mode-real');
     const realMode = await b.eval(`(() => {
       const pid = state.profileId;
-      const draft = JSON.parse(sessionStorage.getItem('ww_draft_setup:' + pid) || '{}');
+      const draft = window.WWDraftStore.readSetupDraft(localStorage, pid) || {};
       return { ui: document.getElementById('setup-section').dataset.mode, wizard: wizardOf().modeOf(), draft: draft.mode,
         participation: draft.participation, keyVisible: document.getElementById('cfg-key').getClientRects().length > 0 };
     })()`);
@@ -834,6 +874,8 @@ class Browser {
         await b.realClick('#btn-start');
         await b.realClick('#setup-next');
         await waitExpr('桌面板子触区：向导确实进入第 1 步', `document.querySelector('#setup-section')?.dataset.step === '1'`, { timeout: 3000 });
+        await b.eval(`(() => { const s = document.getElementById('board-template'); s.value = 'custom'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await waitExpr('桌面板子触区：自定义板子编辑器已展开', `document.querySelector('#board-template')?.value === 'custom' && document.querySelector('#board-editor .role-row .cnt button')?.getBoundingClientRect().height > 0`, { timeout: 3000 });
         const liveRows = (((await (await fetch(`${base}/api/games`)).json()).rows) || []).filter((x) => x.started && !x.finished);
         check('§3 触点门禁（桌面·设置屏）前置：服务端无未结束的活局（页面不会被自动恢复进局屏）',
           liveRows.length === 0, `仍有 ${liveRows.length} 局：${JSON.stringify(liveRows.map((x) => ({ id: x.id, inMemory: x.inMemory })))}`);
@@ -896,7 +938,11 @@ class Browser {
 
     // ---- 3.4 手机端：试玩开关必须在板子页一眼可见（P2-b：原来只藏在设置弹窗最底下） ----
     {
+      // 本段验「新草稿默认试玩」，不是跨端恢复草稿。清掉本测试刚写的草稿，避免恢复到板子步骤。
+      await b.eval(`window.WWDraftStore.clearSetupDraft(localStorage, state.profileId)`);
       await b.goto(base + '/m/', 2000);
+      check('手机端模式准备：从大厅真实点击开始新局', await b.realClick('#m-play-new') === 'OK');
+      await waitExpr('手机端模式准备：独立开局页面可见', `!document.getElementById('m-setup')?.classList.contains('hidden') && document.getElementById('m-setup')?.dataset.stage === 'mode'`, { timeout: 4000 });
       // FIX-18：goto 不再固定睡 settle（只等到 __wwReady），板子页的卡片渲染单独条件等待
       await waitExpr('手机端板子页：试玩/真实模式卡已渲染', `document.getElementById('m-mock-btn') && document.getElementById('m-real-btn')`, { timeout: 6000 });
       const mock = await b.eval(`(() => {
@@ -910,7 +956,7 @@ class Browser {
       // 旧断言的**意图保留并加强**：仍要求两张卡互斥、说明文案各自正确、触区 ≥48px，
       // 只是把"默认落在哪一侧"改成有意的**契约升级**（不是为了让测试变绿而放宽）。
       check('模式卡默认选中试玩（§8.2：新草稿默认试玩）且说明按量计费，试玩标签保持独立',
-        !!(mock && mock.checked === 'true' && mock.realChecked === 'false' && /按用量计费/.test(mock.realText) && /试玩/.test(mock.text) && mock.height >= 48), JSON.stringify(mock));
+        !!(mock && mock.checked === 'true' && mock.realChecked === 'false' && /按(?:服务商)?用量计费/.test(mock.realText) && /试玩/.test(mock.text) && mock.height >= 48), JSON.stringify(mock));
       // 再点一次「真实对局」：只剩真实卡选中（互斥仍成立），随后点回试玩卡复原默认
       await b.realClick('#m-real-btn');
       await waitExpr('手机端：点击真实卡后仅真实卡被选中（aria-checked 已翻转）',
@@ -1129,11 +1175,11 @@ class Browser {
     log('\n=== 中英文切换 ===');
     await b.click('#btn-lang');
     // FIX-18：原来是固定 sleep(500)，改成等到 <html lang> 真的切过去
-    await waitExpr('中英文切换：<html lang> 已切到 en', `document.documentElement.lang === 'en'`, { timeout: 3000 });
+    await waitExpr('中英文切换：<html lang> 已切到 en-US', `document.documentElement.lang === 'en-US'`, { timeout: 3000 });
     // 标题取 #app-title（设置页 hero 里的 h1）：用稳定的 id 而不是 .topbar h1，
   // 后者是"对局页顶栏"的位置类名，界面重构一改标题就不在这里了（本轮就撞过一次）。
   const en = await b.eval(`({ lang: document.documentElement.lang, title: (document.getElementById('app-title') || document.querySelector('.topbar h1'))?.textContent, save: document.getElementById('btn-save-config')?.textContent })`);
-    check('切英文后 <html lang>=en 且文案变化', en.lang === 'en' && /Werewolf|Settings|Rulebook|Create a match/.test(en.title || '') && en.save === 'Save', JSON.stringify(en));
+    check('切英文后 <html lang>=en-US 且文案变化', en.lang === 'en-US' && /Werewolf|Settings|Rulebook|Create a match/.test(en.title || '') && en.save === 'Save', JSON.stringify(en));
     await b.shot(path.join(SHOTS, '03-english.png'));
     await b.click('#btn-lang');
     // FIX-18：原来是固定 sleep(400)，改成等到 lang 切回中文
@@ -1276,31 +1322,25 @@ class Browser {
       check('头像段：进入本段前有明确的当前档案（收尾要还原，不能让后面的段落换归属）',
         typeof prevId === 'string' && prevId.length > 0, `state.profileId=${JSON.stringify(prevId)}`);
       await b.realClick('#btn-profiles-entry');
-      await waitExpr('头像段：档案管理弹层已打开', `!!document.getElementById('pm-trash-entry')`, { timeout: 5000 });
-      const mkBtn = await b.eval(`(() => { const b = [...document.querySelectorAll('#modal-root .btn')].find((x) => /新建档案/.test(x.textContent)); return b ? { text: b.textContent.trim(), w: Math.round(b.getBoundingClientRect().width) } : null; })()`);
-      check('头像段：弹层里有「新建档案」入口且可见', !!mkBtn && mkBtn.w > 0, JSON.stringify(mkBtn));
-      // ---- 桌面 #modal 里的 `.btnrow` 按钮族（运行时覆盖缺口 A3b 补齐）----
-      // 缺口是什么：ui-check 对 #modal-root 的交互不少（定位/可见性/点遮罩/点 ✕/关闭路径），
-      // 但**弹层底部那一排 `.btnrow` 按钮**从来只有一条"由 ② 的探针与 css 守卫表负责"的注释，
-      // 没有任何一次真实渲染量测。这里用与玩家一致的真路（上面那次 realClick('#btn-profiles-entry')
-      // 真的打开了档案管理弹层）把这个状态驱出来 —— 弹层底部就是 .btnrow（新建档案 / 导入档案包 /
-      // 回收站，web/app.js:1237-1249），逐条量几何与实测高度。
-      await settle('桌面弹窗 .btnrow：档案管理弹层入场动画已结束（几何不受 modalIn scale(.98) 影响）');
+      await waitExpr('头像段：独立玩家中心已打开', `!document.getElementById('player-page')?.hidden && !!document.getElementById('pm-trash-entry')`, { timeout: 5000 });
+      await openDesktopProfileList();
+      const mkBtn = await b.probe('#player-page .ng-profile-manage > .btnrow .btn', { scroll: true });
+      checkGeometry('头像段：玩家中心里「新建档案」入口可见且可点', mkBtn, { minW: 40, minH: 40 });
+      // 原来弹窗里的数据操作族已经搬到玩家中心；保留全族高度断言，不能只验新建一个按钮。
+      // 真正弹窗的 .btnrow 家族在下文的回收区中单独量测，不将页面冒充弹窗。
       const prowGeo = await b.eval(`(() => {
-        const xs = [...document.querySelectorAll('#modal-root .modal .btnrow .btn')];
+        const xs = [...document.querySelectorAll('#player-page [data-ww-group="data"] .btnrow .btn')];
         const hs = xs.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10);
         return { n: xs.length, min: hs.length ? Math.min(...hs) : -1, max: hs.length ? Math.max(...hs) : -1,
           texts: xs.map((e) => e.textContent.replace(/\\s+/g, ' ').trim()) };
       })()`);
-      check('§3 触点门禁（桌面）：#modal 里 .btnrow 全部按钮实测高度 ≥40（普通档；改小即判红）',
-        prowGeo.n >= 3 && prowGeo.min >= 40,
+      check('§3 触点门禁（桌面）：玩家中心数据操作全部按钮实测高度 ≥40（普通档；改小即判红）',
+        prowGeo.n >= 4 && prowGeo.min >= 40,
         `按钮数=${prowGeo.n} 最小高=${prowGeo.min} 最大高=${prowGeo.max} 文案=${JSON.stringify(prowGeo.texts)}`);
-      // 几何四联：可见 + 非零尺寸 + 中心点在视口内且命中它自己（未被遮罩/别的层压住）。
-      // scroll:true —— .btnrow 在弹层正文末尾，正文内部滚动；不滚过去量到的是视口外的坐标（假红）。
-      const prowBtn = await b.probe('#modal-root .modal .btnrow .btn', { scroll: true });
-      checkGeometry('§3 触点门禁（桌面）：#modal .btnrow 首个按钮可见、非零尺寸、中心点命中自身、未被遮挡',
+      const prowBtn = await b.probe('#player-page [data-ww-group="data"] .btnrow .btn', { scroll: true });
+      checkGeometry('§3 触点门禁（桌面）：玩家中心数据操作首个按钮可见、非零尺寸、中心点命中自身、未被遮挡',
         prowBtn, { minW: 40, minH: 40 });
-      await b.eval(`[...document.querySelectorAll('#modal-root .btn')].find((x) => /新建档案/.test(x.textContent))?.click()`);
+      check('头像段：真实点击新建档案入口', await b.realClick('#player-page .ng-profile-manage > .btnrow .btn') === 'OK');
       await waitExpr('头像段：新建档案页（内置头像区）已渲染', `!!document.getElementById('av-builtin-row')`, { timeout: 5000 });
       // 弹层入场是 modalIn（scale .98 → 1）。不等到它跑完就量尺寸，量到的是 98% 的值
       // （实测 chip 48→47、按钮 40→39），会把"触区达标"判成假失败。
@@ -1387,13 +1427,14 @@ class Browser {
       await b.send('Input.insertText', { text: AV_NICK }, b.sessionId);
       const typed = await b.eval(`document.getElementById('profile-form-nick').value`);
       check('头像段：昵称走真实输入管线写入（读回来一致）', typed === AV_NICK, `实测="${typed}"`);
-      await b.eval(`[...document.querySelectorAll('#modal-root .btn')].find((x) => x.textContent.trim() === '创建')?.click()`);
+      check('头像段：真实点击创建按钮', await b.realClick('#profile-save') === 'OK');
       await waitExpr('头像段：创建后回到档案管理列表', `!!document.getElementById('pm-trash-entry') && !document.getElementById('av-builtin-row')`, { timeout: 6000 });
       const created = ((await j('GET', '/api/profiles')).body.profiles || []).find((p) => p.nickname === AV_NICK);
       check('头像段：新档案真的落库（服务端证据）', !!created && created.avatarId === 'mask' && !created.customAvatar, JSON.stringify(created || null));
 
       // ---- 5) 预检：错类型 / 超 10MiB 都要给可读原因，且**不进入裁切页**、不动原头像 ----
-      await b.eval(`[...document.querySelectorAll('#modal-root .pm-row')].find((r) => /${AV_NICK}/.test(r.textContent))?.querySelector('.pm-ops .btn:nth-child(2)')?.click()`);
+      await openDesktopProfileList();
+      check('头像段：真实点击新档案编辑', await b.realClick(`#player-page .pm-row[data-profile-id="${created?.id}"] .pm-ops .btn:nth-child(2)`) === 'OK');
       await waitExpr('头像段：编辑页已打开（专属档案）', `!!document.getElementById('av-file')`, { timeout: 5000 });
       const preState = await b.eval(`(() => ({
         note: (document.getElementById('av-current-note') || {}).textContent || '',
@@ -1510,11 +1551,11 @@ class Browser {
       check('头像段：已有待保存新图时按钮文案与语义同步（「重新选择图片…」）', /重新选择/.test(pending.pick), pending.pick);
 
       const nickBefore = await b.eval(`(() => ({ home: document.getElementById('home-nick').textContent, top: document.getElementById('topbar-profile').textContent }))()`);
-      await b.eval(`[...document.querySelectorAll('#modal-root .btn')].find((x) => x.textContent.trim() === '保存')?.click()`);
+      check('头像段：真实点击保存按钮', await b.realClick('#profile-save') === 'OK');
       await waitExpr('头像段：保存后回到档案管理且该行已换成分自定义图',
-        `!!document.querySelector('#modal-root .pm-name-av img.ww-avatar-img')`, { timeout: 8000 });
+        `!!document.querySelector('#player-page .pm-name-av img.ww-avatar-img')`, { timeout: 8000 });
       const saved = await b.eval(`(() => {
-        const rows = [...document.querySelectorAll('#modal-root .pm-row')];
+        const rows = [...document.querySelectorAll('#player-page .pm-row')];
         const row = rows.find((r) => /${AV_NICK}/.test(r.textContent));
         const img = row ? row.querySelector('.pm-name-av img.ww-avatar-img') : null;
         const home = document.querySelector('#home-avatar img.ww-avatar-img');
@@ -1551,7 +1592,8 @@ class Browser {
 
       // ---- 12) 删除自定义头像：真实原生 confirm → 回退到档案自己的 avatarId（绝不是破图）----
       const dialogs = b.autoAcceptDialogs('accept');
-      await b.eval(`[...document.querySelectorAll('#modal-root .pm-row')].find((r) => /${AV_NICK}/.test(r.textContent))?.querySelector('.pm-ops .btn:nth-child(2)')?.click()`);
+      await openDesktopProfileList();
+      check('头像段：真实点击自定义头像档案编辑', await b.realClick(`#player-page .pm-row[data-profile-id="${created?.id}"] .pm-ops .btn:nth-child(2)`) === 'OK');
       await waitExpr('头像段：再次打开编辑页（删除前状态）', `!!document.getElementById('av-delete-custom') && !document.getElementById('av-delete-custom').hidden`, { timeout: 5000 });
       const delBtnProbe = await b.probe('#av-delete-custom');
       checkGeometry('头像段：「删除自定义头像」按钮可见、非零尺寸、中心点未被遮挡', delBtnProbe, { minW: 60, minH: 24 });
@@ -1586,26 +1628,33 @@ class Browser {
       // 桌面编辑页的 ✕ = 关掉本层并重开档案管理（保持"编辑完回列表"的既有走向）。
       await b.realClick('#modal-root .mhead button');
       await waitExpr('头像段：从编辑页退回档案列表', `!!document.getElementById('pm-trash-entry') && !document.getElementById('av-file')`, { timeout: 5000 });
+      await openDesktopProfileList();
       const avId = String((created && created.id) || 'none');
       const rowAfterDel = await b.eval(`(() => {
-        const row = document.querySelector('#modal-root .pm-row[data-profile-id="${avId}"]');
+        const row = document.querySelector('#player-page .pm-row[data-profile-id="${avId}"]');
         return { rowImg: !!(row && row.querySelector('.pm-name-av img')),
           rowBadge: row ? (row.querySelector('.pm-name-av use')?.getAttribute('href') || null) : null };
       })()`);
       check('头像段：列表那行也从自定义图退回内置徽记（玩家中心和列表同一份状态）',
         rowAfterDel.rowBadge === '#wwAvMask' && rowAfterDel.rowImg === false, JSON.stringify(rowAfterDel));
-      // 「选用」本身就是"选中并关掉弹层"，所以这里不再额外点 ✕。
-      const restoreProbe = await b.probe(`#modal-root .pm-row[data-profile-id="${prevId}"] .pm-ops .btn`);
+      const restoreProbe = await b.probe(`#player-page .pm-row[data-profile-id="${prevId}"] .pm-ops .btn`, { scroll: true });
       checkGeometry('头像段：收尾时"原当前档案"那一行的首个操作键可见且可点（收尾路径自身可用）',
         restoreProbe, { minW: 40, minH: 24 });
-      await b.realClick(`#modal-root .pm-row[data-profile-id="${prevId}"] .pm-ops .btn`);
-      await waitExpr('头像段：当前档案已换回本段开始时的那个，且弹层已自行关闭',
+      await b.realClick(`#player-page .pm-row[data-profile-id="${prevId}"] .pm-ops .btn`);
+      await waitExpr('头像段：当前档案已换回本段开始时的那个，编辑弹窗已关闭',
         `state.profileId === ${JSON.stringify(prevId)} && document.getElementById('modal-root').children.length === 0`,
         { timeout: 6000 });
+      check('头像段：通过可见返回键回大厅', await b.realClick('#player-page-back') === 'OK');
     }
 
     log('\n=== 档案回收区（删除后可恢复）===');
     {
+      // A preceding profile switch may correctly restore that player's English preference.
+      // This section verifies Chinese copy; establish it through the visible language control.
+      if (await b.eval(`document.documentElement.lang`) !== 'zh-CN') {
+        check('回收区中文场景：通过可见语言入口切回中文', await b.realClick('#btn-lang') === 'OK');
+      }
+      await waitExpr('回收区中文场景：界面语言已明确为中文', `document.documentElement.lang === 'zh-CN'`, { timeout: 3000 });
       const j = async (method, p, body) => {
         const r = await fetch(base + p, {
           method,
@@ -1675,6 +1724,10 @@ class Browser {
       // FIX-18：原来是"固定 sleep(150) × 40 次"的轮询，改成带超时的条件等待
       await waitExpr('回收区面板：状态已判定（empty/items/error）',
         `['empty','items','error'].includes(document.getElementById('pm-trash-list')?.dataset.state || '')`, { timeout: 6000 });
+      await waitExpr('回收区弹窗：入场动画结束后量触区', `(() => { const m = document.querySelector('#modal-root .modal'); const t = m && getComputedStyle(m).transform; return t === 'none' || /^matrix\\(1,/.test(t || ''); })()`, { timeout: 3000 });
+      const modalRow = await b.eval(`(() => { const xs = [...document.querySelectorAll('#modal-root .modal .btnrow .btn')]; return { n: xs.length, heights: xs.map(e => e.getBoundingClientRect().height) }; })()`);
+      check('§3 触点门禁（桌面）：回收区弹窗 .btnrow 全部按钮实测高度 ≥40', modalRow.n === 1 && modalRow.heights.every(h => h >= 40), JSON.stringify(modalRow));
+      checkGeometry('§3 触点门禁（桌面）：回收区弹窗 .btnrow 返回键可见且未被遮挡', await b.probe('#modal-root .modal .btnrow .btn', { scroll: true }), { minW: 40, minH: 40 });
       const emptyPanel = await b.eval(`(() => {
         const modal = document.querySelector('#modal-root .modal');
         const list = document.getElementById('pm-trash-list');
@@ -1697,7 +1750,7 @@ class Browser {
       await b.shot(path.join(SHOTS, '09-trash-empty.png'));
 
       // 造两条"已删除"档案（建 → 归档 → 删除），再进回收区看列表项
-      await b.eval(`[...document.querySelectorAll('#modal-root .btn')].find((x) => /返回档案列表/.test(x.textContent))?.click()`);
+      check('空回收区：真实点击返回档案列表', await b.realClick('#modal-root [data-i18n="trash.back"]') === 'OK');
       // FIX-18：原来是固定 sleep(400)，改成等到真的从回收区退回档案列表
       await waitExpr('回收区面板：已返回档案列表', `!!document.getElementById('pm-trash-entry') && !document.getElementById('pm-trash-list')`, { timeout: 5000 });
       const first = await mkTrashed('回收区测试甲');
@@ -1727,8 +1780,9 @@ class Browser {
       check('回收区列表容器有真实高度（内容真的撑开了）', panel.listH >= 40, `列表高度=${panel.listH}px`);
       check('回收区列出刚删除的档案（列表项真渲染）', panel.state === 'items' && panel.rows >= 2 && panel.restoreBtns === panel.rows,
         JSON.stringify({ state: panel.state, rows: panel.rows, btns: panel.restoreBtns }));
-      check('回收区每项显示昵称 + 删除时间/状态', panel.names.includes('回收区测试甲')
-        && panel.metas.some((t) => /已删除/.test(t) && /删除于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t)), JSON.stringify(panel.metas));
+      const trashDates = await b.eval(`(async () => { const r = await fetch('/api/profiles/trash'); const j = await r.json(); return (j.items || []).map(x => new Intl.DateTimeFormat(I18N.getLocale(), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(x.trashedAt))); })()`);
+      check('回收区每项显示昵称 + 本地化删除时间/状态', panel.names.includes('回收区测试甲')
+        && trashDates.length === 2 && panel.metas.length === 2 && trashDates.every(d => panel.metas.some(t => /已删除/.test(t) && t.includes('删除于 ' + d))), JSON.stringify(panel.metas));
       await b.shot(path.join(SHOTS, '09b-trash-list.png'));
 
       // 恢复（真实鼠标点那一行的「恢复」）：提示、列表、服务端数据三者都要跟着变
@@ -1744,8 +1798,8 @@ class Browser {
           listH: list ? Math.round(list.getBoundingClientRect().height) : -1 };
       })()`);
       const restored = ((await j('GET', '/api/profiles')).body.profiles || []).find((p) => p.id === first.id);
-      check('点「恢复」后给出可读成功提示（明确"可以直接使用"）',
-        /已恢复/.test(okMsg) && /回收区测试甲/.test(okMsg) && /可以直接使用/.test(okMsg), okMsg.slice(0, 70));
+      check('点「恢复」后给出可读成功提示（档案可用、数据保留）',
+        /已恢复/.test(okMsg) && /回收区测试甲/.test(okMsg) && /档案可用/.test(okMsg) && /战绩、笔记与经验池都在/.test(okMsg), okMsg.slice(0, 90));
       // FIX-04b：恢复一步到位（搬回目录 + 取消归档），archivedAt 必须已经是 null
       check('点「恢复」后档案真的可用（服务端证据：archivedAt 已清空）',
         !!restored && restored.archivedAt === null, JSON.stringify(restored || null));
@@ -1758,12 +1812,12 @@ class Browser {
       await b.shot(path.join(SHOTS, '09c-trash-restored.png'));
 
       // 返回档案列表：恢复出来的档案必须出现在列表里且已是可用态（证明 loadProfiles 真跑了）
-      await b.eval(`[...document.querySelectorAll('#modal-root .btn')].find((x) => /返回档案列表/.test(x.textContent))?.click()`);
+      check('恢复后：真实点击返回档案列表', await b.realClick('#modal-root [data-i18n="trash.back"]') === 'OK');
       // FIX-18：原来是固定 sleep(500)，改成等到档案列表真的刷新出"回收区测试甲"且已不是归档态
       await waitExpr('档案列表：恢复出来的档案已回到列表（可用态）',
-        `[...document.querySelectorAll('#modal-root .pm-row')].some((r) => /回收区测试甲/.test((r.querySelector('.pm-name') || {}).textContent || '') && !r.classList.contains('archived'))`,
+        `[...document.querySelectorAll('#player-page .pm-row')].some((r) => /回收区测试甲/.test((r.querySelector('.pm-name') || {}).textContent || '') && !r.classList.contains('archived'))`,
         { timeout: 6000 });
-      const backList = await b.eval(`[...document.querySelectorAll('#modal-root .pm-row')].map((r) => ({ name: (r.querySelector('.pm-name') || {}).textContent || '', archived: r.classList.contains('archived') }))`);
+      const backList = await b.eval(`[...document.querySelectorAll('#player-page .pm-row')].map((r) => ({ name: (r.querySelector('.pm-name') || {}).textContent || '', archived: r.classList.contains('archived') }))`);
       check('恢复后的档案出现在档案列表（列表已刷新）', backList.some((r) => r.name.includes('回收区测试甲')), JSON.stringify(backList.map((r) => r.name)));
       check('恢复回来的档案在列表里是可用态（不再带"已归档"）',
         backList.some((r) => r.name.includes('回收区测试甲') && !r.archived), JSON.stringify(backList.filter((r) => r.name.includes('回收区测试甲'))));
@@ -1784,6 +1838,10 @@ class Browser {
       await b.realClick(`#pm-trash-list .pm-restore[data-archive-id=${JSON.stringify(second.archiveId)}]`);
       // FIX-18：原来是"固定 sleep(150) × 40 次"的轮询，改成带超时的条件等待
       await waitExpr('回收区面板：失败提示已落地', `/恢复失败/.test(document.getElementById('pm-trash-msg')?.textContent || '')`, { timeout: 6000 });
+      // The error is shown before the independent list refresh completes. Wait for that
+      // operation as well; retain the original empty-state/row/geometry assertions below.
+      await waitExpr('回收区面板：失败后的列表刷新已完成',
+        `document.getElementById('pm-trash-list')?.dataset.state !== 'loading'`, { timeout: 6000 });
       const failMsg = await b.eval(`document.getElementById('pm-trash-msg')?.textContent || ''`);
       const afterFail = await b.eval(`(() => {
         const list = document.getElementById('pm-trash-list');
@@ -1796,9 +1854,10 @@ class Browser {
         afterFail.state === 'empty' && afterFail.rows === 0 && afterFail.text.length > 8 && afterFail.listH >= 16, JSON.stringify(afterFail));
       check('恢复失败按 400/404/409 都能翻成人话',
         await b.eval(`(() => {
-          const t = [restoreFailReason({ status: 400, message: '非法 archiveId' }),
-            restoreFailReason({ status: 404, message: '回收区没有该档案' }),
-            restoreFailReason({ status: 409, message: '档案位置已被占用，无法恢复（可能上次恢复未清理）' })];
+          const reason = getProfileDataUI().restoreReason;
+          const t = [reason({ status: 400, message: '非法 archiveId' }),
+            reason({ status: 404, message: '回收区没有该档案' }),
+            reason({ status: 409, message: '档案位置已被占用，无法恢复（可能上次恢复未清理）' })];
           return t.every((x) => typeof x === 'string' && x.length > 6) && new Set(t).size === 3;
         })()`));
       await b.shot(path.join(SHOTS, '09d-trash-after-fail.png'));
@@ -1811,6 +1870,7 @@ class Browser {
       await b.eval(`closeModal()`);
       // FIX-18：原来是固定 sleep(200)，改成等到弹层真的清空（别把模态留给后面的段落）
       await waitExpr('档案管理弹层：closeModal 后 DOM 已清空', `document.getElementById('modal-root').children.length === 0`, { timeout: 4000 });
+      check('回收区收尾：真实点击玩家中心返回大厅', await b.realClick('#player-page-back') === 'OK');
     }
 
     // ---- 5.6 FIX-10：偏好保存遇 409 必须重拉 revision 后重试恰好一次（否则永久自锁）----
@@ -1906,15 +1966,20 @@ class Browser {
     log('\n=== 手机版 ===');
     await b.setViewport(390, 844, true);
     await b.goto(base + '/m/', 2500);
+    check('手机版：真实点击大厅开始新局', await b.realClick('#m-play-new') === 'OK');
+    if (await b.eval(`document.getElementById('m-setup')?.dataset.stage === 'mode'`)) {
+      check('手机版：真实点击模式准备的下一步', await b.realClick('#m-mode-next') === 'OK');
+    }
+    await waitExpr('手机版：板子步骤可见', `!document.getElementById('m-setup')?.classList.contains('hidden') && document.getElementById('m-setup')?.dataset.stage === 'board'`, { timeout: 4000 });
     // FIX-18：goto 只等 __wwReady，板子列表单独条件等待
     await waitExpr('手机版：板子列表已渲染', `document.querySelectorAll('#m-board-grid > *').length >= 10`, { timeout: 6000 });
     const m1 = await b.eval(`({ cards: document.querySelectorAll('#m-board-grid > *').length, next: !!document.getElementById('m-next'), lang: !!document.getElementById('btn-lang') })`);
     check('手机版板子列表渲染', m1.cards >= 10, `${m1.cards} 个`);
     await b.shot(path.join(SHOTS, '05-mobile-boards.png'));
-    await b.eval(`document.querySelector('#m-board-grid > *')?.click()`);
+    check('手机版：真实点击第一张预设板子', await b.realClick('#m-board-grid > *') === 'OK');
     // FIX-18：原来是固定 sleep(400)，改成等到选中板子后"下一步"可用
     await waitExpr('手机版：选择板子后下一步可用', `!!document.getElementById('m-next') && !document.getElementById('m-next').disabled`, { timeout: 4000 });
-    await b.click('#m-next');
+    check('手机版：真实点击进入参与与座位', await b.realClick('#m-next') === 'OK');
     // FIX-18：原来是固定 sleep(1500)，改成等到规则页真的显示且规则/座位渲染出来
     await waitExpr('手机版：规则页已进入且规则/座位已渲染',
       `[...document.querySelectorAll('.m-screen:not(.hidden)')].some((s) => s.id === 'm-rules') && document.querySelectorAll('#m-rules-list > *').length >= 5 && document.querySelectorAll('#m-my-seat option').length >= 4`,
@@ -1924,10 +1989,14 @@ class Browser {
     await b.shot(path.join(SHOTS, '06-mobile-rules.png'));
 
     // 手机版图鉴：与桌面版同一份渲染（web/codex.js），只是细节走弹层而不是右侧栏
-    await b.click('#m-back');
+    check('手机版：真实点击返回板子步骤', await b.realClick('#m-back') === 'OK');
     // FIX-18：原来是固定 sleep(400)，改成等到真的退回板子页
-    await waitExpr('手机版：已从规则页退回板子页', `[...document.querySelectorAll('.m-screen:not(.hidden)')].some((s) => s.id === 'm-boards')`, { timeout: 4000 });
-    await b.click('#m-codex-btn');
+    await waitExpr('手机版：已从参与页退回板子步骤', `!document.getElementById('m-setup')?.classList.contains('hidden') && document.getElementById('m-setup')?.dataset.stage === 'board'`, { timeout: 4000 });
+    check('手机版：真实点击返回模式准备', await b.realClick('#m-setup-back') === 'OK');
+    await waitExpr('手机版：回到模式准备', `document.getElementById('m-setup')?.dataset.stage === 'mode'`, { timeout: 4000 });
+    check('手机版：真实点击返回大厅', await b.realClick('#m-setup-back') === 'OK');
+    await waitExpr('手机版：大厅已恢复', `!document.getElementById('m-boards')?.classList.contains('hidden')`, { timeout: 4000 });
+    check('手机版：真实点击大厅角色图鉴', await b.realClick('#m-codex-btn') === 'OK');
     // FIX-18：原来是固定 sleep(900)，改成等到图鉴屏与牌面渲染出来
     await waitExpr('手机版图鉴：独立成屏且牌面已渲染',
       `[...document.querySelectorAll('.m-screen:not(.hidden)')].some((s) => s.id === 'm-codex') && document.querySelectorAll('#cdx-grid .cdx-card').length > 0 && !!document.querySelector('#cdx-grid .cdx-card .r3-art image[href*="/assets/roles/"]')`,
@@ -2058,7 +2127,7 @@ class Browser {
       // 清掉桌面段落留下的回收区残渣（服务端恢复成功后会清墓碑；这里兜一层，让手机段落状态可判定）
       fs.rmSync(path.join(DIR, 'profiles', 'trash'), { recursive: true, force: true });
 
-      await b.realClick('#m-profile-chip');
+      await openMobileProfileManager();
       // FIX-18：原来是固定 sleep(700)，改成等到底部弹层里的回收区入口渲染出来
       await waitExpr('手机端档案弹层：回收区入口已渲染', `!!document.getElementById('m-pm-trash-entry')`, { timeout: 6000 });
       const mEntry = await b.eval(`(() => {
@@ -2090,7 +2159,7 @@ class Browser {
         `弹层高度=${mEmpty.sheetH}px 弹层持有列表=${mEmpty.ownsList}`);
 
       // 返回列表 → 造一条真的"已删除"档案 → 再进回收区
-      await b.eval(`[...document.querySelectorAll('#m-sheet .btn')].find((x) => /返回档案列表/.test(x.textContent))?.click()`);
+      check('手机空回收区：真实点击返回档案列表', await b.realClick('#m-sheet [data-i18n="trash.back"]') === 'OK');
       // FIX-18：原来是固定 sleep(500)，改成等到真的退回档案列表
       await waitExpr('手机端档案弹层：已退回档案列表', `!!document.getElementById('m-pm-trash-entry') && !document.getElementById('m-pm-trash-list')`, { timeout: 5000 });
       const rec = await del('手机回收区丙');
@@ -2121,8 +2190,9 @@ class Browser {
         `弹层高度=${mPanel.sheetH}px（视口 ${mPanel.vpH}px）弹层持有列表=${mPanel.ownsList}`);
       check('手机端回收区：正文与列表容器都有真实高度',
         mPanel.bodyH >= 60 && mPanel.listH >= 40 && mPanel.nestedModal === 0, `正文=${mPanel.bodyH}px 列表=${mPanel.listH}px`);
-      check('手机端回收区：列出被删除的档案（昵称 + 删除时间，内容真渲染）',
-        mPanel.state === 'items' && mPanel.rows === 1 && mPanel.name.includes('手机回收区丙') && /删除于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(mPanel.meta),
+      const deletedDate = await b.eval(`(async () => { const r = await fetch('/api/profiles/trash'); const j = await r.json(); const x = (j.items || []).find(x => x.archiveId === ${JSON.stringify(rec.archiveId)}); return x && new Intl.DateTimeFormat(I18N.getLocale(), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(x.trashedAt)); })()`);
+      check('手机端回收区：列出被删除的档案（昵称 + 本地化删除时间，内容真渲染）',
+        mPanel.state === 'items' && mPanel.rows === 1 && mPanel.name.includes('手机回收区丙') && !!deletedDate && mPanel.meta.includes('删除于 ' + deletedDate),
         JSON.stringify({ state: mPanel.state, rows: mPanel.rows, name: mPanel.name, meta: mPanel.meta }));
       await b.shot(path.join(SHOTS, '06e-mobile-profile-trash.png'));
 
@@ -2138,15 +2208,15 @@ class Browser {
           listH: list ? Math.round(list.getBoundingClientRect().height) : -1 };
       })()`);
       const mRestored = ((await j('GET', '/api/profiles')).body.profiles || []).find((x) => x.id === rec.id);
-      check('手机端回收区：恢复成功给出可读提示（含"可以直接使用"）',
-        /已恢复/.test(mMsg) && /手机回收区丙/.test(mMsg) && /可以直接使用/.test(mMsg), mMsg.slice(0, 70));
+      check('手机端回收区：恢复成功给出可读提示（档案可用、数据保留）',
+        /已恢复/.test(mMsg) && /手机回收区丙/.test(mMsg) && /档案可用/.test(mMsg) && /战绩、笔记与经验池都在/.test(mMsg), mMsg.slice(0, 90));
       check('手机端回收区：恢复后该条从回收站消失（回到空态且空态文案非空）',
         mAfter.state === 'empty' && mAfter.rows === 0 && !mAfter.ids.includes(rec.archiveId)
         && mAfter.text.length > 8 && mAfter.listH >= 16, JSON.stringify(mAfter));
       check('手机端回收区：恢复后档案立即可用（服务端证据：archivedAt 已清空）',
         !!mRestored && mRestored.archivedAt === null, JSON.stringify(mRestored || null));
 
-      await b.eval(`[...document.querySelectorAll('#m-sheet .btn')].find((x) => /返回档案列表/.test(x.textContent))?.click()`);
+      check('手机恢复后：真实点击返回档案列表', await b.realClick('#m-sheet [data-i18n="trash.back"]') === 'OK');
       // FIX-18：原来是固定 sleep(600)，改成等到档案列表真的刷新出"手机回收区丙"且为可用态
       await waitExpr('手机端档案列表：恢复出来的档案已回到列表（可用态）',
         `[...document.querySelectorAll('#m-sheet .pm-row')].some((r) => /手机回收区丙/.test((r.querySelector('.pm-name') || {}).textContent || '') && !r.classList.contains('archived'))`,
@@ -2180,7 +2250,7 @@ class Browser {
       })()`);
 
       // ① 底部弹层（.m-sheet 挂在 #m-app 之外，选择器作用域写错就会漏掉它）
-      await b.realClick('#m-profile-chip');
+      await openMobileProfileManager();
       // FIX-18：原来是固定 sleep(900)，改成等到 .m-sheet 真的有真实尺寸
       await waitExpr('FIX-08 手机端：底部弹层已打开（有真实尺寸）',
         `(() => { const n = document.querySelector('#m-sheet .m-sheet'); return !!n && n.getClientRects().length > 0 && n.getBoundingClientRect().height >= 120; })()`,
@@ -2202,8 +2272,10 @@ class Browser {
         `按 Esc 前已打开=${sheetWasOpen} sheet=${JSON.stringify(ms.sheet)} mask=${JSON.stringify(ms.sheetMask)}`);
       check('FIX-08 手机端 Esc 关弹层后滚动锁释放', ms.lock !== 'hidden', `锁=${ms.lock}`);
 
-      // ② 中部弹窗（#m-modal .modal + .modal-mask）
-      await b.realClick('#m-settings-btn');
+      // ② 中部弹窗（#m-modal .modal + .modal-mask）。设置已经是独立页，使用图鉴详情验证同一弹窗原语。
+      check('FIX-08 手机端：真实打开角色图鉴', await b.realClick('#m-tab-codex') === 'OK');
+      await waitExpr('FIX-08 手机端：图鉴卡已可见', `document.querySelector('#cdx-grid .cdx-card')?.getBoundingClientRect().height > 0`, { timeout: 5000 });
+      check('FIX-08 手机端：真实点击图鉴详情弹窗', await b.realClick('#cdx-grid .cdx-card') === 'OK');
       // FIX-18：原来是固定 sleep(900)，改成等到中部弹窗真的有真实尺寸
       await waitExpr('FIX-08 手机端：中部弹窗已打开（有真实尺寸）',
         `(() => { const n = document.querySelector('#m-modal .modal'); return !!n && n.getClientRects().length > 0 && n.getBoundingClientRect().height >= 120; })()`,
@@ -2226,7 +2298,7 @@ class Browser {
       check('FIX-08 手机端 Esc 关中部弹窗后滚动锁释放', ms.lock !== 'hidden', `锁=${ms.lock}`);
 
       // ③ 点遮罩关闭（手机端最常用的关闭方式）：同样要清干净并解锁
-      await b.realClick('#m-settings-btn');
+      check('FIX-08 手机端：真实再次点击图鉴详情', await b.realClick('#cdx-grid .cdx-card') === 'OK');
       // FIX-18：原来是固定 sleep(900)，改成等到中部弹窗打开
       await waitExpr('FIX-08 手机端：点遮罩前中部弹窗已打开',
         `(() => { const n = document.querySelector('#m-modal .modal'); return !!n && n.getClientRects().length > 0; })()`, { timeout: 5000 });
@@ -2273,7 +2345,7 @@ log('\n=== R03 手机玩家中心控件触区（真实几何）===');
     // 先滚进视口再量：320×568 下控件可能在视口之外，那会让 elementFromPoint 拿不到它（与尺寸无关的假红）
     for (const id of ['m-pc-profile-select', 'm-pc-pref-font', 'm-pc-pref-layout']) {
       const e = document.getElementById(id);
-      if (e) e.scrollIntoView({ block: 'center' });
+      if (e) e.scrollIntoView({ block: 'center', behavior: 'instant' });
       const m = R(e);
       out.items[id] = m ? Object.assign(m, { hit: hit(e), tag: e.tagName }) : null;
     }
@@ -2319,6 +2391,9 @@ log('\n=== R03 手机玩家中心控件触区（真实几何）===');
     for (const mode of R03_MODES) {
       await b.eval(`applyProfilePrefs(${JSON.stringify(mode.prefs)})`);
       await sleep(260);
+      if (!await b.eval(`document.querySelector('#m-pc-profile .ng-profile-manage')?.open === true`)) {
+        check('R03：真实展开切换档案后再量下拉触区', await b.realClick('#m-pc-profile .ng-profile-manage > summary') === 'OK');
+      }
       const m = await r03measure();
       const tag = `R03 ${vp[0]}×${vp[1]} · ${mode.name}`;
       for (const pair of [['m-pc-profile-select', '「当前档案」下拉'], ['m-pc-pref-font', '「界面字号」下拉'], ['m-pc-pref-layout', '「阅读布局」下拉']]) {
@@ -2432,7 +2507,7 @@ log('\n=== R04 完整历史分页（真页面）===');
   const readHist = async () => await b.eval(`(() => {
     const list = document.getElementById('pc-history-list');
     const rows = list ? Array.prototype.slice.call(list.querySelectorAll('.pc-row')) : [];
-    const texts = rows.map((r) => { const h = r.querySelector('.hint'); return h ? h.textContent : ''; });
+      const texts = rows.map((r) => { const h = r.querySelector('.pc-hist-txt'); return h ? h.textContent : ''; });
     const box = document.getElementById('pc-history-more-box');
     return { rows: rows.length, unique: new Set(texts).size, last: texts[texts.length - 1] || '',
       more: box ? box.textContent.trim() : '', priv: texts.filter((t) => /私密/.test(t)).length };
@@ -2537,43 +2612,31 @@ log('\n=== R05 归档契约（真页面 + 服务端最终判定）===');
   await b.goto(base + '/', 2200); // 重载：让玩家中心/档案列表重新取数
 
   // ① 前端预检：点档案行上的「归档」，必须被拦下（不弹"确认归档"的二次确认，而是给出原因）
-  const pre = await b.eval(`(async () => {
-    window.__alerts = []; window.__confirms = 0; window.__r04rejects = [];
-    const realAlert = window.alert; const realConfirm = window.confirm;
-    // 点「归档」后产品自己的 async 处理若抛错，会成为「页面未捕获异常」并把整轮 ui-check 打断
-    //（读数里就是这样中断的）。这里临时接管并**记下原因**，finally 里恢复；不是静默吞掉。
-    const onRej = (e) => { window.__r04rejects.push(String((e && (e.reason && e.reason.message)) || (e && e.message) || e)); if (e && e.preventDefault) e.preventDefault(); };
-    window.addEventListener('unhandledrejection', onRej); window.addEventListener('error', onRej);
-    window.alert = (m) => { window.__alerts.push(String(m)); };
-    window.confirm = (m) => { window.__confirms++; return false; };
-    try {
-      openProfileManager();
-      await new Promise((r) => setTimeout(r, 500));
-      // ⚠ 必须点**当前档案那一行**的「归档」：档案列表里每个档案都有一枚「归档」按钮，
-      //   随便取第一枚会点到别的档案（上一轮读数就是弹出了"确认归档"，因为那一行没有未结束局）。
-      //   当前行有唯一标记「（当前）」（app.js 的行头文案），据此定位，并把这枚按钮的所属行文本一起记回来。
-      const rows = Array.prototype.slice.call(document.querySelectorAll('#modal-root *, body > *'))
-        .filter((x) => x.tagName === 'DIV' && /（当前）/.test(x.textContent || ''));
-      const rowEl = rows.sort((a, b) => (a.textContent || '').length - (b.textContent || '').length)
-        .find((x) => Array.prototype.slice.call(x.querySelectorAll('button')).some((y) => y.textContent.trim() === '归档'));
-      if (!rowEl) return { noBtn: true, alerts: window.__alerts.slice(), rows: rows.length };
-      const btn = Array.prototype.slice.call(rowEl.querySelectorAll('button'))
-        .find((y) => y.textContent.trim() === '归档');
-      if (!btn) return { noBtn: true, alerts: window.__alerts.slice() };
-      const rowText = (rowEl.textContent || '').slice(0, 80);
-      btn.click();
-      await new Promise((r) => setTimeout(r, 900));
-      const row = (state.profiles || []).find((x) => x.id === state.profileId);
-      return { alerts: window.__alerts.slice(), confirms: window.__confirms, archived: !!(row && row.archivedAt), rowText,
-        rejects: window.__r04rejects.slice() };
-    } finally {
-      window.confirm = realConfirm; window.alert = realAlert;
-      window.removeEventListener('unhandledrejection', onRej); window.removeEventListener('error', onRej);
-    }
-  })()`);
+  check('R05：真实点击玩家中心入口', await b.realClick('#btn-profiles-entry') === 'OK');
+  await openDesktopProfileList();
+  // 共享数据模块在创建时保存原生 alert/confirm 引用；换 window.alert 会漏掉真正的反馈。
+  // 从 CDP 记录真实原生弹窗，安全地拒绝任何意外的二次确认。不屏蔽未捕获异常。
+  const dialogModeBefore = b.dialogMode;
+  const dialogMark = b.dialogs.length;
+  const expectedArchiveFeedback = await b.eval(`I18N.t('switch.unfinished', { n: 1 })`);
+  b.autoAcceptDialogs('dismiss');
+  let pre;
+  try {
+    // 用 UUID 限定当前行，真实点击其「归档」（选用 / 编辑 / 战绩 / 归档），不再从整个 body 猜文本。
+    const clicked = await b.realClick(`#player-page .pm-row[data-profile-id="${pid}"] .pm-ops .btn:nth-child(4)`);
+    check('R05：真实点击当前档案归档按钮', clicked === 'OK', clicked);
+    await waitCheck('R05：前端预检已给出真实原生弹窗反馈', async () => ({ ok: b.dialogs.length > dialogMark,
+      dialogs: b.dialogs.slice(dialogMark) }), { timeout: 5000 });
+    const dialogs = b.dialogs.slice(dialogMark);
+    const archived = await b.eval(`!!state.profiles.find(x => x.id === ${JSON.stringify(pid)})?.archivedAt`);
+    pre = { alerts: dialogs.filter(x => x.type === 'alert').map(x => x.message),
+      confirms: dialogs.filter(x => x.type === 'confirm').length, archived, dialogs };
+  } finally {
+    b.dialogMode = dialogModeBefore;
+  }
   log('  · 前端预检：' + JSON.stringify(pre).slice(0, 300));
   check('R05：真页面点「归档」被拦下，且给出了可读原因（未结束的对局数）',
-    !pre.noBtn && pre.alerts.some((m) => /未结束的对局/.test(m)), JSON.stringify(pre).slice(0, 240));
+    pre.alerts.length === 1 && pre.alerts[0] === expectedArchiveFeedback, JSON.stringify(pre).slice(0, 240));
   check('R05：被拦时**不进入**二次确认（说明是硬拦，不是"确认后照样归档"）', pre.confirms === 0, String(pre.confirms));
   check('R05：被拦后档案没有被归档', pre.archived === false, String(pre.archived));
 
@@ -2589,8 +2652,7 @@ log('\n=== R05 归档契约（真页面 + 服务端最终判定）===');
     direct.status === 400 && /未结束的对局/.test(String(direct.err)), JSON.stringify(direct));
   // 命名按**画面实际内容**：这一屏拍到的是「玩家档案」列表 + 里面有一局未结束的对局。
   // 「归档被拦」这件事由上面的断言证明（提示文案、未进二次确认、档案未归档、绕过前端也 400），
-  // 且提示原文会打进日志；但它**进不了截图** —— ui-check 把 alert 打了桩（记录进 window.__alerts），
-  // 页面上不会出现可见弹窗。所以旧名字「R05-归档被拦-真页面」是名不副实，按 guidance :195 改掉。
+  // 原生弹窗原文已由 CDP 留证并关闭；截图只证明档案列表，不冒充弹窗截图。
   await b.shot(path.join(SHOTS, 'R05-档案列表-有未结束局.png'));
 
   // ③ 清理夹具并自证"拦的就是它"：移走那局后，未结束列表回到 0
@@ -2640,7 +2702,7 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         return { ok: true, name: file.name, type: file.type, size: file.size };
       })()`);
 
-      await b.realClick('#m-profile-chip');
+      await openMobileProfileManager();
       await waitExpr('手机头像段：档案弹层已打开', `!!document.getElementById('m-pm-trash-entry')`, { timeout: 6000 });
       const curNickBefore = await b.eval(`document.getElementById('m-profile-nick').textContent`);
       await b.realClick('#m-sheet .pm-row.current .pm-ops .btn:nth-child(2)');
@@ -2681,7 +2743,15 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         mCrop.stage.w >= 120 && mCrop.stage.h >= 120 && mCrop.square.w >= 40 && mCrop.round.w >= 40
         && mCrop.squareInner.w === 96 && mCrop.squareInner.h === 96,
         JSON.stringify(mCrop));
-      check('手机头像段：裁切页确实在同一个底部弹层里换页（返回深度不加深）', mCrop.inSheet === true, JSON.stringify({ inSheet: mCrop.inSheet }));
+      const cropLayer = await b.eval(`(() => ({
+        inModal: !!document.querySelector('#m-modal .modal')?.contains(document.getElementById('av-crop-stage')),
+        modalCount: document.querySelectorAll('#m-modal .modal').length,
+        parentInert: document.getElementById('m-sheet').inert,
+        editorRetained: !!document.querySelector('#m-sheet #av-file'),
+      }))()`);
+      check('手机头像段：裁切为单个子弹窗，保留父编辑页并禁止穿透操作',
+        cropLayer.inModal && cropLayer.modalCount === 1 && cropLayer.parentInert && cropLayer.editorRetained,
+        JSON.stringify(cropLayer));
       check('手机头像段：裁切页三个按钮触区 ≥48（确认键走主操作档不受影响）',
         mCrop.zoomIn.h >= 48 && mCrop.confirm.h >= 48 && mCrop.builtin.h >= 48 && mCrop.back.h >= 48,
         JSON.stringify({ zoomIn: mCrop.zoomIn, confirm: mCrop.confirm, builtin: mCrop.builtin, back: mCrop.back }));
@@ -2731,6 +2801,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const mDialogs = b.autoAcceptDialogs('accept');
       await b.realClick('#m-sheet .pm-row.current .pm-ops .btn:nth-child(2)');
       await waitExpr('手机头像段：再次进入编辑页（有自定义头像）', `!!document.getElementById('av-delete-custom') && !document.getElementById('av-delete-custom').hidden`, { timeout: 6000 });
+      const expectedDeleteConfirm = await b.eval(`I18N.t('avatar.deleteConfirm', { name: window.WWAvatarBadge.nameOf(state.profiles.find(p => p.id === state.profileId).avatarId) })`);
+      const deleteDialogMark = mDialogs.length;
       await b.realClick('#av-delete-custom');
       await waitExpr('手机头像段：删除后首页档案行回到内置徽记（不是破图）',
         `(() => { const u = document.querySelector('#m-profile-avatar use'); return !!u && /^#wwAv/.test(u.getAttribute('href') || ''); })()`, { timeout: 8000 });
@@ -2742,7 +2814,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       }))()`);
       const mDlg = mDialogs[mDialogs.length - 1];
       check('手机头像段：删除走真实原生 confirm 且文案说清回退到哪个内置徽记',
-        !!mDlg && mDlg.accepted === true && /删除自定义头像/.test(mDlg.message) && /改用内置徽记/.test(mDlg.message),
+        mDialogs.length === deleteDialogMark + 1 && !!mDlg && mDlg.type === 'confirm'
+          && mDlg.accepted === true && mDlg.message === expectedDeleteConfirm,
         JSON.stringify(mDlg || null));
       check('手机头像段：删除后回退到该档案自己的内置徽记、页面上不再有 img（绝不破图）',
         /^#wwAv/.test(String(mDel.homeBadge)) && mDel.homeImg === false,
@@ -2826,7 +2899,7 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('FIX-15 手机端：确认键可用（改前是禁用键，点了彻底没反应）',
         mGuard.found === true && mGuard.disabled === false, JSON.stringify({ found: mGuard.found, disabled: mGuard.disabled }));
       check('FIX-15 手机端：没选目标点确认 → 可读提示（含怎么选、怎么放弃）',
-        /请先在「玩家」页点一个座位/.test(mGuard.after) && /刀口/.test(mGuard.after) && /空刀/.test(mGuard.after),
+        /请先到「玩家」页选择刀口/.test(mGuard.after) && /放弃本次行动/.test(mGuard.after) && /空刀/.test(mGuard.after),
         `自然目标=${mGuard.natural} 提示="${mGuard.after}"`);
       await b.eval(`document.getElementById('m-keys').innerHTML = ''; document.getElementById('m-dialog').innerHTML = '';`);
     }
@@ -2838,44 +2911,51 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       // 开新局之前先清掉"进行中的对局"：否则刷新后会**恢复上一局**，
       // 后面的点击打在设置页之外（本轮加翻牌段时就踩过一次：观战局根本没开起来）。
       await b.goto(base + '/', 1500);
-      await b.eval(`localStorage.removeItem('ww_current'); localStorage.removeItem('ww_resumable');`);
+      await b.eval(`localStorage.removeItem('ww_current'); localStorage.removeItem('ww_resumable'); localStorage.removeItem('ww_seat_view');`);
       await b.goto(base + '/', 2000);
       // FIX-18：原来是"固定 sleep(250) × 80 次"的轮询，改成带超时的条件等待
       await waitExpr('--full：开始按钮已就绪（观战局前置）', `(() => { const s = document.getElementById('btn-start'); return !!s && !s.disabled; })()`, { timeout: 25000, interval: 200 });
-      // M3 §8.2 :255-268：开局走**真三步** —— 前两步只写草稿、不发任何建局请求，第 3 步点「确认开局」才提交。
-      // 判据必须是**实测到的推进**：`b.click` 在元素不存在时返回 'NOT_FOUND' 且**不抛错**（时机不对/选择器写错
-      // 都不会报错，脚本会继续往下走），所以"点了三下"本身不算走过 —— 三段返回值 + #setup-section[data-step]
-      // + 第 3 步时「确认开局」的真实高度一起钉住（第三步之外 CSS 会把它 display:none，量到 0）。
+      // 四步向导：命中真实可见控件，并逐步记录页面实际发出的建局请求。
+      // 草稿、步骤编号存在都不能证明没有提前建局；确认之后必须恰好发一次 POST。
       const stepProbe = () => b.eval(`(() => {
         const s = document.getElementById('setup-section');
         const c = document.getElementById('setup-confirm');
         const r = c ? c.getBoundingClientRect() : null;
         return { step: s ? (s.dataset.step || '(未设)') : '(无设置区)', confirmH: r ? Math.round(r.height) : -1 };
       })()`);
-      const runThreeStepStart = async (label, mode) => {
-        const rStart = await b.click('#btn-start');
+      const runFourStepStart = async (label, mode) => {
+        const requestMark = b.creationCount;
+        const rStart = await b.realClick('#btn-start');
+        check(`--full ${label}：真实点击开始新局`, rStart === 'OK', rStart);
+        await waitExpr(`--full ${label}：模式准备可见`, `document.getElementById('setup-section')?.dataset.step === '0'`);
+        check(`--full ${label}：通过可见卡选择免费试玩`, await b.realClick('#wizard-mode-mock') === 'OK');
+        await waitExpr(`--full ${label}：Mock 模式确已选中`, `document.getElementById('use-mock')?.checked === true && document.getElementById('wizard-mode-mock')?.getAttribute('aria-pressed') === 'true'`);
         const st0 = await stepProbe();
-        const rNext1 = await b.click('#setup-next');
+        const counts = [b.creationCount - requestMark];
+        const rNext1 = await b.realClick('#setup-next');
+        await waitExpr(`--full ${label}：板子步骤可见`, `document.getElementById('setup-section')?.dataset.step === '1'`);
         const st1 = await stepProbe();
-        const rNext2 = await b.click('#setup-next');
+        counts.push(b.creationCount - requestMark);
+        const rNext2 = await b.realClick('#setup-next');
+        await waitExpr(`--full ${label}：参与步骤可见`, `document.getElementById('setup-section')?.dataset.step === '2'`);
         const st2 = await stepProbe();
-        await b.eval(`(() => { const input = document.querySelector('input[name=mode][value=${mode}]'); if (input && !input.checked) input.click(); })()`);
+        check(`--full ${label}：真实选择参与方式`, await b.realClick(`#card-players label:has(input[name=mode][value=${mode}])`) === 'OK');
         await waitExpr(`--full：模式已切到${mode}`, `document.querySelector('input[name=mode]:checked')?.value === '${mode}'`, { timeout: 3000 });
-        const rNext3 = await b.click('#setup-next');
+        counts.push(b.creationCount - requestMark);
+        const rNext3 = await b.realClick('#setup-next');
+        await waitExpr(`--full ${label}：确认步骤可见`, `document.getElementById('setup-section')?.dataset.step === '3'`);
         const st3 = await stepProbe();
-        const rConfirm = await b.click('#setup-confirm');
+        counts.push(b.creationCount - requestMark);
+        check(`--full ${label}：四步草稿阶段没有提前建局`, counts.every(n => n === 0), JSON.stringify(counts));
+        const rConfirm = await b.realClick('#setup-confirm');
+        await waitCheck(`--full ${label}：确认后恰好一个真实建局请求`, async () => ({ ok: b.creationCount - requestMark === 1, count: b.creationCount - requestMark }));
         check(`开局向导（${label}）：模式预检 → 板子 → 玩家 → 确认，且只有最后一步建局`,
-          rStart === 'OK' && st0.step === '0' && st1.step === '1' && st2.step === '2' && st3.step === '3' && st3.confirmH > 0 && rConfirm === 'OK',
-          JSON.stringify({ 点开始: rStart, 模式预检: st0, 下一步1: rNext1, 第1步: st1, 下一步2: rNext2, 第2步: st2, 下一步3: rNext3, 第3步: st3, 点确认: rConfirm }));
+          rStart === 'OK' && rNext1 === 'OK' && rNext2 === 'OK' && rNext3 === 'OK'
+          && st0.step === '0' && st1.step === '1' && st2.step === '2' && st3.step === '3' && st3.confirmH > 0 && rConfirm === 'OK'
+          && counts.every(n => n === 0) && b.creationCount - requestMark === 1,
+          JSON.stringify({ 点开始: rStart, 模式预检: st0, 下一步1: rNext1, 第1步: st1, 下一步2: rNext2, 第2步: st2, 下一步3: rNext3, 第3步: st3, 点确认: rConfirm, counts }));
       };
-      // M3：新草稿默认试玩 ⇒ 不能再「用点击切换」（已勾选时点击会关掉试玩、反而开真实局）。
-      // 改成幂等：确保 #use-mock 处于勾选态（试玩），未勾选才点一次。
-      await b.eval(`(() => { const el = document.getElementById('use-mock'); if (el && el.checked !== true) el.click(); return el ? el.checked : null; })()`);
-      await runThreeStepStart('观战局 7a', 'watch');
-      // M3 C2：这里原来还有一行 realClick('#modal-root .start-review .btn.primary') —— 那是**一步开局**时代
-      // 「开局确认弹层」的主按钮。三步化后 #btn-start 只开向导（不再开 .start-review 弹层），该元素不存在，
-      // realClick 会打空（返回 NOT_FOUND，不抛错）且这行本身没有任何效果，故删除该行。
-      // 建局现在只经 #setup-confirm → startGame() → 向导 commit() 这一条路径。
+      await runFourStepStart('观战局 7a', 'watch');
       // FIX-18：原来是固定 sleep(2500)，改成等到真的进入对局页
       await waitExpr('--full：已进入对局页', `document.querySelector('.screen:not(.hidden)')?.id === 'screen-game'`, { timeout: 10000 });
       check('开局进入对局页', await b.eval(`document.querySelector('.screen:not(.hidden)')?.id`) === 'screen-game');
@@ -2886,26 +2966,38 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       { timeout: 30000, interval: 1000 });
       const mid = await b.eval(`({ seats: document.querySelectorAll('#seats .seat').length, msgs: document.querySelectorAll('#stream .msg').length, ring: !!document.querySelector('#seats .ring-stage') })`);
       check('中局：圆桌座位与事件流都已渲染', mid.seats >= 4 && mid.msgs >= 3 && mid.ring, JSON.stringify(mid));
+      check('中局：默认列表座位实际可见', await b.eval(`document.getElementById('seat-view-list')?.getAttribute('aria-pressed') === 'true' && document.getElementById('seats-list')?.getBoundingClientRect().height > 0`));
+      check('中局：真实切到圆桌', await b.realClick('#seat-view-ring') === 'OK');
+      await waitExpr('中局：圆桌实际可见', `document.getElementById('seats')?.getBoundingClientRect().height > 0 && document.getElementById('seat-view-ring')?.getAttribute('aria-pressed') === 'true'`);
+      check('中局：真实切回列表', await b.realClick('#seat-view-list') === 'OK');
       await b.shot(path.join(SHOTS, '07a-midgame.png'));
-      // D 批（M4）跨宽度切换：guidance §3.3 :156 —— ≥961px 三栏且笔记常驻；≤960px 玩家与笔记都改抽屉。
-      // 上一版我在这里把两档判据写反了（说 960 仍三栏、按钮隐藏），已按下述正确口径重写：
-      // 960 属抽屉档（CSS 是 max-width:960，JS 的 .docked 是 min-width:961），1024 才是宽屏档。
-      // 先记住当前视口，拍完原样恢复，免得影响后续终局、教练面板与手机段。
+      // 当前精修计划：≥1440 可展开三栏，空笔记默认折叠；1024–1439 两栏；<1024 座位抽屉。
+      let runLongNote;
       const vp0 = await b.eval(`({ w: window.innerWidth, h: window.innerHeight })`);
       {
-        await b.setViewport(1024, 900, false);
-        await b.eval(`new Promise((r) => setTimeout(r, 400))`); // 等布局与 matchMedia 落定
-        const wide = await b.eval(`({
-          cols: getComputedStyle(document.querySelector('.game-layout')).gridTemplateColumns,
+        const layoutProbe = () => b.eval(`({
+          cols: getComputedStyle(document.querySelector('.game-layout')).gridTemplateColumns.trim().split(/\\s+/).filter(Boolean).length,
           docked: !!document.querySelector('#notes-drawer.docked'),
-          btnHidden: (() => { const b = document.querySelector('#btn-seats-toggle'); return b ? b.hidden : null; })(),
+          notesHidden: document.querySelector('#notes-drawer')?.classList.contains('hidden'),
+          btnHidden: document.querySelector('#btn-seats-toggle')?.hidden,
+          seatsPos: getComputedStyle(document.querySelector('.left-col')).position,
         })`);
-        check('M4 1024px（宽屏档）：三栏且笔记常驻、玩家抽屉按钮隐藏',
-          wide.docked === true && wide.btnHidden === true && /320px/.test(wide.cols), JSON.stringify(wide));
-        await b.shot(path.join(SHOTS, 'M4-1024x900-midgame-3col.png'));
+        const emptyNotes = await layoutProbe();
+        check('M4 1440px：空笔记默认收起，座位与事件流为两栏', emptyNotes.docked && emptyNotes.notesHidden && emptyNotes.cols === 2, JSON.stringify(emptyNotes));
+        check('M4 1440px：真实点击展开笔记', await b.realClick('#btn-notes') === 'OK');
+        await waitCheck('M4 1440px：主动展开后变为三栏', async () => { const p = await layoutProbe(); return { ...p, ok: p.docked && !p.notesHidden && p.cols === 3 }; });
+        await b.shot(path.join(SHOTS, 'M4-1440x900-notes-3col.png'));
+        check('M4 1440px：真实收起笔记', await b.realClick('#btn-notes') === 'OK');
+        await waitCheck('M4 1440px：收起后恢复两栏', async () => { const p = await layoutProbe(); return { ...p, ok: p.notesHidden && p.cols === 2 }; });
+        await b.setViewport(1024, 900, false);
+        await waitCheck('M4 1024px：两栏、笔记抽屉、座位常驻', async () => { const p = await layoutProbe(); return { ...p, ok: !p.docked && p.notesHidden && p.btnHidden && p.cols === 2 }; });
+        await b.shot(path.join(SHOTS, 'M4-1024x900-midgame-2col.png'));
+        check('M4 1024px：真实打开笔记抽屉', await b.realClick('#btn-notes') === 'OK');
+        await waitExpr('M4 1024px：笔记抽屉确实可见且非零尺寸', `(() => { const d = document.getElementById('notes-drawer'); return !d.classList.contains('hidden') && d.getBoundingClientRect().height > 0; })()`);
+        check('M4 1024px：真实关闭笔记抽屉', await b.realClick('#btn-notes-close') === 'OK');
 
         await b.setViewport(960, 900, false);
-        await b.eval(`new Promise((r) => setTimeout(r, 400))`);
+        await waitExpr('M4 960px：座位抽屉按钮可见', `document.getElementById('btn-seats-toggle')?.hidden === false`);
         const narrow = await b.eval(`({
           cols: getComputedStyle(document.querySelector('.game-layout')).gridTemplateColumns,
           docked: !!document.querySelector('#notes-drawer.docked'),
@@ -2917,53 +3009,52 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           JSON.stringify(narrow));
         await b.shot(path.join(SHOTS, 'M4-960x900-midgame-drawer.png'));
         // 真点一次开合按钮，证明抽屉是"能开"的（不是只写在样式里）
-        await b.click('#btn-seats-toggle');
-        await b.eval(`new Promise((r) => setTimeout(r, 350))`);
+        check('M4 960px：真实点击打开玩家抽屉', await b.realClick('#btn-seats-toggle') === 'OK');
+        await waitExpr('M4 960px：玩家抽屉展开且可交互', `document.getElementById('screen-game').classList.contains('seats-open') && !document.getElementById('left-col').inert`);
         const opened = await b.eval(`({ open: !!document.querySelector('#screen-game.seats-open'), x: getComputedStyle(document.querySelector('.left-col')).transform })`);
         check('M4 960px：点按钮后玩家抽屉真的滑入（.seats-open 生效）', opened.open === true, JSON.stringify(opened));
         await b.shot(path.join(SHOTS, 'M4-960x900-midgame-drawer-open.png'));
+        check('M4 960px：真实关闭玩家抽屉', await b.realClick('#btn-seats-close') === 'OK');
+        await waitExpr('M4 960px：关闭后焦点回到抽屉入口', `!document.getElementById('screen-game').classList.contains('seats-open') && document.activeElement?.id === 'btn-seats-toggle'`);
 
         await b.setViewport(vp0.w, vp0.h, false);
-        await b.eval(`new Promise((r) => setTimeout(r, 300))`);
-        // D 批（M4）长内容：guidance :185 要求"长内容截图"。
-        // 上一版我拿"本局最长发言 ≥120 字"当判据，实测只有 84 字 ⇒ 如实判红（不降阈值换绿）。
-        // 现在改用**用户自由文本**这一条真会变长的路径：走页面内真实标注弹层，真输入一段 200+ 字笔记，
-        // 由应用自己处理 revision 与保存，再断言"这段长文本真的渲染进笔记区"，最后拍图。
-        const longNote = '长笔记压力测试：' + '这一段用来压住笔记区与汇总列表的行宽与换行，'.repeat(9) + '（结束）';
-        const modalTried = await b.eval(`(() => {
-          if (typeof openTagModal !== 'function') return { ok: false, why: 'NOT_GLOBAL' };
-          openTagModal(3);
-          const ta = document.querySelector('#modal-root textarea');
-          return { ok: !!ta, why: ta ? 'TA_FOUND' : 'NO_TEXTAREA' };
-        })()`);
-        check('M4 长内容：标注弹层可打开且拿到笔记输入框', modalTried.ok === true, JSON.stringify(modalTried));
+        await waitExpr('M4 1440px：恢复常驻座位布局', `document.getElementById('btn-seats-toggle')?.hidden === true`);
+        // 延后到玩家局执行：观战者的座位标注入口有意隐藏，不能绕过显示限制调用内部函数。
+        runLongNote = async () => {
+        // 使用允许的 200 字上限；真实输入和保存，不用超限赋值绕过 maxlength。
+        const longNote = ('长笔记压力测试：' + '这一段用来检查笔记区与汇总列表的行宽、完整内容及换行。'.repeat(9)).slice(0, 200);
+        const noteClick = await b.realClick('#seats-list .seat-row .tag-btn:not(.hidden)');
+        check('M4 长内容：从座位的真实笔记入口打开编辑器', noteClick === 'OK', noteClick);
+        const modalTried = await waitExpr('M4 长内容：编辑器输入框可见', `!!document.querySelector('#modal-root textarea')`);
         if (modalTried.ok) {
-          const typed = await b.eval(`(() => {
-            const ta = document.querySelector('#modal-root textarea');
-            if (!ta) return 0;
-            ta.value = ${JSON.stringify(longNote)};
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
-            ta.dispatchEvent(new Event('change', { bubbles: true }));
-            return ta.value.length;
-          })()`);
-          check('M4 长内容：长笔记已真输入（≥200 字）', typed >= 200, `len=${typed}`);
-          const saved = await b.eval(`(() => {
-            const bt = [...document.querySelectorAll('#modal-root button')].find((x) => /保存/.test(x.textContent || ''));
-            if (!bt) return null;
-            bt.click();
-            return (bt.textContent || '').trim();
-          })()`);
-          check('M4 长内容：点得到并点得动保存键', typeof saved === 'string' && saved.length > 0, String(saved));
+          check('M4 长内容：真实聚焦笔记输入框', await b.realClick('#modal-root textarea') === 'OK');
+          await b.send('Input.insertText', { text: longNote }, b.sessionId);
+          const typed = await b.eval(`document.querySelector('#modal-root textarea')?.value`);
+          check('M4 长内容：200 字笔记完整输入', typed === longNote && typed.length === 200, `len=${typed?.length}`);
+          check('M4 长内容：真实点击保存键', await b.realClick('#modal-root .note-editor-actions .btn.primary') === 'OK');
+          await waitExpr('M4 长内容：保存完成后编辑器关闭', `!document.querySelector('#modal-root textarea')`);
+          if (await b.eval(`document.getElementById('notes-drawer').classList.contains('hidden')`)) {
+            check('M4 长内容：真实展开已保存的笔记', await b.realClick('#btn-notes') === 'OK');
+          }
           await waitExpr('M4 长内容：长笔记已渲染（笔记区出现该文本前缀）',
             `!!document.querySelector('#notes-drawer') && document.querySelector('#notes-drawer').textContent.includes('长笔记压力测试')`,
             { timeout: 6000 });
           const shown = await b.eval(`(() => {
             const d = document.querySelector('#notes-drawer');
-            return { has: !!d && d.textContent.includes('长笔记压力测试'), len: ${JSON.stringify(longNote)}.length };
+            return { has: !!d && !d.classList.contains('hidden') && d.textContent.includes(${JSON.stringify(longNote)}), len: ${JSON.stringify(longNote)}.length };
           })()`);
           check('M4 长内容：长笔记在真实页面上渲染出来了', shown.has === true, JSON.stringify(shown));
+          const noteLayout = await b.eval(`(() => {
+            const drawer = document.getElementById('notes-drawer'), row = [...drawer.querySelectorAll('.pm-row')].find(n => n.textContent.includes('长笔记压力测试'));
+            const main = row?.querySelector('.pm-main')?.getBoundingClientRect(), ops = row?.querySelector('.pm-ops')?.getBoundingClientRect();
+            return { drawerW: drawer.getBoundingClientRect().width, textW: main?.width, textBottom: main?.bottom, opsTop: ops?.top,
+              buttonsFit: !!row && [...row.querySelectorAll('button')].every(b => b.getBoundingClientRect().width <= row.getBoundingClientRect().width) };
+          })()`);
+          check('M4 长内容：正文占满阅读栏、按钮另行且不挤窄正文', noteLayout.textW >= noteLayout.drawerW - 64
+            && noteLayout.opsTop >= noteLayout.textBottom && noteLayout.buttonsFit, JSON.stringify(noteLayout));
           await b.shot(path.join(SHOTS, 'M4-long-长笔记.png'));
         }
+        };
       }
       // FIX-18：原来是"固定 sleep(3000) × 140 次"的轮询，改成带超时的条件等待（最多等 7 分钟，语义不变）
       const finRes = await waitCheck('--full：观战局跑到终局（教练面板出现）', async () => await b.eval(
@@ -2973,8 +3064,9 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('观战局自动跑到终局并出现教练面板', fin);
       await b.shot(path.join(SHOTS, '07-final-coach.png'));
       if (fin) {
-        const clicked = await b.eval(`(() => { const bt=[...document.querySelectorAll('#coach-panel button')].find(x=>/点评|重新|生成/.test(x.textContent)); if(!bt) return null; bt.click(); return bt.textContent; })()`);
-        check('教练面板存在可点的点评按钮', !!clicked, clicked || '未找到按钮');
+        check('教练面板：真实展开结算详情', await b.realClick('#coach-panel details > summary') === 'OK');
+        const clicked = await b.realClick('#coach-panel details > h4 + .btnrow button');
+        check('教练面板存在可见可点的点评按钮', clicked === 'OK', clicked);
         // FIX-18：原来这里是"固定 sleep(2000) × 30 次"的轮询。⚠ 第一次转换时我只把轮询
         // 换成"立即轮询"，判据照抄旧的（`!运行中|正在看` 且面板文本 >60 字）—— 结果**当场变红**：
         // 那个判据在"点评还没出来"时就已经成立（面板里本来就有别的内容），旧代码之所以没露馅，
@@ -3012,17 +3104,21 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       await b.goto(base + '/', 2000);
       // FIX-18：原来是"固定 sleep(250) × 80 次"的轮询，改成带超时的条件等待
       await waitExpr('--full 7b：开始按钮已就绪（玩家视角前置）', `(() => { const s = document.getElementById('btn-start'); return !!s && !s.disabled; })()`, { timeout: 25000, interval: 200 });
-      // M3：新草稿默认试玩 ⇒ 不能再「用点击切换」（已勾选时点击会关掉试玩、反而开真实局）。
-      // 改成幂等：确保 #use-mock 处于勾选态（试玩），未勾选才点一次。
-      await b.eval(`(() => { const el = document.getElementById('use-mock'); if (el && el.checked !== true) el.click(); return el ? el.checked : null; })()`);
-      await runThreeStepStart('玩家视角 7b', 'play');
-      // M3 C2：同上 —— 一步开局时代的 .start-review 弹层主按钮已不存在（三步化后 #btn-start 只开向导），
-      // 该行是空转调用，故删除。建局只经 #setup-confirm → startGame() → 向导 commit()。
+      await runFourStepStart('玩家视角 7b', 'play');
       // FIX-18：原来是固定 sleep(2500)，改成等到翻牌遮罩真的出现
       await waitExpr('--full 7b：身份翻牌遮罩已出现',
         `(() => { const o = document.getElementById('role-overlay'); return !!o && !o.classList.contains('hidden'); })()`, { timeout: 10000 });
-      const flip = await b.eval(`(() => { const o=document.getElementById('role-overlay'); return { shown: !!o && !o.classList.contains('hidden'), caption: (document.getElementById('flip-caption')?.textContent||'').slice(0,20) }; })()`);
-      check('玩家视角出现翻牌遮罩且给了提示', flip.shown && flip.caption.length > 0, JSON.stringify(flip));
+      const flip = await b.eval(`(() => {
+        const o = document.getElementById('role-overlay'), hint = document.getElementById('flip-hint');
+        const front = document.getElementById('flip-front'), caption = document.getElementById('flip-caption');
+        return { shown: !!o && !o.classList.contains('hidden'), hint: hint?.textContent?.trim(), hintH: hint?.getBoundingClientRect().height,
+          frontEmpty: !!front && !front.childNodes.length && front.hidden && front.getAttribute('aria-hidden') === 'true',
+          captionEmpty: !!caption && !caption.textContent.trim() && caption.hidden,
+          toolsHidden: o.querySelector('.flip-tools')?.hidden === true,
+          doneDisabled: document.getElementById('btn-flip-done')?.disabled === true };
+      })()`);
+      check('玩家视角出现翻牌遮罩，独立提示可见且未泄露身份内容',
+        flip.shown && !!flip.hint && flip.hintH > 0 && flip.frontEmpty && flip.captionEmpty && flip.toolsHidden && flip.doneDisabled, JSON.stringify(flip));
       const flipFrames = await b.eval(`(() => {
         const back = document.querySelector('#flip-card .flip-back .r3-shell');
         const front = document.querySelector('#flip-card .flip-front .r3-shell');
@@ -3030,22 +3126,32 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         return { back: back?.dataset.theme, front: front?.dataset.theme, backRole: back?.dataset.role || '',
           backSize: rect(back), frontSize: rect(front), legacy: document.querySelectorAll('#flip-card .card-frame, #flip-card .fr-svg, #flip-card .cb-img').length };
       })()`);
-      check('新卡框：翻牌正反同尺寸、牌背中性且不叠旧素材',
-        flipFrames.back === 'neutral' && !!flipFrames.front && flipFrames.backRole === ''
-        && JSON.stringify(flipFrames.backSize) === JSON.stringify(flipFrames.frontSize) && flipFrames.legacy === 0,
+      check('新卡框：未翻牌时只有中性牌背，正面不存在且不叠旧素材',
+        flipFrames.back === 'neutral' && !flipFrames.front && flipFrames.backRole === ''
+        && flipFrames.backSize.every(n => n > 0) && flipFrames.frontSize.length === 0 && flipFrames.legacy === 0,
         JSON.stringify(flipFrames));
       await b.shot(path.join(SHOTS, '07b-flip.png'));
-      await b.click('#flip-card');
+      check('--full 7b：真实点击翻开身份牌', await b.realClick('#flip-card') === 'OK');
       // FIX-18：原来是固定 sleep(700)，改成等到牌真的翻开（截图前置条件）
       await waitExpr('--full 7b：身份牌已翻开（截图前置条件）',
         `(() => { const c = document.getElementById('flip-card'); return !!c && c.classList.contains('flipped') && !!c.querySelector('.flip-front .r3-shell'); })()`,
         { timeout: 4000 });
-      await b.shot(path.join(SHOTS, '07c-flip-open.png'));
       await waitExpr('--full 7b：翻牌动画结束后才显示确认按钮', `document.getElementById('role-overlay')?.classList.contains('revealed') === true && document.getElementById('btn-flip-done')?.disabled === false`, { timeout: 4000 });
-      await b.click('#btn-flip-done');
+      const revealedFrames = await b.eval(`(() => {
+        const back = document.querySelector('#flip-card .flip-back .r3-shell'), front = document.querySelector('#flip-card .flip-front .r3-shell');
+        const size = el => { const r = el?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : []; };
+        return { backSize: size(back), frontSize: size(front), role: document.querySelector('#flip-front .r3-card')?.dataset.role,
+          caption: document.getElementById('flip-caption')?.textContent?.trim(), tools: !document.querySelector('#role-overlay .flip-tools')?.hidden };
+      })()`);
+      check('新卡框：揭示后正反同尺寸，身份摘要与操作才出现', !!revealedFrames.role && !!revealedFrames.caption && revealedFrames.tools
+        && revealedFrames.frontSize.length === 2 && revealedFrames.frontSize.every(n => n > 0)
+        && JSON.stringify(revealedFrames.backSize) === JSON.stringify(revealedFrames.frontSize), JSON.stringify(revealedFrames));
+      await b.shot(path.join(SHOTS, '07c-flip-open.png'));
+      check('--full 7b：真实确认已揭示身份', await b.realClick('#btn-flip-done') === 'OK');
       // FIX-18：原来是固定 sleep(1500)，改成等到真的进入对局页
       await waitExpr('--full 7b：确认翻牌后已进入对局页', `document.querySelector('.screen:not(.hidden)')?.id === 'screen-game'`, { timeout: 8000 });
       check('翻牌确认后进入对局页', await b.eval(`document.querySelector('.screen:not(.hidden)')?.id`) === 'screen-game');
+      await runLongNote();
       // 收尾：终结本段开的 Mock 局。否则它会在 P4 断言期间被 4s 存盘定时器写盘，
       // checkResume 的"自动找回"点亮恢复卡，P4-4 的两条断言（假设无其它活局）就会误红
       // （清场用 /api/games 也扫不到还没落盘的内存局——施工期实测踩过）。
@@ -3092,6 +3198,14 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const enterAndWaitGame = async (g, label) => {
         await enter(g);
         await waitExpr(label, `document.querySelector('.screen:not(.hidden)')?.id === 'screen-game'`, { timeout: 12000 });
+        // 身份未揭示时操作面板有意不可用；完成真实翻牌，再验行动，不绕过身份保密状态。
+        if (!await b.eval(`state.roleRevealed === true`)) {
+          await waitExpr('对局操作前置：身份背面已可见', `!document.getElementById('role-overlay')?.classList.contains('hidden') && document.getElementById('flip-card')?.getBoundingClientRect().height > 0`, { timeout: 5000 });
+          check('对局操作前置：真实点击揭示身份', await b.realClick('#flip-card') === 'OK');
+          await waitExpr('对局操作前置：身份已揭示且确认按钮可见', `state.roleRevealed === true && document.getElementById('btn-flip-done')?.getBoundingClientRect().height > 0`, { timeout: 5000 });
+          check('对局操作前置：真实点击记住身份', await b.realClick('#btn-flip-done') === 'OK');
+          await waitExpr('对局操作前置：身份浮层已收起', `document.getElementById('role-overlay')?.classList.contains('hidden')`, { timeout: 5000 });
+        }
       };
       // 服务端事件计数：用来判断"这一次点击到底提交出去没有"——只看界面提示是不够的
       // （面板会随推送重绘并重置提示，而且面板可能预选了目标，那样"空刀"根本不空）。
@@ -3367,14 +3481,18 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           await sleep(700);
         }
         const domTask = await b.eval(`document.getElementById('action-controls')?.dataset.task || ''`);
-        // 注意：app.js 会把候选座位一并写进 dataset（形如 wolf_kill[2,3,5,...]），所以用前缀判断
-        check('夜里的投刀面板已渲染', !!(pending && pending.task === 'wolf_kill' && domTask.startsWith('wolf_kill')), `pending=${pending && pending.task} dom=${domTask}`);
+        // 当前签名含观察代次、pendingId、任务、候选和额外参数；任务名不在字符串开头。
+        const panel = await desktopPendingPanel();
+        const panelReady = !!pending && pending.task === 'wolf_kill' && panel.gameId === g3.gameId
+          && panel.pendingId === pending.pendingId && panel.task === 'wolf_kill' && panel.actual === panel.expected;
+        check('夜里的投刀面板已渲染且冻结签名属于当前待办', panelReady,
+          `pending=${pending && pending.task} dom=${domTask} panel=${JSON.stringify(panel)}`);
         // 夜晚播报节奏：服务端把整夜步骤**一次性**发来（播报与行动解耦），客户端必须逐条播。
         // 旧版直接渲染 → 并发后几条同时冒出来（用户反馈的"播报变奇怪"）。此刻整夜播报还在播
         // （每步 1.1s），所以 playing/queue 必然为真；若哪天又变成"一次全出"，这里会红。
         const ni = await b.eval(`window.__nightInfo ? window.__nightInfo() : null`);
         check('夜晚播报：正在逐条播放（不是一次全出）', !!ni && (ni.playing || ni.queue > 0), JSON.stringify(ni));
-        if (pending && pending.task === 'wolf_kill' && domTask.startsWith('wolf_kill')) {
+        if (panelReady) {
           // 通用定位提交按钮：面板里的非选座按钮、文案含"投/确认/提交/确定"、且未禁用。
           // （第一版我按文案"投刀"硬找，狼队投票面板的按钮其实叫别的名字 → 找不到 → 静默没点。）
           const picked = await b.eval(`(() => {
@@ -3429,7 +3547,7 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           // 而不是像以前那样只打印一行"已知缺口"。面板带「空刀」键时提示要点名它（礼貌地告诉玩家怎么放弃）。
           const noneChipShown = picked.labels.includes('空刀');
           check('空刀被拒时给出可读提示（不是静默无反应）',
-            /请先点一个座位/.test(emptyClick.after) && /刀口/.test(emptyClick.after) && (!noneChipShown || /空刀/.test(emptyClick.after)),
+            /请先选择刀口/.test(emptyClick.after) && (!noneChipShown || /明确点击「空刀」/.test(emptyClick.after)),
             `提示="${emptyClick.after}"（面板${noneChipShown ? '有' : '无'}「空刀」键）`);
           // 空刀点击后先让页面里的异步后果落地。
           // FIX-18（**保留的固定 sleep，见报告**）：这一等本质上是"等一件**不该发生**的事发生"
@@ -3488,8 +3606,11 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         check('R01 前置：找到"轮到真人做单目标动作"的局（12 个种子内）', !!g4, g4 ? `task=${g4.task} seed=${g4.seed}` : '没找到');
         if (g4) {
           await enterAndWaitGame(g4, 'R01：页面已进入对局屏');
-          await waitExpr('R01：待操作面板已按真实 pending 渲染',
-            `(document.getElementById('action-controls')?.dataset.task || '').startsWith(${JSON.stringify(g4.task)})`, { timeout: 12000 });
+          await waitCheck('R01：待操作面板已按真实 pending 冻结签名渲染', async () => {
+            const panel = await desktopPendingPanel();
+            return { ...panel, ok: panel.gameId === g4.gameId && panel.task === g4.task
+              && !!panel.pendingId && panel.actual === panel.expected };
+          }, { timeout: 12000 });
           const svA = await viewOf(g4, g4.playerToken);
           const panelId = svA.pending ? svA.pending.pendingId : null;
           check('R01 前置：服务端此刻确有 pending 且带 pendingId', !!panelId, `pendingId=${panelId} task=${svA.pending && svA.pending.task}`);
@@ -3609,7 +3730,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           check('R01：用**过期凭证**提交真的拿到 409（服务端校验是活的，不是测试自己判的）',
             !!(stale409 && stale409.status === 409), JSON.stringify(stale409));
           const hintText = (stale409 && stale409.hint) || '';
-          check('R01：409 后给出可读提示（含"已刷新当前任务"）', /已刷新当前任务/.test(hintText), `提示="${hintText}"`);
+          check('R01：409 后给出任务已刷新且需要再次确认的提示',
+            /任务已刷新/.test(hintText) && /确认后再提交/.test(hintText), `提示="${hintText}"`);
           const vC = await viewOf(g4, g4.playerToken);
           const idAfterReclick = vC.pending ? vC.pending.pendingId : null;
           const actsAfterRe = ((await viewOf(g4, g4.godToken)).events || []).length;
@@ -3664,10 +3786,10 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         await b.eval(`(() => { const row = [...document.querySelectorAll('#notes-list .pm-row')].find((r) => /3\\s*号/.test((r.querySelector('.pm-name') || {}).textContent || '')); row?.querySelector('.pm-ops .btn')?.click(); })()`);
         // FIX-18：原来是固定 sleep(600)，改成等到标注编辑器真的打开（含「清除此座位笔记」按钮）
         await waitExpr('FIX-07：座位 3 的标注编辑器已打开',
-          `!!document.querySelector('#modal-root .modal') && [...document.querySelectorAll('#modal-root .modal button')].some((x) => /清除此座位笔记/.test(x.textContent))`, { timeout: 5000 });
+          `!!document.querySelector('#modal-root .modal .note-editor-actions .btn.danger')`, { timeout: 5000 });
         check('FIX-07 前置：打开了座位 3 的标注编辑器',
-          await b.eval(`!!document.querySelector('#modal-root .modal') && [...document.querySelectorAll('#modal-root .modal button')].some((x) => /清除此座位笔记/.test(x.textContent))`));
-        await b.eval(`[...document.querySelectorAll('#modal-root .modal button')].find((x) => /清除此座位笔记/.test(x.textContent))?.click()`);
+          await b.eval(`!!document.querySelector('#modal-root .modal .note-editor-actions .btn.danger')`));
+        check('FIX-07：真实点击清除此座位笔记', await b.realClick('#modal-root .modal .note-editor-actions .btn.danger') === 'OK');
         // FIX-18：原来是固定 sleep(1200)，改成等到清除真的落地（内存里座位键没了 + 编辑器关闭）
         await waitExpr('FIX-07：清除标注已落地（内存座位键消失且编辑器关闭）',
           `(() => { return !Object.prototype.hasOwnProperty.call(state.anno.seats || {}, '3') && !document.querySelector('#modal-root .modal'); })()`, { timeout: 6000 });
@@ -3787,7 +3909,7 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
 
         // 收尾：走 FIX-07 同一条真路关掉弹层（清除该座位笔记），再终止本段自造的局并清掉 ww_current
         // —— 后面 P5 手机端会写自己的局，不能留一个已终止的指针在 localStorage 里。
-        await b.eval(`[...document.querySelectorAll('#modal-root .modal button')].find((x) => /清除此座位笔记/.test(x.textContent))?.click()`);
+        check('桌面触点门禁：真实点击清除并关闭编辑器', await b.realClick('#modal-root .modal .note-editor-actions .btn.danger') === 'OK');
         await waitExpr('桌面触点门禁：标注编辑器已关闭（收尾不留下盖住页面的弹层）',
           `!document.querySelector('#modal-root .modal')`, { timeout: 6000 });
         await api('POST', `/api/games/${g6.gameId}/terminate`, { token: g6.playerToken });
@@ -3847,22 +3969,18 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       })()`);
       check('新卡框：手机常驻小牌实寸 52×78 且翻牌使用中性背面',
         JSON.stringify(mSkin.small) === '[52,78]' && mSkin.detail === 'compact'
-        && mSkin.back === 'neutral' && mSkin.backRole === '' && !!mSkin.front
-        && JSON.stringify(mSkin.backSize) === JSON.stringify(mSkin.frontSize) && mSkin.legacy === 0,
+        && mSkin.back === 'neutral' && mSkin.backRole === '' && !mSkin.front && mSkin.frontSize.length === 0 && mSkin.legacy === 0,
         JSON.stringify(mSkin));
       // 前置：把身份牌翻过来，并等阶段横幅播完。不这么做的话，局中截图拍到的是「身份牌 / 点击翻开」遮罩
       // （.m-flip，z-index 80）+「警长竞选」横幅（.m-flash，95），根本拍不到对局界面本身。
       // 真机 390×844 实测过：13-mobile-game 与 13e-mobile-annotation-cleared 都被这层遮罩盖着，
       // 后者名为「标注已清除」却连标注区都看不到，属名不副实。
-      const flipTried = await b.eval(`(() => { const f = document.getElementById('m-flip') || document.querySelector('.m-flip');
-        if (!f || f.hidden || f.offsetParent === null) return 'no-flip';
-        const btn = document.getElementById('m-flip-done') || f.querySelector('button');
-        if (!btn) return 'no-btn'; btn.click(); return 'clicked'; })()`);
-      const flipGone = await b.eval(`(async () => { for (let i = 0; i < 25; i++) {
-        const f = document.getElementById('m-flip') || document.querySelector('.m-flip');
-        if (!f || f.hidden || f.offsetParent === null) return true;
-        await new Promise((r) => setTimeout(r, 200)); } return false; })()`);
-      log(`  · 局中截图前置：身份牌 ${flipTried}，遮罩${flipGone ? '已收起' : '仍在（5s 内没翻过去，如实记录）'}`);
+      check('P5：真实点击手机身份背面', await b.realClick('#m-flip-card') === 'OK');
+      await waitExpr('P5：手机身份已揭示且确认按钮可见', `state.roleRevealed === true && document.getElementById('m-flip-done')?.getBoundingClientRect().height > 0`, { timeout: 5000 });
+      const revealedSkin = await b.eval(`(() => { const r = document.querySelector('#m-flip-card .flip-front .r3-shell')?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : []; })()`);
+      check('新卡框：手机揭示后正背面尺寸一致', JSON.stringify(revealedSkin) === JSON.stringify(mSkin.backSize), JSON.stringify({ back: mSkin.backSize, front: revealedSkin }));
+      check('P5：真实点击手机记住身份', await b.realClick('#m-flip-done') === 'OK');
+      await waitExpr('P5：手机身份浮层已关闭再拍局中截图', `document.getElementById('m-flip')?.classList.contains('hidden')`, { timeout: 5000 });
       // 横幅等空档：等不到就如实记录，**不判失败** —— 横幅按时间出现，把它当硬判据只会让 run 变脆。
       const flashGone = await b.eval(`(async () => { for (let i = 0; i < 60; i++) {
         if (!document.querySelector('.m-flash')) return true;
@@ -3875,46 +3993,42 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       // FIX-18：原来是固定 sleep(500)，改成等到齿轮弹层的条目渲染出来
       await waitExpr('P5 手机端：齿轮弹层条目已渲染', `document.querySelectorAll('#m-modal .gear-item').length > 0`, { timeout: 5000 });
       /**
-       * 齿轮里那条「设置」入口的定位：**按共享徽记**（icons.js 的 settings → `<use href="#wwIcSettings">`），
-       * 不按 textContent 逐字比字形。A2 把两端导航/操作图标统一成 SVG 之后，该条由 `'⚙ 设置'`
-       * 变成 `icoLabel('settings', '设置')`：textContent 里只剩「设置」（徽记是 <svg>，不出文字）。
-       *
-       * 判据（比原来更强，不是放宽）：
-       *   ① 必须**恰好有一条**齿轮项带 settings 徽记（`<use>` 指向同一份定义的 #wwIcSettings）；
-       *   ② 该条的文案（剥掉徽记后）**逐字等于**「设置」—— 多一个字都判红。
-       * 为什么 ② 不能松：这条断言原本守的是"设置入口不得谎报能改接口/模型/节奏"。
-       * 写成 `设置（可改接口/模型）` 会立刻被 ② 抓住；写成别的入口不叫"设置"会被 ① 抓住。
+       * B1f: the gear opens the single in-match settings panel directly.
+       * Model and appearance have separate semantic keys; compare the active language,
+       * keep the shared SVG assertion and reject duplicate or dead legacy entries.
        */
       const gearSettings = await b.eval(`(() => {
         const rows = [...document.querySelectorAll('#m-modal .gear-item')];
-        const hits = rows.filter((x) => {
-          const u = x.querySelector('svg.ww-icon use');
-          return !!u && (u.getAttribute('href') || u.getAttribute('xlink:href')) === '#wwIcSettings';
-        });
-        const row = hits[0] || null;
+        const hits = key => rows.filter(x => x.dataset.i18n === key);
+        const model = hits('game.connectionAction')[0];
+        const u = model && model.querySelector('svg.ww-icon use');
         return {
-          n: hits.length,
-          label: row ? row.textContent.replace(/\\s+/g, ' ').trim() : null,
-          hasIcon: !!(row && row.querySelector('svg.ww-icon use')),
-          labels: rows.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()),
+          n: hits('game.connectionAction').length, appearance: hits('settings.appearance').length,
+          label: model ? model.textContent.replace(/\\s+/g, ' ').trim() : null,
+          expected: I18N.t('game.connectionAction'), title: (document.querySelector('#m-modal h3') || {}).textContent,
+          expectedTitle: I18N.t('home.setupNav'),
+          hasIcon: !!u && (u.getAttribute('href') || u.getAttribute('xlink:href')) === '#wwIcSettings',
+          labels: rows.map(x => x.textContent.trim()),
         };
       })()`);
-      check('手机端齿轮：设置入口带共享徽记（#wwIcSettings，不是文本字形）', gearSettings.n === 1 && gearSettings.hasIcon === true,
-        `命中 ${gearSettings.n} 条｜全部条目=${JSON.stringify(gearSettings.labels)}`);
-      check('手机端齿轮：设置入口不再谎报"可改接口/模型/节奏"（文案逐字等于「设置」）',
-        gearSettings.label === '设置', `实测文案=${JSON.stringify(gearSettings.label)}｜全部条目=${JSON.stringify(gearSettings.labels)}`);
-      await b.eval(`(() => { const t = [...document.querySelectorAll('#m-modal .gear-item')].find((x) => { const u = x.querySelector('svg.ww-icon use'); return !!u && (u.getAttribute('href') || u.getAttribute('xlink:href')) === '#wwIcSettings'; }); if (t) t.click(); })()`);
+      check('手机端齿轮：模型入口唯一且带共享设置徽记', gearSettings.n === 1 && gearSettings.hasIcon === true,
+        JSON.stringify(gearSettings));
+      check('手机端齿轮：直接进入当前语言的设置，模型/外观入口各一份',
+        gearSettings.label === gearSettings.expected && gearSettings.title === gearSettings.expectedTitle && gearSettings.appearance === 1,
+        JSON.stringify(gearSettings));
       // FIX-18：原来是固定 sleep(500)，改成等到"本局信息"面板真的渲染出来
       await waitExpr('P5 手机端：对局内设置面板已渲染（含本局信息行）', `document.querySelectorAll('#m-modal .setinfo .set-row').length >= 3`, { timeout: 5000 });
       const setPanel = await b.eval(`(() => ({
         rows: [...document.querySelectorAll('#m-modal .setinfo .set-row')].map((r) => r.textContent.trim()),
         controls: document.querySelectorAll('#m-modal .gear-item, #m-modal .btn').length,
         hint: (document.querySelector('#m-modal .hint') || {}).textContent || '',
-        home: !!([...document.querySelectorAll('#m-modal button')].find((x) => /去首页改/.test(x.textContent))),
+        connection: !!document.querySelector('#m-modal [data-i18n="game.connectionAction"]'),
       }))()`);
-      check('手机端对局内设置：显示本局信息（对局/进度/存活/身份）', setPanel.rows.length >= 3 && /第 \d+ 天/.test(setPanel.rows.join(' ')), JSON.stringify(setPanel.rows));
+      const expectedProgress = await b.eval(`I18N.t('game.day', { n: state.view.day }) + ' · ' + window.WWContentLocale.phase(state.view.phase, PHASE_LABEL, I18N.getLocale())`);
+      check('手机端对局内设置：显示本局信息及当前真实天数和阶段',
+        setPanel.rows.length >= 3 && setPanel.rows.some(row => row.includes(expectedProgress)), JSON.stringify(setPanel.rows));
       check('手机端对局内设置：入口可用（≥5 个控件）', setPanel.controls >= 5, `控件=${setPanel.controls}`);
-      check('手机端对局内设置：说明为何局中改不了并给出回首页改的真路', /开局时/.test(setPanel.hint) && setPanel.home, `home=${setPanel.home} hint="${setPanel.hint.slice(0, 24)}"`);
+      check('手机端对局内设置：说明原局配置固定并给出设备设置真路', /开局时/.test(setPanel.hint) && setPanel.connection, `connection=${setPanel.connection} hint="${setPanel.hint.slice(0, 24)}"`);
       // 真机反馈"点开只有一条线"：弹层高度曾完全靠 flex 推导，父级 auto 高度时可能算成 0。
       // 这里量真实高度，塌了就红。
       const setH = await b.eval(`(() => { const m = document.querySelector('#m-modal .modal'); return m ? Math.round(m.getBoundingClientRect().height) : -1; })()`);
@@ -3924,49 +4038,45 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const setKids = await b.eval(`document.querySelectorAll('#m-modal .modal .modal').length`);
       check('手机端弹层：不得出现 .modal 套 .modal', setKids === 0, `嵌套层数=${setKids}`);
       await b.shot(path.join(SHOTS, '13b-mobile-gear-settings.png'));
-      await b.eval(`document.getElementById('m-modal').innerHTML = ''`);
+      await b.pressKey('Escape');
+      await waitExpr('P5：设置弹窗已按正常路径关闭（不直接擦 DOM）', `document.getElementById('m-modal')?.children.length === 0`, { timeout: 5000 });
 
       // FIX-07（手机端续）：笔记页 → 点座位 3 → 底部弹层的「清除」→ 服务端座位键必须真的消失
-      await b.click('#m-tabbtn-notes');
+      check('FIX-07 手机端：真实点击笔记页签', await b.realClick('#m-tabbtn-notes') === 'OK');
       // FIX-18：原来是固定 sleep(700)，改成等到笔记页真的列出座位 3（行有真实高度）
       await waitExpr('FIX-07 手机端：笔记页已列出座位 3 的行',
-        `[...document.querySelectorAll('#m-notes-list > *')].some((r) => /3\\s*号/.test(r.textContent) && r.getBoundingClientRect().height > 20)`, { timeout: 6000 });
+        `(() => { const r = document.querySelector('#m-notes-list .m-note-row[data-seat="3"]'); return !!r && r.getBoundingClientRect().height >= 48; })()`, { timeout: 6000 });
       const mNoteRow = await b.eval(`(() => {
-        const row = [...document.querySelectorAll('#m-notes-list > *')].find((r) => /3\\s*号/.test(r.textContent));
+        const row = document.querySelector('#m-notes-list .m-note-row[data-seat="3"]');
         if (!row) return null;
         const r = row.getBoundingClientRect();
         return { text: row.textContent.replace(/\\s+/g, ' ').trim().slice(0, 24), h: Math.round(r.height) };
       })()`);
       check('FIX-07 手机端前置：笔记页列出座位 3（行有真实高度）',
-        !!mNoteRow && mNoteRow.h > 20, JSON.stringify(mNoteRow));
-      await b.eval(`(() => { const row = [...document.querySelectorAll('#m-notes-list > *')].find((r) => /3\\s*号/.test(r.textContent)); row?.click(); })()`);
+        !!mNoteRow && mNoteRow.h >= 48, JSON.stringify(mNoteRow));
+      check('FIX-07 手机端：真实点击座位 3 的笔记按钮（不点击外层列表容器）',
+        await b.realClick('#m-notes-list .m-note-row[data-seat="3"]') === 'OK');
       // FIX-18：原来是固定 sleep(800)，改成等到底部弹层的「清除」键真的出现在 DOM 里
       await waitExpr('FIX-07 手机端：座位 3 的标注弹层已打开（出现「清除」键）',
-        `[...document.querySelectorAll('#m-sheet .btn')].some((x) => x.textContent.trim() === '清除')`, { timeout: 6000 });
+        `(() => { const x = document.querySelector('#m-sheet .note-editor-actions .btn.danger'); return !!x && x.textContent.trim() === I18N.t('notes.clear') && x.getBoundingClientRect().height >= 48; })()`, { timeout: 6000 });
       const mClearBtn = await b.eval(`(() => {
-        const btn = [...document.querySelectorAll('#m-sheet .btn')].find((x) => x.textContent.trim() === '清除');
+        const btn = document.querySelector('#m-sheet .note-editor-actions .btn.danger');
         if (!btn) return null;
         const r = btn.getBoundingClientRect();
         return { h: Math.round(r.height), w: Math.round(r.width), zero: btn.disabled };
       })()`);
       check('FIX-07 手机端前置：座位 3 的标注弹层打开了「清除」键（可点、非 0 尺寸）',
-        !!mClearBtn && mClearBtn.h > 20 && mClearBtn.w > 20 && mClearBtn.zero === false, JSON.stringify(mClearBtn));
-      // 本次桌面改动（web/style.css 的 .chip：36 → --h-ctl-min=40）对**手机端**的影响，顺手如实量一次。
-      // 事实（静态可查）：web/m/m.css 里**根本没有** .chip 的 min-height 规则 ⇒ 手机端这批 .chip
-      // 一直吃的就是 style.css 那条共享规则（改前 36）。所以这次改动对手机端是**放大**（36 → 40），
-      // 不可能覆盖/缩小任何手机端下限；而量出来的 40 仍然**低于** §3 的移动触区 48 ——
-      // 这是 M1 遗留的**手机端**缺口（改前更差），修它必须动 web/m/m.css（不属本次独占文件）。
-      // 按计划书第 52 行：量不到达标就如实记录，不写恒真断言冒充覆盖。
+        !!mClearBtn && mClearBtn.h >= 48 && mClearBtn.w >= 48 && mClearBtn.zero === false, JSON.stringify(mClearBtn));
+      // 共享编辑器也必须满足手机触区；只认实际尺寸，不从旧 CSS 注释推断当前缺口。
       const mChipGeo = await b.eval(`(() => {
         const xs = [...document.querySelectorAll('#m-sheet .chip')];
         const hs = xs.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10);
         return { n: xs.length, min: hs.length ? Math.min(...hs) : -1, max: hs.length ? Math.max(...hs) : -1 };
       })()`);
-      log(`· §3 触点门禁（手机端·已知缺口）：标注弹层 #m-sheet 里的 .chip 实测 h=${mChipGeo.min}~${mChipGeo.max}`
-        + `（共 ${mChipGeo.n} 个，吃 style.css 的 .chip；改前 36、现 40，仍 < 48）`
-        + '—— 需 m.css 补容器级 48px 下限（.chip.av-chip 那条 48 不受影响，见手机头像段断言）');
+      check('§3 触点门禁：手机笔记编辑器全部判断与身份候选按钮实测高度 ≥48',
+        mChipGeo.n >= 10 && mChipGeo.min >= 48, JSON.stringify(mChipGeo));
       const mSeatBefore = await b.eval(`Object.prototype.hasOwnProperty.call(state.anno.seats || {}, '3')`);
-      await b.eval(`[...document.querySelectorAll('#m-sheet .btn')].find((x) => x.textContent.trim() === '清除')?.click()`);
+      check('FIX-07 手机端：真实点击清除按钮', await b.realClick('#m-sheet .note-editor-actions .btn.danger') === 'OK');
       // FIX-18：原来是固定 sleep(1400)，改成等到清除真的落地（内存里座位键消失，且不出现错误行）
       await waitExpr('FIX-07 手机端：清除标注已落地（内存座位键消失）',
         `!Object.prototype.hasOwnProperty.call(state.anno.seats || {}, '3')`, { timeout: 8000 });
@@ -3978,7 +4088,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         mSeatBefore === true && !Object.prototype.hasOwnProperty.call(mseats, '3') && mSeatAfter.seat === false && mSeatAfter.err === '',
         `清除前 seat=${mSeatBefore} 清除后 内存=${mSeatAfter.seat} 服务端=${JSON.stringify(mseats)} 错误行="${mSeatAfter.err}"`);
       await b.shot(path.join(SHOTS, '13e-mobile-annotation-cleared.png'));
-      await b.eval(`document.getElementById('m-sheet').innerHTML = ''`);
+      await waitExpr('FIX-07 手机端：保存后笔记弹层按正常路径关闭',
+        `document.getElementById('m-sheet').children.length === 0`, { timeout: 5000 });
       // 结算后总结（用户反馈"手机端结束后什么都没有"）：终止本局 → 自动弹总结 → 逐项核对。
       await api('POST', `/api/games/${g4.gameId}/terminate`, { token: g4.playerToken });
       // FIX-18：原来是固定 sleep(2200)（自动弹出有 600ms 延迟 + 拉一次 /api/stats），
@@ -3986,6 +4097,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       await waitExpr('P5 手机端：结算总结弹层已自动弹出',
         `(() => { const m = document.getElementById('m-modal'); return !!m && /本局总结/.test(m.textContent || '') && m.querySelectorAll('.set-row').length >= 4; })()`,
         { timeout: 10000, interval: 200 });
+      await waitExpr('手机端总结：经验池读取已结束（不把加载状态当作结果）',
+        `!!document.querySelector('#m-modal [data-i18n="game.expCount"], #m-modal [data-i18n="game.expEmpty"]')`, { timeout: 6000 });
       const sum = await b.eval(`(() => {
         const m = document.getElementById('m-modal');
         const txt = (m && m.textContent) || '';
@@ -3993,7 +4106,8 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           title: ((m || {}).querySelector ? (m.querySelector('.mtitle') || {}).textContent : '') || '',
           rows: [...((m || {}).querySelectorAll ? m.querySelectorAll('.set-row') : [])].map((r) => r.textContent.trim()),
           truth: /终局真相/.test(txt),
-          exp: /跨局经验池/.test(txt),
+          expKey: document.querySelector('#m-modal [data-i18n="game.expCount"], #m-modal [data-i18n="game.expEmpty"]')?.dataset.i18n,
+          expText: document.querySelector('#m-modal [data-i18n="game.expCount"], #m-modal [data-i18n="game.expEmpty"]')?.textContent || '',
           review: !!document.querySelector('#m-review-box'),
           text: txt.slice(0, 160),
         };
@@ -4001,7 +4115,12 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('手机端结算后自动弹出本局总结', /本局总结/.test(sum.title), `标题="${sum.title}"`);
       check('手机端总结：给出结果/天数/身份/评分等本局信息', sum.rows.length >= 4, JSON.stringify(sum.rows.slice(0, 6)));
       check('手机端总结：含终局真相与 AI 复盘入口', sum.truth && sum.review, `真相=${sum.truth} 复盘框=${sum.review}`);
-      check('手机端总结：呈现"AI 越玩越强"（跨局经验池）', sum.exp, sum.text.slice(0, 90));
+      const lessonStats = await api('GET', '/api/stats');
+      const lessonCount = Object.values(lessonStats.body?.experiences || {}).reduce((n, x) => n + Math.max(0, Number(x) || 0), 0);
+      check('手机端总结：经验池状态与服务端一致，试玩或手动终止不虚报积累',
+        lessonStats.code === 200 && sum.expKey === (lessonCount ? 'game.expCount' : 'game.expEmpty')
+          && (lessonCount ? sum.expText.includes(String(lessonCount)) : /仍为空/.test(sum.expText)),
+        `服务端教训数=${lessonCount} UI=${sum.expKey} ${sum.expText}`);
       const sumH = await b.eval(`(() => { const m = document.querySelector('#m-modal .modal'); return m ? Math.round(m.getBoundingClientRect().height) : -1; })()`);
       check('手机端总结：弹层有实际高度（不是塌成一条线）', sumH >= 200, `高度=${sumH}px`);
       // 验收发现的缺陷回归：score.details 是字符串数组（src/engine/score.js:26），
@@ -4073,7 +4192,14 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       checkGeometry('第 83 行 320×568：首页上的当前档案头像可见、非零尺寸（M1 自定义头像的展示位）', mAvatar320, { minW: 16, minH: 16 });
       const mSw320 = await b.eval('document.documentElement.scrollWidth');
       check('第 83 行 320×568：首页在 320 宽下没有横向溢出', mSw320 <= 321, `scrollWidth=${mSw320}`);
-      // 板子卡片：标题文字不得压进右上角人数角标。320×568 实测压过字 —— 让位只留 30px，而角标实际宽约 36px
+      await b.shot(path.join(SHOTS, '15-320x568-mobile-home.png'));
+      // 大厅已不放板子列表；进入真实开局第 2 步后再量卡片，不量隐藏 DOM 的零尺寸。
+      check('截图矩阵：真实点击开始新局进入模式准备', await b.realClick('#m-play-new') === 'OK');
+      await waitExpr('截图矩阵：320 小屏模式准备可见', `document.getElementById('m-setup')?.dataset.stage === 'mode'`, { timeout: 4000 });
+      check('截图矩阵：真实点击模式准备下一步', await b.realClick('#m-mode-next') === 'OK');
+      await waitExpr('截图矩阵：320 小屏板子列表可见',
+        `document.getElementById('m-setup')?.dataset.stage === 'board' && document.querySelector('.m-board-card')?.getBoundingClientRect().height >= 48`, { timeout: 4000 });
+      // 标题与人数可横排或上下排；按实际二维文字范围检测相交，不能用整块 h3 的盒子代替文字。
       // （15px 字×2 位 + 8px×2 内边距 + 2px 边框），标题一折行就压上去。
       // 这里量的是**最后一行文字的真实右缘**（Range.getClientRects），不是 h3 的盒宽：盒宽含让位内边距，
       // 既量不出压字、也无法反映"文字有没有真的躲开"。留 1px 容差应对子像素。
@@ -4084,26 +4210,31 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
           const rg = document.createRange(); rg.selectNodeContents(h);
           const rects = [...rg.getClientRects()].filter((x) => x.width > 0 && x.height > 0);
           const textRight = rects.length ? Math.max(...rects.map((x) => x.right)) : null;
-          out.push({ t: (h.textContent || '').trim().slice(0, 10), textRight: textRight === null ? null : Math.round(textRight * 10) / 10, badgeLeft: Math.round(sr.left * 10) / 10, badgeW: Math.round(sr.width * 10) / 10, lines: rects.length });
+          const overlap = rects.some(x => x.left < sr.right - 1 && x.right > sr.left + 1 && x.top < sr.bottom - 1 && x.bottom > sr.top + 1);
+          out.push({ t: (h.textContent || '').trim().slice(0, 10), textRight: textRight === null ? null : Math.round(textRight * 10) / 10, badgeLeft: Math.round(sr.left * 10) / 10, badgeW: Math.round(sr.width * 10) / 10, lines: rects.length, overlap });
         } return out; })()`);
-      const badSeats = (mSeats320 || []).filter((x) => x.textRight === null || x.textRight > x.badgeLeft - 1);
-      check('第 83 行 320×568：板子卡片标题不压右上角人数角标（量文字真实右缘 < 角标左缘）',
+      const badSeats = (mSeats320 || []).filter((x) => x.textRight === null || x.badgeW <= 0 || x.overlap);
+      check('第 83 行 320×568：可见板子卡片标题与人数角标不相交（二维真实文字范围）',
         Array.isArray(mSeats320) && mSeats320.length >= 2 && badSeats.length === 0,
         `卡片=${(mSeats320 || []).length} 压字=${badSeats.length} ` + JSON.stringify(badSeats.length ? badSeats : (mSeats320 || [])[0]));
-      await b.shot(path.join(SHOTS, '15-320x568-mobile-home.png'));
+      await b.shot(path.join(SHOTS, '15a-320x568-mobile-boards.png'));
+      check('截图矩阵：真实返回模式准备', await b.realClick('#m-setup-back') === 'OK');
+      await waitExpr('截图矩阵：从板子回到模式准备', `document.getElementById('m-setup')?.dataset.stage === 'mode'`, { timeout: 4000 });
+      check('截图矩阵：真实返回大厅', await b.realClick('#m-setup-back') === 'OK');
+      await waitExpr('截图矩阵：大厅重新可见', `!document.getElementById('m-boards').classList.contains('hidden')`, { timeout: 4000 });
 
-      // 玩家中心（手机端 = 首页档案 chip 点开的底部弹层）：用**真实点击**进入，再做几何判定
-      await b.realClick('#m-profile-chip');
-      await waitExpr('截图矩阵：手机端玩家中心弹层已展开（320×568）', `(() => { const root = document.getElementById('m-sheet'); const panel = root ? root.querySelector('.m-sheet') : null; const r = panel ? panel.getBoundingClientRect() : null; return { ok: !!panel && r.width > 200 && r.height > 100, panelW: r ? Math.round(r.width) : -1, panelH: r ? Math.round(r.height) : -1 }; })()`, { timeout: 8000, interval: 100 });
-      const mSheet320 = await b.probe('#m-sheet .m-sheet');
-      checkGeometry('第 83 行 320×568：手机端玩家中心弹层可见、非零尺寸、中心点未被遮挡（上面那次真实点击点的就是它的入口 chip）', mSheet320, { minW: 200, minH: 100 });
-      const mSheetHead320 = await b.probe('#m-sheet .m-sheet-head');
-      checkGeometry('第 83 行 320×568：玩家中心弹层标题栏非零尺寸（不是塌成一条线）', mSheetHead320, { minW: 80, minH: 16, requireHitSelf: false });
+      check('截图矩阵：真实点击玩家中心入口', await b.realClick('#m-profile-chip') === 'OK');
+      await waitExpr('截图矩阵：独立玩家中心可见（320×568）',
+        `!document.getElementById('m-player').classList.contains('hidden') && document.getElementById('m-pc-manage')?.getBoundingClientRect().height >= 48`, { timeout: 8000 });
+      checkGeometry('第 83 行 320×568：手机独立玩家中心可见、非零尺寸、未被遮挡',
+        await b.probe('#m-player .m-scroll'), { minW: 200, minH: 100 });
+      checkGeometry('第 83 行 320×568：玩家中心页头非零尺寸',
+        await b.probe('#m-player .m-head'), { minW: 80, minH: 16, requireHitSelf: false });
       await b.shot(path.join(SHOTS, '16-320x568-mobile-profile.png'));
 
       await b.setViewport(390, 844, true);
-      await waitCheck('截图矩阵：切回 390×844 后玩家中心弹层仍是同一层（截图前置条件）', async () => await b.eval(
-        `(() => { const panel = document.querySelector('#m-sheet .m-sheet'); const r = panel ? panel.getBoundingClientRect() : null; return { ok: !!r && r.width > 200 && r.height > 100, panelW: r ? Math.round(r.width) : -1 }; })()`), { timeout: 5000, interval: 100 });
+      await waitCheck('截图矩阵：切回 390×844 后独立玩家中心仍可见（截图前置条件）', async () => await b.eval(
+        `(() => { const panel = document.querySelector('#m-player:not(.hidden) .m-scroll'); const r = panel?.getBoundingClientRect(); return { ok: !!r && r.width > 200 && r.height > 100, panelW: r ? Math.round(r.width) : -1 }; })()`), { timeout: 5000, interval: 100 });
       await b.shot(path.join(SHOTS, '17-390x844-mobile-profile.png'));
 
     }
@@ -4134,7 +4265,7 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('§3 触点门禁：首页「角色图鉴」入口实测高度 ≥48', hOnly(cdxBtn) >= 48, `实测 h=${hOnly(cdxBtn)}（w=${cdxBtn.w}）`);
 
       // 底部弹层（#m-sheet 在 #m-app **之外**，不受全局兜底！这正是 44px 真生效的地方）
-      await b.realClick('#m-profile-chip');
+      await openMobileProfileManager();
       // ⚠ 谓词必须**返回布尔**：waitExpr 的外层是 `{ ok: !!(EXPR) }`，所以 IIFE 里 `return { ok: … }`
       //   会恒真 —— 条件不成立也判绿。同一段里真的踩到过：底部弹层没关，后面的图鉴/设置点击
       //   全被它的遮罩挡下（realClick 返回 NOT_CLICKABLE），而两处等待却一直是 ✓。
@@ -4179,6 +4310,10 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         sheetCloseClick === 'OK', `realClick=${sheetCloseClick}`);
       await waitExpr('触点门禁：档案弹层已关闭（#m-sheet 已清空，后续点击不再被遮罩挡下）',
         `document.getElementById('m-sheet').childNodes.length === 0`, { timeout: 5000, interval: 100 });
+      check('§3 触点门禁：关掉管理子流程仍留在独立玩家中心',
+        await b.eval(`!document.getElementById('m-player').classList.contains('hidden')`));
+      check('§3 触点门禁：真实返回大厅后再进入资料页', await b.realClick('#m-player-back') === 'OK');
+      await waitExpr('触点门禁：从玩家中心返回大厅', `!document.getElementById('m-boards').classList.contains('hidden')`, { timeout: 4000 });
 
       // 资料页翻页键（`.cdx-pager button`，m.css:517 是**元素**选择器 (0,1,1)：若按钮不带 .btn 就不吃兜底，
       // 44px 会真生效）。进入方式与真实用户一致：先把入口滚进视口，再真实点击（#m-codex-btn → openCodex）。
@@ -4200,10 +4335,26 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
         // 「恒真和宽容断言清理后只能收缩基线」：恒真断言会污染断言集合，等于假覆盖。
         log('· §3 触点门禁：资料页首层无翻页键（该状态量测不适用）—— 属已知覆盖缺口');
       }
-      // 中部弹窗（#m-modal 同样在 #m-app **之外**，index.html:213）—— 经由首页设置入口打开。
-      // 这是 ② 报告的 §6.2 发现处：这里的 `.btnrow .btn` 实测 40、`.btn.primary` 实测 44（都低于 §3）。
-      // 旧版只留了一条 · 信息行（"此刻无 .btnrow 按钮，该状态量测不适用"）—— 而它其实**一直**量不到，
-      // 根因就是上面那层没关的底部弹层。下面把这个状态真的驱出来，那条信息行由这几条断言取代。
+      // 中部弹窗仍独立验收：由资料卡进入真实详情，不把已迁移成独立页的设置当作旧弹窗。
+      const detailCard = await b.probe('#m-codex .cdx-card', { scroll: true });
+      checkGeometry('§3 触点门禁：图鉴详情入口可见、未被遮挡', detailCard, { minW: 48, minH: 48 });
+      check('§3 触点门禁：真实点击资料卡打开中部详情', await b.realClick('#m-codex .cdx-card') === 'OK');
+      await waitExpr('触点门禁：资料详情弹窗的操作按钮已渲染',
+        `document.querySelector('#m-modal .modal .cdx-actions .btn')?.getBoundingClientRect().height >= 48`, { timeout: 5000 });
+      const detailButtons = await b.eval(`(() => {
+        const nodes = [...document.querySelectorAll('#m-modal .modal .cdx-actions .btn')];
+        return nodes.map(node => ({ text: node.textContent.trim(), height: node.getBoundingClientRect().height }));
+      })()`);
+      check('§3 触点门禁：中部资料弹窗全部操作按钮实测高度 ≥48（不受 #m-app 兜底）',
+        detailButtons.length === 2 && detailButtons.every(x => x.height >= 48), JSON.stringify(detailButtons));
+      checkGeometry('§3 触点门禁：中部弹窗首个操作按钮可见、命中自身、未被遮挡',
+        await b.probe('#m-modal .modal .cdx-actions .btn', { scroll: true }), { minW: 48, minH: 48 });
+      const modalKidsBefore = await b.eval(`document.getElementById('m-modal').childNodes.length`);
+      const modalCloseClick = await b.realClick('#m-modal .modal > .btn');
+      check('§3 触点门禁：中部详情弹窗能按真实关闭键返回（关闭前确实已打开）',
+        modalKidsBefore > 0 && modalCloseClick === 'OK', `关闭前子节点=${modalKidsBefore} realClick=${modalCloseClick}`);
+      await waitExpr('触点门禁：详情弹窗已关闭且底下仍为图鉴页',
+        `document.getElementById('m-modal').children.length === 0 && !document.getElementById('m-codex').classList.contains('hidden')`, { timeout: 5000 });
       // 先记下"资料页确实是开着的"：否则点击返回键的 ✗ 与"已隐藏"的 ✓ 会互相抵消成假绿
       // （RV-5 实测：把上面关弹层的步骤删掉后，codex 压根没打开，"已隐藏"却照样 ✓）。
       const codexOpenBefore = await b.eval(`!document.getElementById('m-codex').classList.contains('hidden')`);
@@ -4217,35 +4368,37 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const openSettingsClick = await b.realClick('#m-settings-btn');
       check('§3 触点门禁：首页「设置」入口的真实鼠标点击确实落在它身上（被别的层挡住就判红）',
         openSettingsClick === 'OK', `realClick=${openSettingsClick}`);
-      await waitExpr('触点门禁：手机端设置弹窗已打开（.btnrow 已渲染出真实几何）',
-        `(() => { const m = document.querySelector('#m-modal .modal-mask'); const x = document.querySelector('#m-modal .modal .btnrow .btn'); const r = x ? x.getBoundingClientRect() : null; return !!m && !!r && r.height > 0; })()`,
-        { timeout: 8000, interval: 100 });
+      await waitExpr('触点门禁：手机独立设置分类页已打开',
+        `!document.getElementById('m-settings').classList.contains('hidden') && document.querySelector('[data-mobile-settings="model"]')?.getBoundingClientRect().height >= 48`, { timeout: 5000 });
+      check('§3 触点门禁：真实点击模型与连接分类', await b.realClick('[data-mobile-settings="model"]') === 'OK');
+      await waitExpr('触点门禁：模型设置子页实际按钮已渲染',
+        `document.querySelector('#m-settings-detail #ms-save')?.getBoundingClientRect().height >= 52`, { timeout: 8000 });
       // 全族实测：一次取回全部 `.btnrow .btn` 的高度（不只看第一个），任何一个低于 48 都判红。
       const rowGeo = await b.eval(`(() => {
-        const xs = [...document.querySelectorAll('#m-modal .modal .btnrow .btn')];
+        const xs = [...document.querySelectorAll('#m-settings-detail .ng-model-actions .btn')];
         const hs = xs.map((e) => Math.round(e.getBoundingClientRect().height * 10) / 10);
         return { n: xs.length, min: hs.length ? Math.min(...hs) : -1, max: hs.length ? Math.max(...hs) : -1,
           texts: xs.map((e) => e.textContent.replace(/\\s+/g, ' ').trim()) };
       })()`);
-      check('§3 触点门禁：中部弹窗 .btnrow 全部按钮实测高度 ≥48（#m-modal 在 #m-app 之外）',
+      check('§3 触点门禁：模型设置独立页全部操作按钮实测高度 ≥48',
         rowGeo.n >= 2 && rowGeo.min >= 48,
         `按钮数=${rowGeo.n} 最小高=${rowGeo.min} 最大高=${rowGeo.max} 文案=${JSON.stringify(rowGeo.texts)}`);
       // 几何四联（§11.3）：可见 + 非零尺寸 + 中心点在视口内且被 elementFromPoint 命中它自己（未被遮挡）。
       // scroll:true —— 设置弹层正文内部滚动，按钮在正文末尾，不滚过去量到的是视口外的坐标（假红）。
-      const modalRowBtn = await b.probe('#m-modal .modal .btnrow .btn', { scroll: true });
-      checkGeometry('§3 触点门禁：中部弹窗 .btnrow 首个按钮可见、非零尺寸、中心点命中自身、未被遮挡',
+      const modalRowBtn = await b.probe('#m-settings-detail #ms-test', { scroll: true });
+      checkGeometry('§3 触点门禁：模型设置测试按钮可见、非零尺寸、命中自身、未被遮挡',
         modalRowBtn, { minW: 40, minH: 48 });
-      const modalPrimary = await b.probe('#m-modal .modal .btnrow .btn.primary', { scroll: true });
-      checkGeometry('§3 触点门禁：中部弹窗主确认键（.btnrow .btn.primary）可见、命中自身、实测 ≥52（§3 主操作档）',
+      const modalPrimary = await b.probe('#m-settings-detail #ms-save', { scroll: true });
+      checkGeometry('§3 触点门禁：模型设置主保存键可见、命中自身、实测 ≥52',
         modalPrimary, { minW: 40, minH: 52 });
       // 收尾：按真实路径关掉弹窗（✕ → closeModalTop），不把一层弹窗留给后面的段落。
       // 同样先确认弹窗**开着**（关闭前有子节点）：不然"本来就没开"也会让"已清空"判绿（RV-5 实测踩到过）。
-      const modalKidsBefore = await b.eval(`document.getElementById('m-modal').childNodes.length`);
-      const modalCloseClick = await b.realClick('#m-modal .mhead .btn');
-      check('§3 触点门禁：中部弹窗能按真实路径关掉（✕；关闭前弹窗确实是开着的）',
-        modalKidsBefore > 0 && modalCloseClick === 'OK', `关闭前子节点=${modalKidsBefore} realClick=${modalCloseClick}`);
-      await waitExpr('触点门禁：中部弹窗已关闭（#m-modal 已清空）',
-        `document.getElementById('m-modal').childNodes.length === 0`, { timeout: 5000, interval: 100 });
+      check('§3 触点门禁：模型子页按真实返回键回分类页', await b.realClick('#m-settings-back') === 'OK');
+      await waitExpr('触点门禁：模型子页退出后分类列表恢复',
+        `!document.getElementById('m-settings-menu').hidden && document.getElementById('m-settings-detail').hidden`, { timeout: 5000 });
+      check('§3 触点门禁：设置分类页按真实返回键回大厅', await b.realClick('#m-settings-back') === 'OK');
+      await waitExpr('触点门禁：设置整个子流程关闭、大厅可见、无残余弹窗',
+        `!document.getElementById('m-boards').classList.contains('hidden') && document.getElementById('m-settings').classList.contains('hidden') && document.getElementById('m-modal').children.length === 0`, { timeout: 5000 });
       // 覆盖缺口（如实记录，不假装覆盖）：`#m-flip-done`（翻牌页主确认，44）只在牌面揭示那一刻出现，
       // 时序不可控，本段不冒充已覆盖；由 ② 的探针与 test/css.test.js 的守卫表负责。
       // 仍然未在此量测的两处（如实记录，不假装覆盖）：`.m-dialog .btnrow .btn`（局内行动对话框的按钮族：

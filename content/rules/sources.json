@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-10-01",
+  "coverage": "公开资料可证集合；不是当前客户端全量目录或完整裁判规则",
+  "sources": [
+    {"id":"cards","title":"官网引用卡牌数据","url":"https://langrensha.res.netease.com/pc/gw/20190509150909/js/kapaiData_02806e2.js","scope":"44 个基础身份、警长及公开技能简介；不证明当前开放状态"},
+    {"id":"classic2017","title":"基础规则介绍","url":"https://langrensha.com/wanfa/guize/2017/10/18/26899_719311.html","scope":"历史基础板、10/12 人暗牌；含明显文字笔误，不能直接照抄全部配置"},
+    {"id":"league2026","title":"2026 英雄联赛规则","url":"https://langrensha.com/20260710/31012_1307230.html","scope":"当季赛事板型池与组成，不是全部技能交互裁判书"},
+    {"id":"arena2025","title":"门派联盟擂台赛规则","url":"https://langrensha.com/20250530/31015_1237611.html","scope":"19 个赛事板型名称，不代表客户端全量"},
+    {"id":"arena2024","title":"赛事板型配置","url":"https://langrensha.com/saishiBanner/menpaisai/20241230/31048_1199212.html","scope":"纯白夜影、恶夜骑士等赛事组成"},
+    {"id":"final2025","title":"2025 总决赛规则","url":"https://langrensha.com/20250902/31012_1257316.html","scope":"暗夜星辰组成及觉醒狼美人、觉醒猎人名称"},
+    {"id":"awaken2022","title":"觉醒之夜上线","url":"https://langrensha.com/news/official/20221102/26904_1050315.html","scope":"觉醒愚者、夜之贵族与板型组成"},
+    {"id":"scent2023","title":"寻香识命上线","url":"https://langrensha.com/news/official/20230302/26904_1076159.html","scope":"觉醒预言家、寻香魅影与板型组成"},
+    {"id":"girl2024","title":"觉醒孤独少女上线","url":"https://langrensha.com/news/official/20240305/26904_1141616.html","scope":"正文 3 月 6 日、3 月 7 日上线；普通与觉醒不合并"},
+    {"id":"witch2024","title":"觉醒女巫上线","url":"https://langrensha.com/news/official/20240805/26904_1171626.html","scope":"正文 8 月 2 日、8 月 3 日上线；进阶场组成与娱乐场人数"},
+    {"id":"dream2026","title":"觉醒摄梦人更新预告","url":"https://langrensha.com/news/update/20260402/26905_1294456.html","scope":"仅预告证据，不认定最终技能和正式开放状态"},
+    {"id":"knight2026","title":"觉醒骑士公告","url":"https://langrensha.com/news/activity/20260811/26906_1310699.html","scope":"觉醒骑士技能简介、觉醒守卫在板型中获证"},
+    {"id":"wolfplan2026","title":"狼王计划公告","url":"https://langrensha.com/news/activity/20260811/26906_1310700.html","scope":"活动身份与组成，需专属技能规格"},
+    {"id":"love2026","title":"千年之恋公告","url":"https://langrensha.com/news/activity/20260723/26906_1308881.html","scope":"白蛇预言家、许仙寻香魅影，第三方联动变体"},
+    {"id":"cat2026","title":"贪吃猫玩法公告","url":"https://langrensha.com/news/activity/20260601/26906_1302388.html","scope":"8 人娱乐模式、帮凶与限轮胜负"},
+    {"id":"salon2026","title":"沙龙之夜公告","url":"https://langrensha.com/news/official/20260306/26904_1289873.html","scope":"12 人暗牌、特殊身份组成，不套普通屠边"},
+    {"id":"party2026","title":"连连看及闹闹派对返场","url":"https://langrensha.com/news/official/20260210/26904_1286431.html","scope":"连连看 6 寻香魅影 / 4 猎魔人；闹闹派对名称"},
+    {"id":"cupid2026","title":"丘比特奇缘公告","url":"https://langrensha.com/news/activity/20260924/26906_1314977.html","scope":"当期活动，不等同旧爱神局；竞拍之夜不计传统板型"},
+    {"id":"newmoon2025","title":"率土之滨联动公告","url":"https://langrensha.com/news/activity/20250813/26906_1253580.html","scope":"新月事件机制；完整事件及牌库待核"},
+    {"id":"sun2022","title":"猎日逐光上线","url":"https://langrensha.com/news/official/20220720/26904_1031764.html","scope":"猎日逐光组成"},
+    {"id":"animals2021","title":"动物梦境上线","url":"https://langrensha.com/news/official/20211021/26904_980680.html","scope":"正式板型名称，完整分配本轮待核"},
+    {"id":"admirer2020","title":"暗恋者上线公告","url":"https://langrensha.com/news/official/20200227/26904_866138.html","scope":"首夜单向绑定；与孤独少女对应仅支持别名，不证明全部现行交互"},
+    {"id":"magician2017","title":"魔术师上线公告","url":"https://langrensha.com/news/official/2017/12/06/26904_728023.html","scope":"正式上线，不证明完整板型及当前开放状态"}
+  ]
+}

@@ -128,6 +128,68 @@ test('注册脚本：controllerchange 不得无条件重载（首次安装会自
   assert.match(pwa, /wantReload = true/, '"立即刷新"按钮必须先置位再发 SKIP_WAITING');
 });
 
+test('existing offline and update banners follow a later profile language change without reloading', async () => {
+  const nodes = []; const events = new Map();
+  const element = (tagName) => {
+    const attrs = new Map(); const handlers = new Map();
+    const node = { tagName: tagName.toUpperCase(), children: [], hidden: false, textContent: '',
+      setAttribute: (key, value) => attrs.set(key, value), getAttribute: key => attrs.get(key) || null,
+      addEventListener: (key, fn) => handlers.set(key, fn),
+      appendChild(child) { this.children.push(child); }, remove() { this.removed = true; },
+      click() { handlers.get('click')?.(); }, attrs };
+    nodes.push(node); return node;
+  };
+  const document = { readyState: 'complete', documentElement: { dataset: {} }, body: element('body'),
+    addEventListener() {}, getElementById: id => nodes.find(n => n.id === id && !n.removed) || null,
+    querySelectorAll: selector => {
+      const attr = /^\[([^\]]+)\]$/.exec(selector)?.[1];
+      return attr ? nodes.filter(n => n.attrs.has(attr) && !n.removed) : [];
+    }, createElement: element };
+  let reloads = 0; const messages = [];
+  const reg = { waiting: { postMessage: message => messages.push(message) }, addEventListener() {} };
+  const sandbox = { console, document, localStorage: null,
+    navigator: { language: 'zh-CN', onLine: false,
+      serviceWorker: { controller: {}, register: async () => reg, addEventListener: (key, fn) => events.set(key, fn) } },
+    location: { protocol: 'http:', reload: () => { reloads++; } }, addEventListener: (key, fn) => events.set(key, fn) };
+  sandbox.window = sandbox; vm.createContext(sandbox);
+  for (const source of ['shared/locale-state.js', 'i18n.js', 'pwa.js']) vm.runInContext(read(source), sandbox, { filename: source });
+  events.get('load')(); await Promise.resolve();
+  const offline = document.getElementById('offline-banner');
+  const update = document.getElementById('sw-update'); const button = update.children[0];
+  assert.equal(offline.hidden, false);
+  assert.match(offline.textContent, /已断网/);
+  assert.match(button.textContent, /新版本/);
+  sandbox.I18N.setLang('en-US', document);
+  assert.equal(offline.textContent, sandbox.I18N.t('pwa.offline'));
+  assert.equal(button.textContent, sandbox.I18N.t('pwa.update'));
+  assert.doesNotMatch(offline.textContent + button.textContent, /\p{Script=Han}/u);
+  assert.strictEqual(document.getElementById('sw-update').children[0], button, 'language changes must not rebuild the action');
+  events.get('controllerchange')(); assert.equal(reloads, 0);
+  button.click(); assert.equal(messages.length, 1); assert.equal(messages[0].type, 'SKIP_WAITING');
+  events.get('controllerchange')(); assert.equal(reloads, 1);
+});
+
+test('actual update prompt Later action dismisses without reloading, requesting activation or removing offline status', () => {
+  const nodes = [], messages = [];
+  const element = () => {
+    const handlers = new Map(); const node = { children: [], setAttribute() {}, addEventListener: (type, fn) => handlers.set(type, fn),
+      appendChild(child) { this.children.push(child); }, remove() { this.removed = true; }, click() { handlers.get('click')?.(); } };
+    nodes.push(node); return node;
+  };
+  const offline = element(); offline.id = 'offline-banner';
+  const scope = { wantReload: false, document: { getElementById: id => nodes.find(n => n.id === id && !n.removed), createElement: element, body: element() },
+    bindCopy: (node, key) => { node.textContent = key; } };
+  vm.createContext(scope);
+  const source = /function showUpdate\(reg\) \{[\s\S]*?\n  }/.exec(read('pwa.js'))[0];
+  vm.runInContext(source, scope);
+  const reg = { waiting: { postMessage: message => messages.push(message) } }; scope.showUpdate(reg);
+  const update = scope.document.getElementById('sw-update'); assert.equal(update.children[1].textContent, 'pwa.later');
+  update.children[1].click(); assert.equal(update.removed, true); assert.equal(scope.wantReload, false); assert.equal(messages.length, 0);
+  assert.equal(offline.removed, undefined);
+  scope.showUpdate(reg); const refreshed = scope.document.getElementById('sw-update'); refreshed.children[0].click();
+  assert.equal(scope.wantReload, true); assert.equal(messages.length, 1); assert.equal(messages[0].type, 'SKIP_WAITING');
+});
+
 // ---------- 页面接线 ----------
 
 test('页面接线：两个界面都注册 pwa.js、引用清单，并有跳转链接与主区域语义', () => {

@@ -56,16 +56,21 @@ test('两端都**真的调用**了五个模块（不是"加载了就完事"）',
     assert.ok(app.includes(needle), `桌面端没有调用 ${label}（${needle}）`);
     assert.ok(mjs.includes(needle), `手机端没有调用 ${label}（${needle}）`);
   }
-  // 开局草稿（按档案隔离）目前只接在桌面端设置屏；手机端板子页的同类草稿是**本批未做项**，
-  // 写进报告的"未做/建议"里，不用"两端都有"来假装覆盖（见报告 §未做）。
-  assert.ok(app.includes('WWDraftStore.readSetupDraft'), '桌面端没有读按档案隔离的开局草稿');
-  assert.ok(app.includes('WWDraftStore.writeSetupDraft'), '桌面端没有写按档案隔离的开局草稿');
+  // Setup persistence now belongs to the shared wizard, not two independent writers.
+  for (const [label, source] of [['桌面', app], ['手机', mjs]]) {
+    assert.match(source, /WWSetupWizard\.createWizard\(/, `${label} must instantiate the shared wizard`);
+    assert.match(source, /storage: localStorage/, `${label} setup draft must survive a new session`);
+  }
+  const wizard = read('web/shared/setup-wizard.js');
+  assert.match(wizard, /D\.readSetupDraft\(storage, profileId\)/);
+  assert.match(wizard, /D\.writeSetupDraft\(storage, profileId/);
   // 归档阻止：两端都必须走共享判定（原因与顺序只有一份真值）
   assert.ok(app.includes('WWSwitchGuard.archiveBlockReason'), '桌面端归档没有走 archiveBlockReason');
   assert.ok(mjs.includes('WWSwitchGuard.archiveBlockReason'), '手机端归档没有走 archiveBlockReason');
   // 两个"未保存"信号：切档确认读的就是它们，一端漏登记就等于该端的草稿不再被保护
-  assert.ok(/state\.noteDirty\s*=\s*dirty/.test(app), '桌面端笔记弹层没有登记 dirty()');
-  assert.ok(/state\.noteDirty\s*=\s*dirty/.test(mjs), '手机端笔记弹层没有登记 dirty()');
+  assert.match(read('web/shared/private-notes-ui.js'), /state\.noteDirty\s*=\s*dirty/, '共享编辑器必须登记 dirty()');
+  assert.match(app, /WWPrivateNotesUI\.create\(\{ state,/, '桌面编辑器必须共用当前 state');
+  assert.match(mjs, /WWPrivateNotesUI\.create\(\{ state,/, '手机编辑器必须共用当前 state');
   assert.ok(/state\.profileFormDirty\s*=\s*\(\)/.test(app), '桌面端资料表单没有登记 dirty()');
   assert.ok(/state\.profileFormDirty\s*=\s*\(\)/.test(mjs), '手机端资料表单没有登记 dirty()');
 });
@@ -88,19 +93,21 @@ test('切档路径真的先过守卫（有草稿要 confirm，取消则原地返
   }
 });
 
-test('笔记弹层里的草稿钩子只经 state 走（vm 沙箱里没有 window，见 annotation-editor.test.js）', () => {
+test('双端笔记编辑使用共享组件及冻结草稿钩子，切档不能改变已打开草稿的归属', () => {
   for (const f of ['web/app.js', 'web/m/m.js']) {
     const src = read(f);
     const start = src.indexOf('function openTagModal(seat) {');
-    const end = src.indexOf('旧格式兜底', start) > 0 ? src.indexOf('旧格式兜底', start) : src.length;
-    const body = src.slice(start, end);
-    assert.ok(body.includes('state.noteDraftHook'), `${f}: openTagModal 没有读 state.noteDraftHook`);
-    assert.ok(!/window\.WWDraftStore/.test(body), `${f}: openTagModal 里出现了 window.*（会被抽出来单跑的用例判红）`);
+    assert.match(src.slice(start, start + 130), /getPrivateNotesUI(?:M)?\(\)\.openEditor\(seat\)/, `${f}: 编辑未走共享组件`);
+    assert.match(src, /bindTo: \(seat\) => \{\s+const address = at\(seat\);/, `${f}: 草稿没有冻结归属`);
   }
+  const shared = read('web/shared/private-notes-ui.js');
+  assert.match(shared, /state\.noteDraftHook\.bindTo\(seat\)/);
+  assert.match(shared, /editorActive && ctx\.active\(\) && hook/);
 });
 
 /**
- * 回归：**新建档案成功后必须立刻摘掉"未保存"标记**。
+ * 回归：资料与待传头像全部成功后，选用新档案之前必须摘掉"未保存"标记。
+ * 手机端关闭旧编辑器后，迟到保存不得摘掉新编辑器的草稿守卫（profile-locale-ui 行为回归）。
  * 这不是洁癖 —— ui:check --full --strict 实测抓到过：新建成功 → 代码紧接着"新建即选用"
  * （onSelectProfile）→ 表单还开着且昵称已填 ⇒ dirty 仍为 true ⇒ 切档守卫弹原生 confirm
  * ⇒ 整个页面被对话框挡住（CDP Runtime.evaluate 直接超时，后续 18 项检查全部"未执行"）。
@@ -109,7 +116,8 @@ test('笔记弹层里的草稿钩子只经 state 走（vm 沙箱里没有 window
 test('新建/保存成功后摘掉 dirty，且排在"新建即选用"之前（否则原生 confirm 会挡住整页）', () => {
   for (const f of ['web/app.js', 'web/m/m.js']) {
     const src = read(f);
-    assert.ok(/const markSaved = \(\) => \{ state\.profileFormDirty = null; \}/.test(src),
+    const savedGuard = /const markSaved = \(\) => \{ if \(editorActive\) state\.profileFormDirty = null; \}/;
+    assert.ok(savedGuard.test(src),
       `${f} 没有 markSaved()（保存成功后 dirty 不会失效）`);
     const createPath = /markSaved\(\);[\s\S]{0,160}?onSelectProfile\(prof\.id\)/.test(src);
     assert.ok(createPath, `${f} 的"新建即选用"之前没有 markSaved()（会弹原生 confirm 把页面挡住）`);

@@ -5,6 +5,11 @@
     const usable = (profiles || []).filter((profile) => !profile.archivedAt);
     const previousFocus = document.activeElement;
     const app = document.getElementById('app') || document.getElementById('m-app');
+    const previousInert = app.inert;
+    const localized = (element, key) => {
+      element.setAttribute('data-i18n', key);
+      element.textContent = root.I18N.t(key);
+    };
     const layer = document.createElement('div');
     layer.className = 'ng-entry';
     layer.setAttribute('role', 'dialog');
@@ -19,35 +24,39 @@
     mark.height = 108;
     left.appendChild(mark);
     const appName = document.createElement('h1');
-    appName.textContent = 'AI 狼人杀';
+    localized(appName, 'home.brand');
     left.appendChild(appName);
     const eyebrow = document.createElement('p');
     eyebrow.className = 'ng-inscription';
-    eyebrow.textContent = 'NOCTURNE · 月夜议会';
+    localized(eyebrow, 'entry.eyebrow');
     left.appendChild(eyebrow);
     const line = document.createElement('span');
     line.className = 'ng-entry-divider';
     left.appendChild(line);
     const verse = document.createElement('h2');
-    verse.textContent = '月亮升起。\n故事，从你的名字开始。';
+    localized(verse, 'entry.verse');
     left.appendChild(verse);
     const description = document.createElement('p');
     description.className = 'ng-entry-description';
-    description.textContent = '与性格各异的 AI 来客同桌。你只需要相信证据，而不是声音。';
+    localized(description, 'entry.description');
     left.appendChild(description);
     const panel = document.createElement('section');
     panel.className = 'ng-entry-panel';
     const title = document.createElement('h2');
     title.id = 'ng-entry-title';
-    title.textContent = '今夜，你是谁？';
-    panel.appendChild(title);
+    localized(title, 'entry.title');
+    const heading = document.createElement('div');
+    heading.className = 'ng-entry-heading';
+    heading.appendChild(title);
+    panel.appendChild(heading);
     const subtitle = document.createElement('p');
-    subtitle.textContent = '选择本机玩家档案，无需密码。';
+    localized(subtitle, 'entry.subtitle');
     panel.appendChild(subtitle);
     const list = document.createElement('div');
     list.className = 'ng-entry-list';
     list.setAttribute('role', 'radiogroup');
-    list.setAttribute('aria-label', '本机玩家档案');
+    list.setAttribute('data-i18n-aria', 'entry.playersAria');
+    list.setAttribute('aria-label', root.I18N.t('entry.playersAria'));
     let selected = usable.some((profile) => profile.id === currentId) ? currentId : (usable[0] && usable[0].id);
     const selectVisual = () => {
       for (const row of list.querySelectorAll('.ng-entry-row')) {
@@ -55,7 +64,7 @@
         row.setAttribute('aria-checked', String(active));
         row.classList.toggle('selected', active);
       }
-      enter.textContent = selected ? `以「${usable.find((profile) => profile.id === selected)?.nickname || '玩家'}」进入` : '选择档案进入';
+      enter.textContent = selected ? root.I18N.t('entry.enterAs', { name: root.I18N.profileName(usable.find(profile => profile.id === selected)) }) : root.I18N.t('entry.selectFirst');
       enter.disabled = !selected;
     };
     for (const profile of usable) {
@@ -70,10 +79,10 @@
       row.appendChild(avatar);
       const detail = document.createElement('span');
       const nick = document.createElement('b');
-      nick.textContent = profile.nickname;
+      nick.textContent = root.I18N.profileName(profile);
       detail.appendChild(nick);
       const label = document.createElement('small');
-      label.textContent = profile.id === currentId ? '本机档案 · 当前玩家' : '本机档案';
+      localized(label, profile.id === currentId ? 'entry.current' : 'entry.local');
       detail.appendChild(label);
       row.appendChild(detail);
       row.addEventListener('click', () => { selected = profile.id; selectVisual(); });
@@ -89,24 +98,35 @@
     const create = document.createElement('button');
     create.type = 'button';
     create.className = 'btn ghost ng-entry-create';
-    create.textContent = '创建或管理档案';
+    localized(create, 'entry.manage');
     create.addEventListener('click', () => { close(); onManage(); });
     panel.appendChild(create);
     const note = document.createElement('p');
     note.className = 'ng-entry-note';
-    note.textContent = '战绩、笔记与偏好保存在这台设备。切换档案不是同设备用户间的安全隔离。';
+    localized(note, 'entry.note');
     panel.appendChild(note);
     const dismiss = document.createElement('button');
     dismiss.type = 'button';
     dismiss.className = 'ng-entry-close';
-    dismiss.textContent = '关闭';
-    dismiss.setAttribute('aria-label', '关闭档案选择');
-    panel.appendChild(dismiss);
+    localized(dismiss, 'common.close');
+    dismiss.setAttribute('data-i18n-aria', 'entry.closeAria');
+    dismiss.setAttribute('aria-label', root.I18N.t('entry.closeAria'));
+    heading.appendChild(dismiss);
     layer.append(left, panel);
     document.body.appendChild(layer);
     app.inert = true;
+    const languageChanged = () => {
+      for (const row of list.querySelectorAll('.ng-entry-row')) {
+        const profile = usable.find(p => p.id === row.dataset.profileId);
+        row.querySelector('b').textContent = root.I18N.profileName(profile);
+        renderAvatar(row.querySelector('.ng-entry-avatar'), profile);
+      }
+      selectVisual();
+    };
+    document.addEventListener('ww:languagechange', languageChanged);
     const close = () => {
-      app.inert = false;
+      document.removeEventListener('ww:languagechange', languageChanged);
+      app.inert = previousInert;
       layer.remove();
       if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
     };

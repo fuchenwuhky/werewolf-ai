@@ -232,3 +232,43 @@ test('splitConflicts 纯函数：以 base 为判据（服务端相对 base 变�
   assert.deepStrictEqual(safe, { b: 7, c: 3 }, 'b 服务端没动、c 是新增字段 ⇒ 无冲突');
   assert.deepStrictEqual(conflict, { a: { local: 5, server: 9 } });
 });
+
+test('冲突草稿不得由不相关操作顺带提交；只有再次明确改该字段才解锁', async () => {
+  const fresh = { id: 'p1', revision: 2, preferences: { fontScale: 1, uiLocale: 'zh-CN', audioLocale: 'zh-CN' } };
+  const calls = [];
+  const q = Q.createPrefsQueue({
+    baseOf: () => ({ fontScale: 1 }),
+    patch: async (_, prefs) => {
+      calls.push({ ...prefs });
+      if (calls.length === 1) { const error = new Error('conflict'); error.status = 409; throw error; }
+      return { profile: { ...fresh, revision: 2 + calls.length, preferences: prefs } };
+    },
+    reload: async () => fresh,
+  });
+  assert.equal((await q.submit('p1', { uiLocale: 'en-US', audioLocale: 'en-US' })).status, 'conflict');
+  const font = await q.submit('p1', { fontScale: 1.2 });
+  assert.equal(font.status, 'saved');
+  assert.equal(calls[1].uiLocale, 'zh-CN');
+  assert.equal(calls[1].audioLocale, 'zh-CN');
+  assert.deepEqual(q.pendingOf('p1'), { uiLocale: 'en-US', audioLocale: 'en-US' });
+  const explicit = await q.submit('p1', { uiLocale: 'en-US', audioLocale: 'en-US' });
+  assert.equal(explicit.status, 'saved');
+  assert.equal(calls[2].uiLocale, 'en-US');
+  assert.equal(calls[2].fontScale, 1.2);
+  assert.deepEqual(q.pendingOf('p1'), {});
+});
+
+test('在途 409 后仍保留最后一次修改，不能把旧批次冲突草稿盖回最新值', async () => {
+  const gate = deferred();
+  const q = Q.createPrefsQueue({
+    baseOf: () => ({ fontScale: 1 }),
+    patch: () => gate.promise,
+    reload: async () => ({ preferences: { fontScale: 1.5 }, revision: 2 }),
+  });
+  const first = q.submit('p1', { fontScale: 1.2 }); await tick();
+  const second = q.submit('p1', { fontScale: 1.3 });
+  const error = new Error('conflict'); error.status = 409; gate.reject(error);
+  const out = await Promise.all([first, second]);
+  assert.deepEqual(q.pendingOf('p1'), { fontScale: 1.3 });
+  assert.equal(out[1].status, 'conflict');
+});

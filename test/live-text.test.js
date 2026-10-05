@@ -88,9 +88,8 @@ test('接线：下发给前端的 live.text 必须经过提取（防止有人把
   const path = require('node:path');
   const api = fs.readFileSync(path.join(__dirname, '..', 'src', 'api.js'), 'utf8');
   assert.match(api, /require\('\.\/ai\/stream'\)/, 'api.js 必须引入 ai/stream');
-  assert.match(api, /live: this\.cleanLive\(game\.liveFor\(viewer\)\)/, 'buildView 里的 live 必须走 cleanLive');
+  assert.match(api, /live: interactive \? this\.cleanLive\(game\.liveFor\(viewer\)\) : null/, '可交互视图必须走 cleanLive；终局/暂停不下发旧流');
   assert.match(api, /cleanLive\(live\) \{[\s\S]{0,400}extractLiveText\(live\.text\)/, 'cleanLive 必须用 extractLiveText 处理 text');
   // 上帝视角的 reasoning（内心独白）是自由文本，不该被当 JSON 处理
   assert.match(api, /Object\.assign\(\{\}, live, \{ text: extractLiveText\(live\.text\) \}\)/, '只能替换 text 字段，reasoning 要原样保留');
 });
-

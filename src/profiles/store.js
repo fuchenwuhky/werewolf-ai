@@ -20,6 +20,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { STALE_TMP_MS, tmpPathFor, cleanupStaleTmp } = require('../tmp-files');
+const { normalizePrefs, DEFAULT_PREFS } = require('../../web/shared/locale-state');
+const DisplayText = require('./display-text');
 const {
   AVATAR_FILE, AVATAR_MIME, AVATAR_VERSION, prepareAvatar, validateAvatarBuffer,
 } = require('./avatar');
@@ -131,6 +133,8 @@ class ProfileStore {
         dirs.push(dir);
         const anno = path.join(dir, 'annotations');
         if (fs.existsSync(anno)) dirs.push(anno);
+        const history = path.join(dir, 'history-displays');
+        if (fs.existsSync(history)) dirs.push(history);
       }
     } catch (_) { /* 根目录不可读：不影响启动 */ }
     const removed = [];
@@ -203,6 +207,7 @@ class ProfileStore {
       if (!includeArchived && prof.archivedAt) continue;
       out.push({
         id: prof.id, nickname: prof.nickname, avatarId: prof.avatarId, bio: prof.bio,
+        englishName: prof.englishName || '', englishBio: prof.englishBio || null,
         // M1 §4.2：自定义头像元数据随档案摘要一起下发（旧档案没有该字段 → null，前端按 avatarId 工作）
         customAvatar: prof.customAvatar || null,
         avatarUrl: avatarUrlOf(prof),
@@ -228,11 +233,11 @@ class ProfileStore {
   }
 
   /** 创建档案。返回完整 profile */
-  async create({ nickname, avatarId, bio = '', preferences } = {}) {
-    return this._serialize(() => this._createInner({ nickname, avatarId, bio, preferences }));
+  async create({ nickname, avatarId, bio = '', preferences, englishName, englishBio, englishBioSource } = {}) {
+    return this._serialize(() => this._createInner({ nickname, avatarId, bio, preferences, englishName, englishBio, englishBioSource }));
   }
 
-  async _createInner({ nickname, avatarId, bio = '', preferences } = {}) {
+  async _createInner({ nickname, avatarId, bio = '', preferences, englishName, englishBio, englishBioSource } = {}) {
     // 同一时间戳给三个字段：createdAt/updatedAt/lastUsedAt 必须**严格相等**才谈得上
     // "从未使用过的档案按其创建时间排序"（分成两次 new Date() 会差 1ms，排序与断言都不确定）
     const now = new Date().toISOString();
@@ -242,7 +247,7 @@ class ProfileStore {
       nickname: cleanNickname(nickname),
       avatarId: cleanAvatar(avatarId),
       bio: cleanBio(bio),
-      preferences: { fontScale: 1, layout: 'reading', reducedMotion: false },
+      preferences: { ...DEFAULT_PREFS },
       createdAt: now,
       updatedAt: now,
       // FIX-09：创建即"首次可用"，落 lastUsedAt，让"从未使用过"的档案在排序里有确定位置
@@ -251,14 +256,13 @@ class ProfileStore {
       archivedAt: null,
       revision: 1,
     };
+    if (englishName !== undefined) prof.englishName = DisplayText.englishName(englishName);
+    if (englishBioSource !== undefined && typeof englishBioSource !== 'string') throw new ValidationError('Invalid englishBioSource');
+    if (englishBio !== undefined) prof.englishBio = typeof englishBio === 'string'
+      ? DisplayText.makeEnglishBio(englishBio, englishBioSource === undefined ? prof.bio : cleanBio(englishBioSource)) : DisplayText.normalizeEnglishBio(englishBio);
     // 偏好继承（PROF-04 导入用）：与 _updateInner 同一套白名单，非法字段一律回落默认
     if (preferences && typeof preferences === 'object' && !Array.isArray(preferences)) {
-      const p = preferences;
-      prof.preferences = {
-        fontScale: Number(p.fontScale) > 0 ? Math.min(Number(p.fontScale), 3) : prof.preferences.fontScale,
-        layout: ['reading', 'compact'].includes(p.layout) ? p.layout : prof.preferences.layout,
-        reducedMotion: typeof p.reducedMotion === 'boolean' ? p.reducedMotion : prof.preferences.reducedMotion,
-      };
+      prof.preferences = normalizePrefs(preferences, prof.preferences);
     }
     const idx = this._readIndex();
     idx.profiles.push({ id: prof.id, nickname: prof.nickname, avatarId: prof.avatarId, archivedAt: null, updatedAt: prof.updatedAt });
@@ -286,13 +290,14 @@ class ProfileStore {
     if (patch.nickname !== undefined) prof.nickname = cleanNickname(patch.nickname);
     if (patch.avatarId !== undefined) prof.avatarId = cleanAvatar(patch.avatarId);
     if (patch.bio !== undefined) prof.bio = cleanBio(patch.bio);
+    if (patch.englishName !== undefined) prof.englishName = DisplayText.englishName(patch.englishName);
+    if (patch.englishBio !== undefined) {
+      if (patch.englishBioSource !== undefined && typeof patch.englishBioSource !== 'string') throw new ValidationError('Invalid englishBioSource');
+      prof.englishBio = DisplayText.makeEnglishBio(patch.englishBio,
+        patch.englishBioSource === undefined ? prof.bio : cleanBio(patch.englishBioSource), prof.englishBio);
+    }
     if (patch.preferences && typeof patch.preferences === 'object' && !Array.isArray(patch.preferences)) {
-      const p = patch.preferences;
-      prof.preferences = {
-        fontScale: Number(p.fontScale) > 0 ? Math.min(Number(p.fontScale), 3) : prof.preferences.fontScale,
-        layout: ['reading', 'compact'].includes(p.layout) ? p.layout : prof.preferences.layout,
-        reducedMotion: typeof p.reducedMotion === 'boolean' ? p.reducedMotion : prof.preferences.reducedMotion,
-      };
+      prof.preferences = normalizePrefs(patch.preferences, prof.preferences);
     }
     const now = new Date().toISOString();
     if (patch.archive) {
@@ -542,6 +547,7 @@ class ProfileStore {
         state: (meta && meta.state) || 'unknown',
         trashedAt: (meta && meta.trashedAt) || null,
         nickname: (meta && meta.profile && meta.profile.nickname) || null,
+        englishName: (meta && meta.profile && meta.profile.englishName) || '',
         restorable: !!(meta && meta.id) && fs.existsSync(path.join(p, 'profile-dir')),
       };
     // 只列**真正可恢复**的条目。恢复成功后目录已被搬回原位，回收区只剩 restore.json 墓碑；

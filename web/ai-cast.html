@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#06090f">
-  <title>AI 来客名册 · 月夜议会</title>
+  <title data-i18n="cast.title">AI guest register</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="shared/tokens.css">
   <link rel="stylesheet" href="style.css">
@@ -12,23 +12,25 @@
   <link rel="stylesheet" href="shared/nocturne.css">
 </head>
 <body class="cast-page">
-  <main class="cast-book">
-    <nav class="cast-nav"><a id="cast-back" href="/">← 返回游戏</a><span>月夜议会 · 来客名册</span></nav>
+  <main class="cast-book" hidden>
+    <nav class="cast-nav"><a id="cast-back" href="/" data-i18n="cast.back">Back to game</a><span data-i18n="cast.brand">Moonlit Council · Guest register</span></nav>
     <header class="cast-intro">
-      <p class="cast-eyebrow">月夜议会 / AI 来客名册</p>
-      <h1>二十四位来客</h1>
-      <p>他们拥有不同的声音，但没有预设的阵营。</p>
-      <p class="cast-note">头像是玩家外观，不代表身份或阵营。把下方任一昵称填进桌面端 AI 昵称栏，即可邀请对应来客；自定义性格仍优先。</p>
+      <p class="cast-eyebrow" data-i18n="cast.eyebrow">MOONLIT COUNCIL / AI GUEST REGISTER</p>
+      <h1 data-i18n="cast.heading">Twenty-four guests</h1>
+      <p data-i18n="cast.intro">Different speaking styles. No predetermined faction.</p>
+      <details class="cast-help"><summary data-i18n="cast.invite">How guest names work</summary><p class="cast-note" data-i18n="cast.note"></p></details>
     </header>
-    <label class="cast-search-label" for="cast-search">查找来客</label>
-    <input id="cast-search" class="cast-search" type="search" placeholder="名字 / 性格 / 发言风格" autocomplete="off">
-    <p id="cast-empty" class="cast-empty" hidden>没有找到匹配的来客，试试另一种说法。</p>
-    <section id="cast-grid" class="cast-grid" aria-label="AI 肖像与昵称"></section>
+    <label class="cast-search-label" for="cast-search" data-i18n="cast.search">Find a guest</label>
+    <input id="cast-search" class="cast-search" type="search" data-i18n-placeholder="cast.searchPlaceholder" placeholder="Name, personality or speaking style" autocomplete="off">
+    <p id="cast-empty" class="cast-empty" data-i18n="cast.empty" hidden>No matching guests. Try another name or style.</p>
+    <section id="cast-grid" class="cast-grid" data-i18n-aria="cast.grid" aria-label="AI portraits and names"></section>
     <div id="cast-detail" class="cast-detail-root"></div>
-    <p id="cast-status" class="cast-status" role="status" aria-live="polite"></p>
-    <footer class="cast-footer">旧昵称和自定义昵称也会获得稳定头像；同局 24 位 AI 以内不重复，刷新与切换视角不换脸。</footer>
+    <footer class="cast-footer" data-i18n="cast.footer"></footer>
   </main>
+  <p id="cast-status" class="cast-status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <script src="shared/locale-state.js"></script>
   <script src="ai-cast.js"></script>
+  <script src="i18n.js"></script>
   <script src="ai-cast-page.js"></script>
 </body>
 </html>

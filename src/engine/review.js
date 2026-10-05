@@ -77,6 +77,7 @@ function reviewFacts(game, seat) {
     const ex = exileOfDay.get(e.day) || null;
     votes.push({
       day: e.day,
+      phase: e.phase,
       stage: e.phase === 'pk' ? 'PK 轮' : e.phase === 'sheriff' ? '警长竞选' : '放逐投票',
       abstained,
       target: mine.target || 0,
@@ -124,7 +125,7 @@ function reviewFacts(game, seat) {
       });
     } else if (e.type === 'night_guard' && e.actor === seat) {
       const t = d.target || 0;
-      // 挡刀 = 狼刀恰好砍在我守的人身上，且当晚没人被刀死
+      // Legacy outcome marker: matched the attack with no wolf death, not exclusive causal proof of protection.
       const blocked = !!t && wolfKillTargetOn.get(e.day) === t && !killedByWolfOn(e.day);
       guards.push({ day: e.day, target: t || null, targetName: t ? nameOf(game, t) : null, blockedKill: blocked });
     } else if (e.type === 'wolf_kill' && myTeam === 'wolf' && d.target) {
@@ -164,61 +165,78 @@ function reviewFacts(game, seat) {
   const missteps = [];
   const highlights = [];
   const notes = [];
+  // Stable facts, not translated prose: all displays share the same faction-aware judgement.
+  const assessmentEntries = { highlights: [], missteps: [], notes: [] };
+  const buckets = { highlights, missteps, notes };
+  const addFact = (bucket, text, code, params) => {
+    buckets[bucket].push(text);
+    assessmentEntries[bucket].push({ code, ...params });
+  };
   for (const v of votes) {
     const where = `第${v.day}天${v.stage}投给 ${v.target}号${v.targetName}（${roleName(v.targetRole)}）`;
     if (v.abstained) {
       // 没投票不是"决策失误"，但要如实写出来（多半是落选警长当天不能投，或已出局）
-      notes.push(`第${v.day}天${v.stage}：没有投票（弃票、失去投票权或已出局）`);
+      addFact('notes', `第${v.day}天${v.stage}：没有投票（弃票、失去投票权或已出局）`, 'vote_abstain', v);
       continue;
     }
+    if (v.phase === 'sheriff') {
+      const ally = v.targetTeam === myTeam;
+      addFact(ally ? 'highlights' : 'missteps', `${where} —— 支持${ally ? '本方' : '敌方'}警长候选人`, ally ? 'sheriff_ally' : 'sheriff_enemy', v);
+      continue; // Electing an ally is not the same action as exiling an ally.
+    }
     if (helpsMe(v.targetTeam)) {
-      highlights.push(iAmWolf ? `${where} —— 把${allyCn(v.targetTeam)}投了出去，符合狼队利益` : `${where} —— 投中狼人`);
+      addFact('highlights', iAmWolf ? `${where} —— 投向${allyCn(v.targetTeam)}，符合狼队利益${v.exiledWasMyTarget ? '，且目标当天被放逐' : ''}` : `${where} —— 投中狼人`, 'vote_enemy', v);
     } else if (v.target === seat) {
-      notes.push(`${where} —— 投给了自己`);
+      addFact('notes', `${where} —— 投给了自己`, 'vote_self', v);
     } else if (iAmWolf) {
-      notes.push(`${where} —— 投了自己队友${v.exiledWasMyTarget ? '，且当天被放逐的就是他' : ''}（若是为藏身份的倒钩，可能是有意为之）`);
+      addFact('notes', `${where} —— 投了自己队友${v.exiledWasMyTarget ? '，且当天被放逐的就是他' : ''}（若是为藏身份的倒钩，可能是有意为之）`, 'vote_teammate', v);
     } else {
-      missteps.push(`${where} —— 投到了好人${v.exiledWasMyTarget ? '，且当天被放逐的就是他' : ''}`);
+      addFact('missteps', `${where} —— 投到了好人${v.exiledWasMyTarget ? '，且当天被放逐的就是他' : ''}`, 'vote_ally', v);
     }
   }
   for (const c of checks) {
     const where = `第${c.day}夜查验 ${c.target}号${c.targetName}（${roleName(c.targetRole)}）`;
     // 查验不是失误：事前不可能知道结果；只有"没验到狼"这个事实值得说
-    if (c.isWolf) highlights.push(`${where} —— 验出狼人`);
-    else notes.push(`${where} —— 不是狼（好人/金水）`);
+    if (c.isWolf) addFact('highlights', `${where} —— 验出狼人`, 'check_wolf', c);
+    else addFact('notes', `${where} —— 查验结果为非狼，不代表准确身份或最终阵营`, 'check_good', c);
   }
   for (const w of witchActs) {
     if (w.antidote && w.savedSeat) {
       const savedTeam = teamOf(game, w.savedSeat);
-      const where = `第${w.day}夜用解药救下 ${w.savedSeat}号${w.savedName}（${roleName((game.player(w.savedSeat) || {}).role)}）`;
-      if (helpsMe(savedTeam)) highlights.push(where);
-      else missteps.push(`${where} —— 救的是敌方（狼人）`);
+      const where = `第${w.day}夜对 ${w.savedSeat}号${w.savedName}（${roleName((game.player(w.savedSeat) || {}).role)}）使用解药`;
+      const params = { ...w, target: w.savedSeat, targetRole: (game.player(w.savedSeat) || {}).role };
+      if (!helpsMe(savedTeam)) addFact('highlights', where, 'save_ally', params);
+      else addFact('missteps', `${where} —— 解药用于敌方（${allyCn(savedTeam)}）`, 'save_enemy', params);
     }
     if (w.poisonSeat) {
-      const where = `第${w.day}夜毒杀 ${w.poisonSeat}号${w.poisonName}（${roleName((game.player(w.poisonSeat) || {}).role)}）`;
-      if (helpsMe(w.poisonTeam)) highlights.push(`${where} —— 毒中狼人`); else missteps.push(`${where} —— 毒到了好人`);
+      const where = `第${w.day}夜对 ${w.poisonSeat}号${w.poisonName}（${roleName((game.player(w.poisonSeat) || {}).role)}）使用毒药`;
+      const params = { ...w, target: w.poisonSeat, targetRole: (game.player(w.poisonSeat) || {}).role };
+      if (helpsMe(w.poisonTeam)) addFact('highlights', `${where} —— 毒药目标是敌方`, 'poison_enemy', params);
+      else addFact('missteps', `${where} —— 毒药目标是己方`, 'poison_ally', params);
     }
   }
   for (const gd of guards) {
     const where = `第${gd.day}夜守护 ${gd.target}号${gd.targetName}`;
-    if (gd.blockedKill) highlights.push(`${where} —— 挡下了狼刀`);
-    else if (gd.target) notes.push(`${where} —— 当晚狼刀不在他身上`);
+    if (gd.blockedKill) addFact('highlights', `${where} —— 守中刀口且未记录狼刀死亡，不能单独归因于守护`, 'guard_block', gd);
+    else if (gd.target) addFact('notes', `${where} —— 未确认挡下狼刀`, 'guard_no_block', gd);
   }
   for (const k of myKills) {
     const where = `第${k.day}夜狼队刀 ${k.target}号${k.targetName}（${roleName(k.targetRole)}）`;
-    if (k.succeeded) highlights.push(`${where} —— 得手`);
-    else notes.push(`${where} —— 被解药或守护挡下`);
+    if (k.succeeded) addFact('highlights', `${where} —— 得手`, 'kill_success', k);
+    else addFact('notes', `${where} —— 未造成狼刀死亡`, 'kill_no_death', k);
   }
   for (const s of shots) {
-    const where = `第${s.day}天开枪带走 ${s.target}号${s.targetName}（${roleName((game.player(s.target) || {}).role)}）`;
-    if (helpsMe(s.targetTeam)) highlights.push(`${where} —— 打中狼人`); else missteps.push(`${where} —— 打到了好人`);
+    const where = `第${s.day}天向 ${s.target}号${s.targetName}（${roleName((game.player(s.target) || {}).role)}）开枪`;
+    if (helpsMe(s.targetTeam)) addFact('highlights', `${where} —— 开枪目标是敌方`, 'shot_enemy', s);
+    else addFact('missteps', `${where} —— 开枪目标是己方`, 'shot_ally', s);
   }
   for (const d of duels) {
     const where = `第${d.day}天决斗 ${d.target}号${d.targetName}（${roleName((game.player(d.target) || {}).role)}）`;
-    if (helpsMe(d.targetTeam)) highlights.push(`${where} —— 挑中狼人`); else missteps.push(`${where} —— 挑到了好人`);
+    if (helpsMe(d.targetTeam)) addFact('highlights', `${where} —— 决斗目标是敌方`, 'duel_enemy', d);
+    else addFact('missteps', `${where} —— 决斗目标是己方`, 'duel_ally', d);
   }
   for (const x of explodes) {
-    notes.push(`第${x.day}天自爆${x.target ? `并带走 ${x.target}号${x.targetName}` : ''}`);
+    addFact('notes', `第${x.day}天自爆${x.target ? `并带走 ${x.target}号${x.targetName}` : ''}`, 'self_reveal', x);
   }
 
   // ---- 全局转折点（与"我"无关也要给，模型才有局势感）----
@@ -234,6 +252,7 @@ function reviewFacts(game, seat) {
   const death = deathInfo(game, seat);
   return {
     gameId: game.id,
+    contentLocale: game.contentLocale || 'zh-CN',
     finished: !!game.finished,
     winner: game.winner || null,
     winReason: game.winReason || null,
@@ -249,7 +268,7 @@ function reviewFacts(game, seat) {
     won: (game.winner === 'good' || game.winner === 'wolf') && (myTeam === 'wolf') === (game.winner === 'wolf'),
     death,
     deathDesc: death.alive ? '存活到最后' : `第${death.day}天${causeCn(death.cause)}`,
-    score: myRow ? { total: myRow.score, details: myRow.details } : null,
+    score: myRow ? { total: myRow.score, details: myRow.details, detailEntries: myRow.detailEntries } : null,
     mvp: scores.mvp ? { seat: scores.mvp.seat, name: scores.mvp.name, role: scores.mvp.role, roleName: roleName(scores.mvp.role), score: scores.mvp.score } : null,
     speeches,
     speechesByDay,
@@ -265,6 +284,7 @@ function reviewFacts(game, seat) {
     missteps,
     highlights,
     notes,
+    assessmentEntries,
     exiles,
     turningPoints: turningPoints.slice(0, 24),
   };

@@ -26,6 +26,7 @@ const read = (p) => fs.readFileSync(path.join(WEB, p), 'utf8');
 
 const MHTML = read(path.join('m', 'index.html'));
 const MCSS = read(path.join('m', 'm.css'));
+const MOBILE_COMPOSITION = read(path.join('shared', 'nocturne-mobile.css'));
 const MJS = read(path.join('m', 'm.js'));
 const HTML = read('index.html');
 const APPJS = read('app.js');
@@ -120,6 +121,26 @@ test('尺寸：按钮整体收小（用户反馈"按钮太大"），技能键触
 
 // ---------------------------------------------------------------- ② 布局与滚动契约
 
+test('模型设置：表单独立滚动、操作栏分配真实空间，不能再用 sticky 盖住密钥和高级项', () => {
+  const model = MJS.slice(MJS.indexOf('async function openModelSettings()'), MJS.indexOf('function openCodex'));
+  assert.match(model, /const body = el\('div', 'ng-model-scroll'\)/);
+  assert.match(model, /actionControls = el\('fieldset', 'ng-model-actions'\)/);
+  assert.match(model, /body\.insertBefore\(controls, retry\)/);
+  assert.match(model, /wrap\.appendChild\(actionControls\)/);
+  assert.match(model, /for \(const group of \[controls, actionControls\]\).*group\.disabled = locked/);
+  assert.match(block(MOBILE_COMPOSITION, '#m-settings .ng-model-scroll {'), /min-height:\s*0;[^}]*overflow-y:\s*auto/);
+  assert.match(block(MOBILE_COMPOSITION, '#m-settings .ng-model-actions {'), /flex:\s*0 0 auto/);
+  assert.doesNotMatch(block(MOBILE_COMPOSITION, '#m-settings-detail .ng-form-actions {'), /position:\s*(?:sticky|fixed|absolute)/);
+});
+
+test('模型设置提示：页头下方占据真实空间，不悬浮遮住保存或表单', () => {
+  const flash = MJS.slice(MJS.indexOf('function flash('), MJS.indexOf('function possibleRolesFor'));
+  assert.match(flash, /const inSettings = !cinematic/);
+  assert.match(flash, /settings\.querySelector\('\.m-head'\)\.after\(f\)/);
+  assert.match(flash, /else document\.body\.appendChild\(f\)/, '离开设置后，阶段/普通提示归还原全局容器');
+  assert.match(block(MOBILE_COMPOSITION, '.m-flash.m-flash-toast.m-settings-toast {'), /position:\s*static;[^}]*flex:\s*0 0 auto/);
+});
+
 test('布局：三栏 + 底部坞的滚动只在流程区发生', () => {
   const board = block(MCSS, '.m-board {');
   assert.match(board, /display:\s*flex/, '牌桌区必须是 flex 行（左列|流程|右列）');
@@ -134,6 +155,34 @@ test('布局：三栏 + 底部坞的滚动只在流程区发生', () => {
   assert.match(dock, /flex:\s*none/, '底部坞不能被内容压缩（技能键与输入框必须常驻可见）');
   const dlg = block(MCSS, '.m-dialog-wrap {');
   assert.match(dlg, /min-width:\s*0/, '对话框必须 min-width:0，否则输入框会把技能键挤出屏幕');
+});
+
+test('短横屏：页头和页签并排，主体有独立可收缩行，旋转不复制任务 DOM', () => {
+  const from = MOBILE_COMPOSITION.indexOf('@media (min-width: 560px) and (orientation: landscape)');
+  assert.notEqual(from, -1, '短横屏不能继续纵向堆满工具栏');
+  const css = MOBILE_COMPOSITION.slice(from);
+  assert.match(block(css, '#m-game {'), /grid-template-rows:\s*auto auto auto minmax\(0, 1fr\) auto/);
+  assert.match(block(css, '#m-game > .m-bar {'), /grid-column:\s*1;\s*grid-row:\s*1/);
+  assert.match(block(css, '#m-game > .m-tabs {'), /grid-column:\s*2;\s*grid-row:\s*1/);
+  assert.match(block(css, '#m-game > .m-board, #m-game > .m-pane {'), /grid-row:\s*4;\s*min-height:\s*0/);
+  assert.match(block(css, '#m-game > .m-dock {'), /grid-row:\s*5/);
+  assert.match(block(css, '#m-game .m-dialog-wrap {'), /grid-template-columns:\s*minmax\(0, 1fr\) minmax\(144px, 40%\)/);
+});
+
+test('短横屏：主要确认 52px 不被 #m-app button 48px 覆盖，长标签换行而不挤扁按钮', () => {
+  assert.match(block(MOBILE_COMPOSITION, '#m-app .m-keys .key[data-confirm] {'), /min-height:\s*var\(--h-touch-main\)/);
+  assert.match(MOBILE_COMPOSITION, /#m-game \.m-keys \.key \{[^}]*min-width:\s*48px;[^}]*white-space:\s*normal/s);
+  assert.match(MOBILE_COMPOSITION, /#m-game \.pick-tip \.m-goto-players \{[^}]*width:\s*100%;[^}]*white-space:\s*normal/s);
+  assert.match(MOBILE_COMPOSITION, /#m-game \.m-dialog \.pick-tip \{[^}]*minmax\(104px, 40%\)/s);
+});
+
+test('短横屏：暂停与状态检查各有明确网格位置，长提示滚动不遮住操作区', () => {
+  assert.match(MOBILE_COMPOSITION, /#m-game > \.game-sync-status \{[^}]*grid-row:\s*2;[^}]*max-height:\s*80px;[^}]*overflow-y:\s*auto/s);
+  assert.match(MOBILE_COMPOSITION, /#m-game > #m-paused-banner \{[^}]*grid-row:\s*3;[^}]*max-height:\s*120px;[^}]*overflow:\s*hidden/s);
+  assert.match(MOBILE_COMPOSITION, /#m-game > #m-paused-banner \.pb-content \{[^}]*grid-column:\s*1;[^}]*min-height:\s*0;[^}]*max-height:\s*110px/s);
+  assert.match(block(MCSS, '#m-paused-banner .pb-content {'), /overflow-y:\s*auto/, '正文独立滚动，不能让操作栏覆盖长提示');
+  assert.match(MOBILE_COMPOSITION, /#m-game > #m-paused-banner \.pb-actions \{[^}]*grid-column:\s*2;[^}]*grid-row:\s*1;[^}]*align-self:\s*start/s);
+  assert.match(MOBILE_COMPOSITION, /#m-game \.pending-hint \{[^}]*overflow-wrap:\s*anywhere;[^}]*max-height:\s*48px;[^}]*overflow-y:\s*auto/s);
 });
 
 test('滚动：弹窗正文必须被约束（min-height:0）且 openModal 不得多套一层', () => {
@@ -153,6 +202,17 @@ test('滚动：流程区跟随状态不能用"离底部距离"判断', () => {
   assert.match(MJS, /let flowPinned = true/, '需要显式的跟随状态 flowPinned');
   assert.match(MJS, /flowSelfScroll/, '程序滚动与用户滚动必须区分，否则会自我取消跟随');
   assert.match(MJS, /function onFlowScroll/, '需要 scroll 事件处理来判断用户是否主动上翻');
+});
+
+test('history navigation has its own row instead of covering readable speech or recovered input', () => {
+  const wrap = block(MCSS, '.m-flow-wrap {'), button = block(MCSS, '.m-to-bottom {');
+  assert.match(wrap, /min-height:\s*0/);
+  assert.match(wrap, /flex-direction:\s*column/);
+  assert.match(button, /position:\s*static/);
+  assert.match(button, /flex:\s*0 0 auto/);
+  assert.match(button, /min-width:\s*48px/);
+  assert.match(button, /min-height:\s*var\(--h-touch-min\)/);
+  assert.match(button, /white-space:\s*normal/);
 });
 
 // ---------------------------------------------------------------- ③ 技能键语义
@@ -208,15 +268,16 @@ test('齿轮菜单：两端都把设置/规则书/退出收进一处', () => {
   }
   // 菜单里必须有"退出/结束"类入口（用户明确要求）
   assert.match(MJS, /结束本局/, '手机齿轮菜单缺少"结束本局"');
-  assert.match(MJS, /返回首页|退出到首页/, '齿轮菜单缺少退出入口');
+  assert.match(MJS, /lb\('btn', 'game\.lobby', 'home'\)/, '齿轮菜单缺少明确的返回大厅入口');
   assert.match(APPJS, /返回首页/, '桌面齿轮菜单缺少退出入口');
   // ⚠ "是否在对局中"必须用 state.game：玩家视图 v 里没有 game 字段，
   // 用 v.game 判定会让"查看我的身份牌/结束本局"永远不出现（这轮踩过）。
-  const gearSrc = MJS.slice(MJS.indexOf('function openGear'), MJS.indexOf('function askTerminate'));
+  assert.match(MJS, /function openGear\(\) \{ openSettingsModal\(\); \}/, '齿轮必须直接接统一设置面板');
+  const gearSrc = MJS.slice(MJS.indexOf('function openSettingsModal'), MJS.indexOf('function toggleLang'));
   const gear = gearSrc.replace(/\/\/[^\n]*/g, ''); // 剥掉行注释：注释里会提到这个坑本身
   assert.match(gear, /state\.game && state\.game\.gameId/, 'openGear 必须用 state.game 判定是否在对局中');
   assert.ok(!/v\.game\b/.test(gear), 'openGear 不能用 v.game 判定（玩家视图里没有这个字段）');
-  assert.ok(/查看我的身份牌/.test(gear) && /结束本局/.test(gear), '齿轮菜单项缺失');
+  assert.ok(/game\.myCardAction/.test(gear) && /game\.terminate/.test(gear), '双语齿轮菜单项缺失');
 });
 
 test('座位：去掉外框、缩小头像、均匀铺开（把宽度让给中间的发言正文）', () => {
@@ -261,18 +322,40 @@ test('消息：一律左对齐，靠颜色区分（不再 AI 左我右）', () =
   assert.match(MCSS, /\.m-flow \.msg\.mine \.meta \.who::after/, '我自己的消息要加"（我）"标记，否则只靠颜色不够明确');
 });
 
-test('底部坞：给足高度（不能扁），身份牌保持 2:3 且垂直居中', () => {
+test('底部坞：由内容决定高度，不用固定留白挤走阅读空间，身份牌保持 2:3', () => {
   const dock = block(MCSS, '.m-dock {');
-  const mh = Number((dock.match(/min-height:\s*(\d+)px/) || [])[1]);
-  assert.ok(mh >= 138, `底部坞需要 min-height ≥138px 才有分量（当前 ${mh || '无'}）`);
+  assert.match(dock, /min-height:\s*0/);
+  assert.match(dock, /margin-top:\s*0/);
+  assert.match(dock, /padding:[^;]*safe-area-inset-bottom/);
   const card = block(MCSS, '.m-mycard {');
   assert.match(card, /width:\s*\d+px/, '身份牌要有明确宽度');
   assert.match(card, /align-self:\s*center/, '身份牌必须垂直居中：stretch 会把 2:3 的牌拉变形/留大片空白');
   assert.ok(Number((card.match(/width:\s*(\d+)px/) || [])[1]) <= 56, '身份牌宽度 ≤56px（别和输入框抢宽度）');
   const ta = block(MCSS, '.m-dialog textarea {');
   assert.ok(Number((ta.match(/min-height:\s*(\d+)px/) || [])[1]) >= 46, '输入框仍要给足高度');
-  // 无操作时说明卡要撑满，否则空档状态底部塌陷
+  // Preserve the explanation/card and controls rather than an arbitrary 138px aesthetic floor.
   assert.match(block(MCSS, '.m-dialog .idle {'), /flex:\s*1 1 auto/, '空档说明卡必须撑满对话框高度');
+});
+
+test('小屏页头：日期与阶段同一行，归属单独一行且不压缩工具按钮', () => {
+  const from = MOBILE_COMPOSITION.indexOf('@media (max-width: 559px)');
+  const to = MOBILE_COMPOSITION.indexOf('.m-dock, .m-foot', from);
+  const css = MOBILE_COMPOSITION.slice(from, to);
+  assert.match(block(css, '#m-game .m-status {'), /grid-template-columns:\s*auto auto minmax\(0, 1fr\)/);
+  assert.match(block(css, '#m-game #m-phase {'), /white-space:\s*normal/);
+  assert.match(block(css, '#m-game #m-owner, #m-game #m-memory {'), /grid-column:\s*1 \/ -1/);
+  assert.match(css, /@media \(max-width: 359px\)/);
+  assert.match(css, /#m-game \.m-bar-mark \{ display:\s*none/);
+  assert.match(block(MOBILE_COMPOSITION, '.m-gear, .m-bar-btn {'), /width:\s*48px;\s*height:\s*48px/);
+});
+
+test('投票区：目标与选择入口同排，未选/已选不用同一强调色，文字可换行', () => {
+  assert.match(block(MCSS, '.m-dialog .pick-tip {'), /grid-template-columns:\s*minmax\(0, 1fr\) minmax\(104px, 46%\)/);
+  assert.match(block(MCSS, '.m-dialog .pick-sel {'), /flex-direction:\s*column;\s*gap:\s*4px/);
+  assert.match(block(MCSS, '.m-dialog .pick-sel b {'), /overflow-wrap:\s*anywhere/);
+  assert.match(block(MCSS, '.m-dialog .pick-sel[data-selected="true"] b {'), /color:\s*var\(--gold-bright\)/);
+  assert.match(block(MCSS, '.m-goto-players {'), /min-height:\s*var\(--h-touch-min\)/);
+  assert.match(block(MCSS, '.m-goto-players {'), /white-space:\s*normal/);
 });
 
 test('规则书入口在顶栏右上角（专用按钮），齿轮里不再重复', () => {
@@ -325,6 +408,12 @@ test('规则书：角色图鉴必须与引擎的 ROLES 一一对应（防静默�
   assert.deepStrictEqual(missing, [], `规则书角色图鉴缺少这些角色：${missing.join('、')}（引擎有 ${ids.length} 个角色，规则书 ${names.size} 行）`);
   const extra = [...names].filter((n) => !ids.some((id) => ROLES[id].name === n));
   assert.deepStrictEqual(extra, [], `规则书里出现引擎不存在的角色：${extra.join('、')}`);
+});
+
+test('手机结算排名使用独立两列，长身份与分数不黏连', () => {
+  assert.match(MJS, /const line = el\('div', 'm-score-row'\)/);
+  assert.match(MCSS, /\.m-score-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/);
+  assert.match(MCSS, /\.m-score-row > span\s*\{[^}]*min-width:\s*0[^}]*overflow-wrap:\s*anywhere/);
 });
 
 test('规则书：正文只有一份实现（各端不许再内联一套）', () => {

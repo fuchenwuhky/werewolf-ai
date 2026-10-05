@@ -18,6 +18,7 @@
 (function (global) {
   const DEFAULT_KEY = 'ww_profile_id';
   const DEFAULT_PREFS = { fontScale: 1, layout: 'reading', reducedMotion: false };
+  const profileReads = new WeakMap();
 
   /** 读选中的档案 id：storage 不可用（隐私模式/被禁用）时报 null —— 与两端原来的 try/catch 兜底一致 */
   function readSelectedId(storage, key) {
@@ -134,14 +135,51 @@
    * @param cfg.onLoaded() / cfg.onFailed(message)
    */
   async function loadProfiles(cfg) {
+    const selected = cfg.state.profileId;
+    const seq = (profileReads.get(cfg.state) || 0) + 1;
+    profileReads.set(cfg.state, seq);
+    const ticket = cfg.guard?.begin(selected);
+    const active = () => profileReads.get(cfg.state) === seq && cfg.state.profileId === selected
+      && (!ticket || cfg.guard.isCurrent(ticket));
     try {
       const r = await cfg.api('GET', '/api/profiles');
+      if (!active()) return false;
       cfg.state.profiles = r.profiles || [];
-      cfg.state.profileId = resolveSelectedId(cfg.state.profiles, readSelectedId(cfg.storage, cfg.key), r.defaultProfileId);
+      // A refresh keeps the current usable player. A resurrected old storage ID must not silently reselect itself.
+      const saved = cfg.state.profiles.some(p => p.id === selected && !p.archivedAt) ? selected : readSelectedId(cfg.storage, cfg.key);
+      cfg.state.profileId = resolveSelectedId(cfg.state.profiles, saved, r.defaultProfileId);
+      if (cfg.state.profileId) writeSelectedId(cfg.storage, cfg.key, cfg.state.profileId);
+      else clearSelectedId(cfg.storage, cfg.key);
       cfg.onLoaded();
+      return true;
     } catch (e) {
-      cfg.state.profileId = null;
+      if (!active()) return false;
+      if (!cfg.preserveOnFailure) cfg.state.profileId = null;
       cfg.onFailed(e.message);
+      return false;
+    }
+  }
+
+  /** BFCache restores JS as well as DOM. Refresh only the already selected profile, never drafts or ownership. */
+  async function refreshCurrentProfile(cfg) {
+    const id = cfg.state.profileId;
+    if (!id) return false;
+    const ticket = cfg.guard.begin(id);
+    try {
+      if (cfg.beforeRead) await cfg.beforeRead();
+      if (!cfg.guard.isCurrent(ticket)) return false;
+      const r = await cfg.api('GET', '/api/profiles');
+      if (!cfg.guard.isCurrent(ticket) || cfg.state.profileId !== id) return false;
+      const current = cfg.state.profiles.find(p => p.id === id);
+      const fresh = (r.profiles || []).find(p => p.id === id);
+      if (!current || !fresh || fresh.archivedAt || !Number.isInteger(fresh.revision)
+        || fresh.revision < (current.revision || 0)) return false;
+      Object.assign(current, fresh);
+      cfg.onUpdated(current);
+      return true;
+    } catch (_) {
+      // Offline return must preserve the profile, editing values and language already on screen.
+      return false;
     }
   }
 
@@ -169,10 +207,19 @@
     return true;
   }
 
+  /** Only acknowledged local preference writes may advance an editor, and only if editable data stayed identical. */
+  function advanceEditorRevision(base, fresh, revision) {
+    if (!base || !fresh || base.id !== fresh.id || !Number.isInteger(fresh.revision) || fresh.revision < revision) return revision;
+    const protectedText = p => JSON.stringify([p.nickname || '', p.bio || '', p.englishName || '',
+      p.englishBio ? [p.englishBio.text, p.englishBio.sourceBio, p.englishBio.sourceHash, p.englishBio.revision, p.englishBio.editedByUser] : null,
+      p.avatarId, p.customAvatar ? [p.customAvatar.sha256, p.customAvatar.mime, p.customAvatar.bytes] : null, p.archivedAt || null]);
+    return protectedText(base) === protectedText(fresh) ? fresh.revision : revision;
+  }
+
   const api = {
     DEFAULT_KEY, DEFAULT_PREFS, readSelectedId, writeSelectedId, clearSelectedId,
     resolveSelectedId, lastUsedValue, NICKNAME_MAX, BIO_MAX, clampProfileText, displayName,
-    prefsOf, isSelectionKey, loadProfiles, selectProfile, deselectIfCurrent,
+    prefsOf, isSelectionKey, loadProfiles, refreshCurrentProfile, selectProfile, deselectIfCurrent, advanceEditorRevision,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.WWProfileState = api;

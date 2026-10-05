@@ -59,11 +59,21 @@ test('接线：预算紧张时按相关度检索，并在上下文里标注保�
   const g = makeLongGame();
   const digests = longDigests();
   const full = estimateTokens(context.renderDigests(digests));
-  const built = context.trimToBudget(g, g.player(3), { task: 'vote', candidates: [3, 5] }, { digests, lastSeq: 0 }, Math.round(full / 2) + 400);
+  const request = { task: 'vote', candidates: [3, 5] };
+  const state = { digests, lastSeq: 0 };
+  const today = context.renderTranscript(g, context.aggregate(g, g.player(3)), [g.day]);
+  // Leave genuine spare capacity after mandatory facts and the current-day scene.
+  // No historical-memory quota may force current speeches out to manufacture retrieval.
+  const budget = context.minimumTokens(g, g.player(3), request, state) + estimateTokens(today) + 550;
+  const built = context.trimToBudget(g, g.player(3), request, state, budget);
   assert.strictEqual(built.memory.retrieved, true, '预算紧张时应触发检索');
   assert.ok(built.memory.omitted > 0, '应确实省略了条目');
   assert.match(built.sections.digests, /已按相关度检索/, '上下文里必须写明检索过（不静默裁剪）');
-  // 记忆区必须真的变小了（检索的意义就在这里；总长度不由这里保证——快照与任务永不裁剪）
+  assert.ok(built.memory.kept > 0);
+  assert.strictEqual(built.overBudget, false);
+  assert.ok(built.tokens <= budget);
+  assert.ok(built.sections.transcript.includes('第8天的公开发言'), '当天发言不得被旧记忆挤走');
+  // Memory selection and its omission notice must both fit the actual spare budget.
   assert.ok(estimateTokens(built.sections.digests) < full, `记忆区应小于全量（${estimateTokens(built.sections.digests)} < ${full}）`);
 });
 

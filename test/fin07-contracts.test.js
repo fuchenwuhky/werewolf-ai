@@ -26,6 +26,7 @@ const events = require('events');
 const { Api } = require('../src/api');
 const { Game } = require('../src/engine/game');
 const { normalizeSeatAnnotation } = require('../src/annotations/store');
+const { AUDIO_DEFAULTS } = require('../web/shared/locale-state');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
 
@@ -194,17 +195,17 @@ test('FIN-07 R3 迟到响应 409 后服务端原文与 revision 原样（取消/
 });
 
 // ---------- R4 偏好白名单（服务端半） ----------
-test('FIN-07 R4 偏好白名单：三键收敛（fontScale≤3/layout 枚举/布尔），安装级字段绝不进档案', async () => {
+test('FIN-07 R4 偏好白名单：外观、双语言与声音十字段收敛，安装级字段绝不进档案', async () => {
   const { api, dataDir } = makeApi('pref');
   try {
     const p = await call(api, 'POST', '/api/profiles', { nickname: '设置客' });
     const pid = p.body.profile.id;
-    assert.deepStrictEqual(p.body.profile.preferences, { fontScale: 1, layout: 'reading', reducedMotion: false }, '新档案偏好默认值');
+    assert.deepStrictEqual(p.body.profile.preferences, { fontScale: 1, layout: 'reading', reducedMotion: false, uiLocale: 'zh-CN', audioLocale: 'zh-CN', ...AUDIO_DEFAULTS }, '新档案偏好默认值');
 
     // 合法值生效
     const up = await call(api, 'PATCH', `/api/profiles/${pid}`, { preferences: { fontScale: 1.25, layout: 'compact', reducedMotion: true } });
     assert.strictEqual(up.status, 200);
-    assert.deepStrictEqual(up.body.profile.preferences, { fontScale: 1.25, layout: 'compact', reducedMotion: true });
+    assert.deepStrictEqual(up.body.profile.preferences, { fontScale: 1.25, layout: 'compact', reducedMotion: true, uiLocale: 'zh-CN', audioLocale: 'zh-CN', ...AUDIO_DEFAULTS });
 
     // 非法值逐键回落 + 未知/安装级键一律丢弃（Key 不随档案走、不随包导出）
     const bad = await call(api, 'PATCH', `/api/profiles/${pid}`, { preferences: { fontScale: 99, layout: 'gamers', reducedMotion: 'yes', apiKey: 'SK-LIVE-SECRET', baseUrl: 'http://evil', theme: 'dark' } });

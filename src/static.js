@@ -25,6 +25,7 @@ const MIME = {
   '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  '.wav': 'audio/wav', '.mp3': 'audio/mpeg',
 };
 
 /** 需要每次校验新鲜度的类型：前端资源与清单（配合 ETag，改动立刻生效） */
@@ -132,6 +133,15 @@ const HTML_SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
 };
 
+function htmlSecurityHeaders(target, webDir) {
+  // Only the bundled public guest reference may be displayed inside our same-origin app.
+  // Home, management/configuration, mobile app, offline and SPA documents remain unframeable.
+  if (path.resolve(target) !== path.resolve(webDir, 'ai-cast.html')) return HTML_SECURITY_HEADERS;
+  return { ...HTML_SECURITY_HEADERS,
+    'Content-Security-Policy': HTML_SECURITY_HEADERS['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+    'X-Frame-Options': 'SAMEORIGIN' };
+}
+
 function serveStatic(req, res, pathname, opts) {
   const webDir = opts.webDir;
   const file = pathname === '/' ? '/index.html' : pathname;
@@ -165,7 +175,7 @@ function serveStatic(req, res, pathname, opts) {
         'Content-Type': MIME['.html'],
         'Cache-Control': cacheControlFor(ext, path.basename(target)),
         'X-Content-Type-Options': 'nosniff',
-        ...HTML_SECURITY_HEADERS,
+        ...htmlSecurityHeaders(target, webDir),
       }, req.headers['if-none-match']);
     }
     // 普通资源维持 stat ETag（FIN-01 只改 HTML 表示层，不动其它响应头）
@@ -277,7 +287,7 @@ function sendHtml(res, target, webDir, headers, ifNoneMatch) {
   const cached = _htmlCache.get(target);
   if (cached && cached.srcKey === srcKey && depsUnchanged(cached.deps)) {
     if (ifNoneMatch === cached.etag) {
-      res.writeHead(304, { ETag: cached.etag, 'Cache-Control': 'no-cache' });
+      res.writeHead(304, { ...headers, ETag: cached.etag, 'Cache-Control': 'no-cache' });
       return res.end();
     }
     res.writeHead(200, { ...headers, ETag: cached.etag });
@@ -289,7 +299,7 @@ function sendHtml(res, target, webDir, headers, ifNoneMatch) {
     const etag = contentEtag(out);
     _htmlCache.set(target, { srcKey, deps, out, etag });
     if (ifNoneMatch === etag) {
-      res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      res.writeHead(304, { ...headers, ETag: etag, 'Cache-Control': 'no-cache' });
       return res.end();
     }
     res.writeHead(200, { ...headers, ETag: etag });

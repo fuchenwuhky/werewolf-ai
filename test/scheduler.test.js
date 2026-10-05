@@ -51,16 +51,20 @@ test('调度器：高优先级可越过排队中的低优先级', async () => {
   assert.deepStrictEqual(done, ['blocker', 'decision', 'reflection'], '决策必须优先于反思执行');
 });
 
-test('调度器：老化机制保证低优先级不被饿死', async () => {
+test('调度器：老化机制保证低优先级不被饿死', async t => {
+  let now=1000, release;
+  t.mock.method(Date,'now',()=>now);
   const s = new LlmScheduler({ agingStepMs: 20, maxAging: 2 });
   const done = [];
-  // 占住通道足够久，让排队中的反思"老化"
-  const blocker = s.enqueue(async () => { await sleep(70); done.push('blocker'); }, { priority: PRIORITY.decision });
+  const hold=new Promise(resolve=>{release=resolve;});
+  // 明确控制队列与时间，避免 60/70ms 定时器竞争把机器负载误判为调度失败。
+  const blocker = s.enqueue(async () => { await hold; done.push('blocker'); }, { priority: PRIORITY.decision });
   const low = s.enqueue(async () => { done.push('reflection(aged)'); }, { priority: PRIORITY.reflection });
-  await sleep(60); // 反思已等待 > 2×20ms，有效优先级升到 -1，比新来的决策(0)更优先
+  now+=60; // 反思已等待 > 2×20ms，有效优先级升到 -1，比新来的决策(0)更优先
   const high = s.enqueue(async () => { done.push('decision'); }, { priority: PRIORITY.decision });
+  assert.equal(s.depth,2);release();
   await Promise.all([blocker, low, high]);
-  assert.strictEqual(done[1], 'reflection(aged)', `老化的低优先级应先于新决策执行，实际顺序 ${done.join(' → ')}`);
+  assert.deepStrictEqual(done,['blocker','reflection(aged)','decision']);
 });
 
 test('调度器：单个任务失败不影响通道，后续任务照常执行', async () => {

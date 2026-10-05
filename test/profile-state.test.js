@@ -29,6 +29,41 @@ function store(init) {
 const boom = () => { throw new Error('storage 不可用'); };
 const deadStore = { getItem: boom, setItem: boom, removeItem: boom };
 
+test('archive fallback is persisted; restoring an old player cannot silently steal the current selection', async () => {
+  const storage = store({ ww_profile_id: 'a' }), state = { profileId: 'a', profiles: [{ id: 'a' }, { id: 'b' }] };
+  const cfg = { state, storage, onLoaded() {}, onFailed() {}, api: async () => ({ profiles: [{ id: 'a', archivedAt: 'now' }, { id: 'b' }] }) };
+  assert.equal(await M.loadProfiles(cfg), true); assert.equal(state.profileId, 'b'); assert.equal(storage.getItem('ww_profile_id'), 'b');
+  storage.setItem('ww_profile_id', 'a');
+  cfg.api = async () => ({ profiles: [{ id: 'a' }, { id: 'b' }] });
+  assert.equal(await M.loadProfiles(cfg), true); assert.equal(state.profileId, 'b'); assert.equal(storage.getItem('ww_profile_id'), 'b');
+});
+
+test('profile list refresh preserves current selection and cache on transient failure when requested', async () => {
+  const state = { profileId: 'a', profiles: [{ id: 'a', revision: 4 }] }, seen = [];
+  const result = await M.loadProfiles({ state, storage: store(), preserveOnFailure: true,
+    api: async () => { throw Error('offline'); }, onLoaded: () => seen.push('loaded'), onFailed: message => seen.push(message) });
+  assert.equal(result, false); assert.equal(state.profileId, 'a'); assert.equal(state.profiles[0].revision, 4); assert.deepEqual(seen, ['offline']);
+});
+
+test('latest concurrent profile-list read wins, old failure cannot clear new selection', async () => {
+  const state = { profileId: 'a', profiles: [] }, pending = [], seen = [];
+  const cfg = { state, storage: store({ ww_profile_id: 'a' }), api: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    onLoaded: () => seen.push('loaded'), onFailed: () => seen.push('failed') };
+  const old = M.loadProfiles(cfg), fresh = M.loadProfiles(cfg);
+  pending[1].resolve({ profiles: [{ id: 'a', revision: 8 }] }); assert.equal(await fresh, true);
+  pending[0].reject(Error('late failure')); assert.equal(await old, false);
+  assert.equal(state.profileId, 'a'); assert.equal(state.profiles[0].revision, 8); assert.deepEqual(seen, ['loaded']);
+});
+
+test('guarded profile-list load rejects A→B→A even if final owner id is identical', async () => {
+  const guard = require('../web/shared/request-guard').createRequestGuard({ profileId: 'a' });
+  const state = { profileId: 'a', profiles: [{ id: 'a', revision: 8 }] }; let finish;
+  const read = M.loadProfiles({ state, guard, storage: store(), api: () => new Promise(resolve => { finish = resolve; }),
+    onLoaded: () => assert.fail('stale response applied'), onFailed: () => assert.fail('stale failure applied') });
+  state.profileId = 'b'; guard.setCurrent('b'); state.profileId = 'a'; guard.setCurrent('a');
+  finish({ profiles: [{ id: 'a', revision: 1 }] }); assert.equal(await read, false); assert.equal(state.profiles[0].revision, 8);
+});
+
 test('键名由调用方传入：不传走默认键，传了只动那个键（不写死任何一端）', () => {
   assert.strictEqual(M.DEFAULT_KEY, 'ww_profile_id', '两端当前共用的选中键');
   const s = store();

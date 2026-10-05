@@ -139,15 +139,16 @@ test('冲突配置必须明确报错：mySeat:"random" 与 players 里的 isHuma
 });
 
 test('显式 seed：随机座位也可复现（同种子 = 同一局，含座位）', async (t) => {
-  // 三个 Api 共用同一份独占根（= 同一份存档目录）：这里比的是"同种子是否同座位"，
-  // 与数据目录无关，共用一份即可少建两个目录。
+  // One server owns this directory. Four concurrent Api migrations used to contend for
+  // the same index; that is not a seat-seed test and caused intermittent migration failure.
   const dataDir = makeDataDir('seat');
   let seedApi = null;
   terminateAfter(t, () => seedApi, dataDir); // 先挂清理：构造抛错也不漏删刚建的独占根
   seedApi = makeApi(dataDir);
-  const a = await create(makeApi(dataDir), { mySeat: 'random', myName: '我', seed: 12345 });
-  const b = await create(makeApi(dataDir), { mySeat: 'random', myName: '我', seed: 12345 });
-  const c = await create(makeApi(dataDir), { mySeat: 'random', myName: '我', seed: 999 });
+  const a = await create(seedApi, { mySeat: 'random', myName: '我', seed: 12345 });
+  const b = await create(seedApi, { mySeat: 'random', myName: '我', seed: 12345 });
+  const c = await create(seedApi, { mySeat: 'random', myName: '我', seed: 999 });
+  for (const result of [a, b, c]) assert.strictEqual(result.code, 200, JSON.stringify(result.body));
   assert.strictEqual(a.body.mySeat, b.body.mySeat, '同种子的随机座位必须一致（座位的随机源与人格分配共用 seedRng）');
   assert.ok(c.body.mySeat >= 1 && c.body.mySeat <= 12);
 });
@@ -161,8 +162,13 @@ test('前端契约：两个界面都默认"随机"并能记住选择', () => {
   assert.match(mjs, /🎲 随机/, '手机版下拉要有"随机"选项');
   for (const [name, src] of [['app.js', app], ['m.js', mjs]]) {
     assert.match(src, /ww_seat/, `${name} 必须记住座位选择（否则每次回来又变回默认）`);
-    assert.match(src, /mySeat = 'random'/, `${name} 选中随机时要把 'random' 传给服务端`);
+    assert.match(src, /WWSetupWizard\.toRequest\(payload\)/, `${name} 必须复用共享随机座位请求构造器`);
   }
+  const W = require('../web/shared/setup-wizard');
+  const base = { boardId: 'adv12', board: {}, profileId: 'A', players: [], rules: {}, mode: 'mock', contentLocale: 'en-US', nickname: 'Alice' };
+  assert.equal(W.toRequest({ ...base, participation: 'play', mySeat: 'random' }).mySeat, 'random');
+  assert.equal(W.toRequest({ ...base, participation: 'play', mySeat: 'random' }).myName, 'Alice');
+  assert.equal(W.toRequest({ ...base, participation: 'watch', mySeat: 'random' }).mySeat, undefined);
   // 共用同一个 localStorage 键：桌面端选好的座位，手机端打开时应一致
   assert.match(app, /'ww_seat'/, 'app.js 用 ww_seat');
   assert.match(mjs, /'ww_seat'/, 'm.js 用同一个 ww_seat');

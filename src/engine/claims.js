@@ -85,6 +85,19 @@ function claimScan(text, seatCount = 12) {
       add(p.kind, seat, p.value, 'engine');
     }
   }
+  // Minimal explicit English declarations, not suspicions or quoted/hypothetical claims.
+  const englishGuarded = index => /\b(?:if|unless|suppose|imagine|assuming|said|says|claimed|claims|wrote|asked|quoted)\b[^.!?\n]{0,45}$/i
+    .test(s.slice(Math.max(0, index - 80), index)) || /[“"]\s*$/.test(s.slice(0, index));
+  const names = { seer: 'seer', witch: 'witch', guard: 'guard', hunter: 'hunter', villager: 'villager' };
+  for (const m of s.matchAll(/\b(?:I am|I'm|I claim(?: to be)?|my role is)\s+(?:the\s+|a\s+)?(seer|witch|guard|hunter|villager)\b/gi)) {
+    if (!englishGuarded(m.index)) add(names[m[1].toLowerCase()], 0, 'self', 'engine');
+  }
+  for (const m of s.matchAll(/\bI\s+(?:checked|inspected)\s+(?:seat|player)\s*#?(\d{1,2})\s+(?:(?:and found|as|is|was)\s+)?(?:a\s+|the\s+)?(werewolf|wolf|good|innocent|villager)\b/gi)) {
+    if (!englishGuarded(m.index) && validSeat(Number(m[1]), seatCount)) add('seer', Number(m[1]), /wolf/i.test(m[2]) ? 'wolf' : 'good', 'engine');
+  }
+  for (const m of s.matchAll(/\bI\s+(saved|poisoned)\s+(?:seat|player)\s*#?(\d{1,2})\b/gi)) {
+    if (!englishGuarded(m.index) && validSeat(Number(m[2]), seatCount)) add('witch', Number(m[2]), /^saved$/i.test(m[1]) ? 'save' : 'poison', 'engine');
+  }
   return out;
 }
 

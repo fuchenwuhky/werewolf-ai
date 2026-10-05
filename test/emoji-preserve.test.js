@@ -97,10 +97,12 @@ const REQUIRED_LITERALS = [
   {
     // ⚠ M3 C2 + 卡框批次并行施工后再锚（**同样只动锚点行号**）：
     //   ① web/app.js 前部新增三步开局的向导机器（+约 190 行）；② 同一窗口内另一批把 boardTotal()
-    //   的 null 兜底写进了 web/app.js（+10 行）。两条字面量逐字未动、整文件仍恰好各命中 1 次。
-    file: 'web/app.js', line: 748, window: 25,
-    literal: "$('#home-nick').title = profile.nickname",
-    note: '大厅归属标签必须保留玩家姓名；Nocturne 用统一图标取代旧 emoji',
+    //   的 null 兜底写进了 web/app.js（+10 行）。B1 将 tooltip 改为语言安全显示名解析：
+    //   中文模式仍保留玩家原昵称与 emoji；行为由 locale-foundation 的显示名用例验证。
+    // B1bb adds setup roster rendering above the tooltip. Literal and ±25 window stay unchanged.
+    file: 'web/app.js', line: 763, window: 25,
+    literal: "$('#home-nick').title = I18N.profileName(profile)",
+    note: '大厅归属 tooltip 使用语言安全显示名，不改写原昵称或 emoji；Nocturne 使用统一图标',
   },
   // ⚠ 这两条 line 是 M2-c 施工后的**位置重锚**：字面量、window（25）、note 全都没动，只有记录的行号跟着
   //   新增的玩家中心代码下移（app.js +70：openPlayerCenter/pcFetch/fillPc* 的"先取数再一次画完"；
@@ -126,8 +128,9 @@ const REQUIRED_LITERALS = [
   { file: 'web/index.html', line: 370, window: 25, literal: 'id="player-page-title">玩家中心', note: '精修：档案弹层升级为独立页，系统标题不再混用 emoji' },
   { file: 'web/index.html', line: 238, window: 25, literal: '👤 我的档案', note: '桌面档案选择器标签（Nocturne 首页结构新增后下移）' },
   { file: 'web/index.html', line: 330, window: 25, literal: '👤 档案管理', note: '桌面档案管理按钮（Nocturne 首页结构新增后下移）' },
-  { file: 'web/m/index.html', line: 311, window: 25, literal: 'id="m-tab-me" data-ww-icon="players"', note: '精修：系统导航统一 SVG，玩家输入的 emoji 保留' },
-  { file: 'web/m/m.js', line: 1953, window: 25, literal: "openSheet('👤 我的档案'", note: '手机端档案子流程标题保留' },
+  { file: 'web/m/index.html', line: 339, window: 25, literal: 'id="m-tab-me" data-ww-icon="players"', note: '手机名单入口接线；系统导航统一 SVG，玩家输入的 emoji 保留' },
+  // B1ab extracts duplicate profile writes. Re-anchor only; literal and ±25 window are unchanged.
+  { file: 'web/m/m.js', line: 2258, window: 25, literal: "openSheet(I18N.t('profile.listTitle')", note: '手机逐座位名单接线使行号下移；窗口与原字面量不变' },
 ];
 
 test('档案姓名与非头像 👤 文案：6 处必须仍在（逐条点名文件 / 大致位置 / 字面量）', () => {
@@ -147,6 +150,8 @@ test('档案姓名与非头像 👤 文案：6 处必须仍在（逐条点名文
     }
   }
   assert.deepStrictEqual(misses, [], `非头像 emoji 被删掉或搬走了 ${misses.length} 处：\n${misses.join('\n')}`);
+  const dictionary = require('../web/i18n.js');
+  assert.strictEqual(dictionary.lookup('profile.listTitle', 'zh-CN'), '👤 我的档案', '国际化不能删掉原中文档案标题');
 });
 
 /**
@@ -266,26 +271,26 @@ const REQUIRED_CHAT_LITERALS = [
   },
   { file: 'web/app.js', category: '发言模板', literal: `'⚔️ PK'`, note: '桌面端 PK 发言标签（FE0F 变体选择符别丢）' },
   { file: 'web/shared/connection-state.js', category: '发言模板', literal: `'✍ 正在发言'`, note: '双端共享的实时发言提示，避免两份文案漂移' },
-  { file: 'web/app.js', category: '发言模板', literal: `'💬 白天发言进行中…'`, note: '桌面端阶段状态文案（发言阶段）' },
-  { file: 'web/m/m.js', category: '发言模板', literal: `'💬 白天发言进行中…'`, note: '手机端阶段状态文案（发言阶段）' },
+  { file: 'web/shared/game-locale.js', category: '发言模板', literal: `'💬 白天发言进行中…'`, note: '桌面端阶段状态移至正在使用的共享字典' },
+  { file: 'web/shared/game-locale.js', category: '发言模板', literal: `'💬 白天发言进行中…'`, note: '手机等待阶段改为字典；中文语义字形保留' },
   // ---- 系统消息：两端 appendSys + 服务端渲染 ----
-  { file: 'web/app.js', category: '系统消息', literal: `'⏳ 等待其他玩家行动中…'`, note: '桌面端等待系统消息' },
-  { file: 'web/m/m.js', category: '系统消息', literal: `'⏳ 等待其他玩家行动中…'`, note: '手机端等待系统消息' },
-  { file: 'web/app.js', category: '系统消息', literal: `⚠️ 拉取失败：`, note: '桌面端拉取失败系统消息' },
-  { file: 'web/m/m.js', category: '系统消息', literal: `⚠ 拉取失败：`, note: '手机端拉取失败系统消息（这一端没有 FE0F 变体选择符，故与桌面端字形不同）' },
-  { file: 'web/app.js', category: '系统消息', literal: `'⚠️ 推送通道中断，已转为轮询`, note: '桌面端推送降级系统消息' },
-  { file: 'web/m/m.js', category: '系统消息', literal: `'⚠ 推送中断，已切换为轮询'`, note: '手机端推送降级系统消息' },
-  { file: 'web/app.js', category: '系统消息', literal: `'🎓 已请求教练点评`, note: '桌面端教练点评请求的系统消息' },
-  { file: 'web/m/m.js', category: '系统消息', literal: `'⏳ 正在生成复盘…'`, note: '手机端复盘生成中的系统消息' },
-  { file: 'web/app.js', category: '系统消息', literal: `🕯 第${'$'}{d.index}/${'$'}{d.total}步`, note: '桌面端夜间步骤播报（聊天流里的一行）' },
-  { file: 'web/m/m.js', category: '系统消息', literal: `🕯 ${'$'}{escapeHtml(d.label)}（${'$'}{d.index}/${'$'}{d.total}）`, note: '手机端夜间步骤播报' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⏳ 等待其他玩家行动中…'`, note: '桌面等待状态改走共享字典，中文字形不变' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⏳ 等待其他玩家行动中…'`, note: '手机端等待系统消息改走使用中的字典' },
+  { file: 'web/app.js', category: '系统消息', literal: "⚠️ ${I18N.t('game.pullFailed'", note: '桌面拉取失败使用正在调用的双语键；原警示字形保留' },
+  { file: 'web/m/m.js', category: '系统消息', literal: "⚠ ${I18N.t('game.pullFailed'", note: '手机拉取失败使用正在调用的双语键；此端不带 FE0F，原字形保留' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⚠️ 实时推送不可用，已转为轮询`, note: '桌面降级状态使用共享双语键，警示字形保留' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⚠ 推送中断，已切换为轮询'`, note: '手机端推送降级系统消息通过使用中的共享双语词典保留警告语义' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'🎓 已请求教练点评`, note: '桌面点评请求使用共享双语键，中文内容字形保留' },
+  { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⏳ 正在生成复盘…'`, note: '手机端复盘生成中的系统消息改走字典' },
+  { file: 'web/app.js', category: '系统消息', literal: '🕯 ${icons[d.step] || \'\'} ${escapeHtml(window.WWGameLocale.nightSequence(d, I18N.getLocale()))}', note: '桌面端夜间固定流程播报；蜡烛与角色图标保留，不冒充行动进度' },
+  { file: 'web/m/m.js', category: '系统消息', literal: '🕯 ${escapeHtml(window.WWGameLocale.nightSequence(d, I18N.getLocale()))}', note: '手机端夜间固定流程播报；蜡烛保留，不冒充行动进度' },
   { file: 'src/engine/render.js', category: '系统消息', literal: `🕯 ${'$'}{d.label}`, note: '**服务端**系统消息渲染（不只是前端才管 emoji）' },
   { file: 'src/engine/render.js', category: '系统消息', literal: `⚠️ 这是你连续第二晚摄梦此人`, note: '服务端摄梦警告文案（私密系统消息）' },
   // ---- 玩家姓名：姓名行与座位徽记 ----
   {
     file: 'web/app.js', category: '玩家姓名',
-    literal: `${'$'}{me.isSheriff ? ' 👑警长' : ''}${'$'}{me.alive ? '' : ' 💀'}`,
-    note: '「你是 N号 昵称 · 身份 👑警长/💀」姓名行：徽记就挂在玩家名后面',
+    literal: `el('span', 'badge badge-sheriff hidden', '👑')`,
+    note: '重复的顶栏身份撤下，警徽仍显示在独立座位徽记，中文姓名原文不清洗',
   },
   { file: 'web/m/m.js', category: '玩家姓名', literal: `put(el('span', 'b', '👑'))`, note: '手机端座位警徽徽记（名字左侧那一枚）' },
 ];
@@ -304,8 +309,11 @@ test('缺口 A：聊天/发言/系统消息/姓名 的必含 emoji 文案逐条�
 });
 
 test('双端实时提示必须使用共享文案，不能仅在未使用的共享文件保留 emoji', () => {
-  assert.ok(read('web/app.js').includes('window.WWConnectionState.liveStatus(l, canSeeText)'), '桌面实时提示必须使用共享状态文案');
-  assert.ok(read('web/m/m.js').includes('window.WWConnectionState.liveStatus(live, live.public)'), '手机实时提示必须使用共享状态文案');
+  assert.ok(read('web/app.js').includes('window.WWConnectionState.liveStatus(l, canSeeText, I18N.getLocale())'), '桌面实时提示必须使用共享状态文案和当前界面语言');
+  for (const key of ['game.waitSpeech', 'game.pollFallback', 'review.requested']) assert.ok(read('web/app.js').includes(`I18N.t('${key}'`), `${key} 必须在真实桌面路径使用，不能只留字典`);
+  assert.ok(read('web/app.js').includes("ln('div', 'sysline', 'game.waitNight')"), '夜间等待系统行必须绑定实际双语键，不猜测谁在行动');
+  assert.ok(read('web/m/m.js').includes("ln('div', 'msg event', 'game.waitNight')"), '手机夜间等待行同样使用共享双语键');
+  assert.ok(read('web/m/m.js').includes('window.WWConnectionState.liveStatus(live, live.public, I18N.getLocale())'), '手机实时提示必须使用共享状态文案和当前界面语言');
 });
 
 test('缺口 A 自检：清单本身有效（文件都在、每条字面量真的含 emoji、四个类别都非空）', () => {

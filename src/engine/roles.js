@@ -180,8 +180,8 @@ const ROLES = {
     color: '#546e7a',
     nightStep: 'crow',
     deathTrigger: null,
-    short: '每晚诅咒一人：被诅咒者次日的放逐投票中额外多 0.5 票（警长竞选投票不受影响）。',
-    description: '每晚你可以诅咒一名玩家（不能是自己）。被诅咒的玩家在接下来白天的放逐投票中会被额外计入 0.5 票；警长竞选投票不受影响。每晚重新诅咒会覆盖之前的诅咒。',
+    short: '每晚诅咒其他玩家，使其次日放逐投票增加附加票；票数与连续目标限制以本局规则为准。',
+    description: '每晚诅咒一名其他玩家，使其在次日放逐投票中增加附加票；警长竞选不受影响。具体附加票数、是否禁止连续同目标，以本局生效规则及候选列表为准。新局默认为加一票且不可连续两晚同目标，旧存档保留原规则。',
   },
 
   hiddenwolf: {
@@ -194,8 +194,8 @@ const ROLES = {
     nightStep: null,
     deathTrigger: null,
     selfExplode: false,
-    short: '狼营暗牌：夜里不睁眼、不参与刀口，也不知道刀口；你知道狼队友但狼队不知道你；被查验结果永远是好人；不能自爆。',
-    description: '狼人阵营的暗牌。夜晚你不睁眼：不参与狼队讨论、不参与刀口投票，也看不到今晚的刀口。开局时你知道狼队友是谁，但狼队友不知道你的存在。预言家查验你时结果永远是"好人"。白天请伪装成好人发言，把水搅浑；你与狼队共享胜负。你不能自爆。',
+    short: '你知道狼队友，但狼队不知道你；查验恒为好人，不能自爆。其他狼人全出局后是否接刀，以本局规则为准。',
+    description: '狼人阵营的暗牌。其他狼人尚在时，你知道狼队友是谁，但他们不知道你；你不参与狼聊、刀口投票，也看不到刀口。其他狼人全部出局后，若本局开启隐狼接刀，你获得夜刀；旧版不接刀规则下仍无刀权。预言家查验你始终是"好人"。白天伪装成好人，你与狼队共享胜负，不能自爆。',
   },
 
   admirer: {
@@ -218,12 +218,12 @@ const ROLES = {
 
 const ROLE_IDS = Object.keys(ROLES);
 
-/** 内置板子模板（默认 = 网易 12 人进阶场 / 守卫局） */
+/** Playable project presets; evidence of composition is not full rules compatibility. */
 const BOARDS = {
   adv12: {
     id: 'adv12',
-    name: '12人进阶场 · 守卫局（官方默认）',
-    desc: '狼王+3狼 + 预女猎守 + 4民，网易官方"12人进阶场"',
+    name: '12人进阶场 · 守卫局（默认）',
+    desc: '狼王+3狼 + 预女猎守 + 4民；公开赛事组成，细则部分兼容',
     roles: { wolf: 3, wolfking: 1, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
   },
   guard12: {
@@ -235,53 +235,63 @@ const BOARDS = {
   std12: {
     id: 'std12',
     name: '12人标准场 · 白痴版',
-    desc: '4狼 + 预女猎白 + 4民，网易官方"12人标准场"',
+    desc: '4狼 + 预女猎白 + 4民；公开赛事组成，细则部分兼容',
     roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, idiot: 1, villager: 4 },
   },
   quick10: {
     id: 'quick10',
     name: '10人速推局',
-    desc: '3狼 + 预女猎 + 4民（标准 10 人局），节奏快、消耗少',
+    desc: '3狼 + 预女猎 + 4民；项目配置，官方完整组成待核',
     roles: { wolf: 3, seer: 1, witch: 1, hunter: 1, villager: 4 },
   },
   wwknight12: {
     id: 'wwknight12',
     name: '12人白狼王骑士场',
-    desc: '白狼王+3狼 + 预女骑白 + 4民，决斗与自爆的操作型快节奏板子',
+    desc: '白狼王+3狼 + 预女骑白 + 4民；项目配置，官方组成待核',
     roles: { whitewolfking: 1, wolf: 3, seer: 1, witch: 1, knight: 1, idiot: 1, villager: 4 },
   },
   wwkguard12: {
     id: 'wwkguard12',
     name: '12人白狼王守卫场',
-    desc: '白狼王+3狼 + 预女猎守 + 4民，网易官方板子',
+    desc: '白狼王+3狼 + 预女猎守 + 4民；历史公开组成，细则部分兼容',
     roles: { whitewolfking: 1, wolf: 3, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 },
   },
   dreamer12: {
     id: 'dreamer12',
     name: '12人狼王摄梦人场',
-    desc: '狼王+3狼 + 预女猎摄 + 4民，网易官方板子：连摄是武器也是双刃剑',
+    desc: '狼王+3狼 + 预女猎摄 + 4民；公开赛事组成，细则部分兼容',
     roles: { wolf: 3, wolfking: 1, seer: 1, witch: 1, hunter: 1, dreamer: 1, villager: 4 },
   },
   wolfbeautyknight12: {
     id: 'wolfbeautyknight12',
     name: '12人狼美人骑士场',
-    desc: '狼美人+3狼 + 预女守骑 + 4民；板规：女巫全程不能自救',
+    desc: '狼美人+3狼 + 预女守骑 + 4民；项目配置，官方组成待核，女巫不可自救',
     roles: { wolfbeauty: 1, wolf: 3, seer: 1, witch: 1, guard: 1, knight: 1, villager: 4 },
     rules: { witchSelfSave: 'never' },
   },
   crowhidden12: {
     id: 'crowhidden12',
     name: '12人乌鸦隐狼场',
-    desc: '狼王+2狼+隐狼 + 预女猎乌 + 4民：查验结果里有陷阱的诅咒板',
+    desc: '狼王+2狼+隐狼 + 预女猎乌 + 4民；项目配置，官方组成待核',
     roles: { wolfking: 1, wolf: 2, hiddenwolf: 1, seer: 1, witch: 1, hunter: 1, crow: 1, villager: 4 },
   },
   admirer12: {
     id: 'admirer12',
     name: '12人暗恋者场',
-    desc: '4狼 + 预女猎 + 4民 + 暗恋者，首夜绑定阵营的暗牌屠边局',
+    desc: '4狼 + 预女猎 + 4民 + 暗恋者；项目配置，官方组成待核',
     roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, admirer: 1, villager: 4 },
   },
 };
+
+const catalog = require('../../content/rules/catalog.json');
+for (const role of catalog.roles) {
+  if (!role.engineId || !ROLES[role.engineId]) continue;
+  Object.assign(ROLES[role.engineId], { officialNameZh: role.nameZh,
+    aliasesZh: role.aliasesZh || [], evidenceStatus: role.status, sourceIds: role.sourceIds });
+}
+for (const [id, evidence] of Object.entries(catalog.engineBoards)) {
+  if (BOARDS[id]) Object.assign(BOARDS[id], evidence);
+}
 
 /** 校验自定义板子：角色合法、总数 >= 4、至少 1 狼、好人 >= 2 */
 function validateBoard(boardRoles) {

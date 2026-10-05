@@ -16,6 +16,11 @@
     const v = window.I18N && window.I18N.t(key);
     return v == null ? zh : v;
   };
+  // Banners can outlive the active profile's language. Bind, rather than translate only once.
+  function bindCopy(el, key, fallback) {
+    el.textContent = tr(key, fallback);
+    if (window.I18N && typeof window.I18N.bind === 'function') window.I18N.bind(el, key);
+  }
 
   // ---------- 离线横幅 ----------
   function ensureBanner() {
@@ -26,7 +31,7 @@
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
     el.hidden = true;
-    el.textContent = tr('pwa.offline', '⚠ 已断网：AI 需要联网才能行动，对局会停在这里；网络恢复后自动继续。');
+    bindCopy(el, 'pwa.offline', '⚠ 已断网：AI 需要联网才能行动，对局会停在这里；网络恢复后自动继续。');
     document.body.appendChild(el);
     return el;
   }
@@ -52,13 +57,18 @@
     bar.setAttribute('role', 'status');
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.textContent = tr('pwa.update', '新版本可用 · 立即刷新');
+    bindCopy(btn, 'pwa.update', '新版本可用 · 立即刷新');
     btn.addEventListener('click', () => {
       wantReload = true;
       if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       bar.remove();
     });
     bar.appendChild(btn);
+    const later = document.createElement('button');
+    later.type = 'button';
+    bindCopy(later, 'pwa.later', '稍后');
+    later.addEventListener('click', () => { bar.remove(); });
+    bar.appendChild(later);
     document.body.appendChild(bar);
   }
 

@@ -100,7 +100,7 @@ test('手机端「对局」是**独立页面**：与其余屏同级的 section.m
   assert.match(open, /#m-games-list/, 'openMyGamesPage() 没有把列表渲染进 #m-games-list');
   assert.ok(/function closeMyGamesDom\(\)/.test(mjs), '缺少 closeMyGamesDom()（返回栈要用）');
   // 返回语义与 #m-player-next 同款：回到"进来之前那一屏"
-  assert.match(mjs, /function closeMyGamesDom\(\) \{ showScreen\(state\.gamesFrom \|\| 'm-boards'\); \}/,
+  assert.match(mjs, /function closeMyGamesDom\(\) \{ myGamesRequestId\+\+; showScreen\(state\.gamesFrom \|\| 'm-boards'\); \}/,
     'closeMyGamesDom() 应回到 state.gamesFrom（与 closePlayerCenterDom 同一套做法）');
   // 返回栈里的死条目要被认出来（否则按一次返回会被"已经离开的那一屏"空吃掉一按）
   assert.match(mjs, /if \(kind === 'screen-games'\) return !\$\('#m-games'\)\.classList\.contains\('hidden'\);/,
@@ -110,7 +110,7 @@ test('手机端「对局」是**独立页面**：与其余屏同级的 section.m
 test('「对局」的行构建只有一份：独立页与弹层复用同一个函数（防两处各写一遍）', () => {
   const mjs = read('web/m/m.js');
   // 空态文案是"同一份数据两处渲染"的指纹：它只该出现在共用函数里
-  const emptyText = '当前档案还没有对局。回「开始」页开一局吧。';
+  const emptyText = "ln('p', 'hint', 'matches.empty')";
   const hits = mjs.split(emptyText).length - 1;
   assert.strictEqual(hits, 1, `空态文案应只出现 1 次（共用行构建），实际 ${hits} 次 —— 重复渲染又长回来了`);
 

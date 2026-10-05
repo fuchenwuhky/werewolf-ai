@@ -121,11 +121,13 @@ test('P2-a：推送降级可恢复（定时重连 + 单例状态条），不再�
   const app = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
   assert.match(app, /function setStreamStatus\(/, '必须有单例状态条函数');
   assert.ok(!/appendSys\('.*推送(连接无响应|通道中断)/.test(app), '降级提示不能再走 appendSys（会永久留在事件流里）');
-  assert.match(app, /setStreamStatus\('⚠️ 推送/, '两处断线都应当更新状态条');
+  assert.equal((app.match(/setStreamStatus\(I18N\.t\('game\.pollFallback'\)\)/g) || []).length, 2, '两处断线都应使用同一翻译键更新状态条');
   // 降级后要定时重连，且连上要撤掉提示
   const poll = /function startPollFallback\(\)[\s\S]*?\n}/.exec(app);
   assert.ok(poll, '应当能定位 startPollFallback');
   assert.match(poll[0], /state\.streamRetry = setInterval/, 'startPollFallback 里必须安排定时重连');
   assert.match(poll[0], /startStream\(\)\) setStreamStatus\(null\)/, '重连成功必须撤掉降级提示');
-  assert.match(app, /function stopPolling\(\) \{\s*\n\s*if \(state\.streamRetry\)/, '退出对局必须清掉重连定时器');
+  const stop = /function stopPolling\(\) \{[\s\S]*?\n}/.exec(app)?.[0];
+  assert.match(stop, /if \(state\.streamRetry\) \{ clearInterval\(state\.streamRetry\); state\.streamRetry = null;/, '退出对局必须清掉重连定时器');
+  assert.match(stop, /getGameViewSync\(\)\.cancelReads\(\)/, '退出或重连还必须取消旧视图请求');
 });

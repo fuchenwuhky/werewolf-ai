@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 狼人杀</title>
+<title data-i18n="home.brand">AI 狼人杀</title>
 <meta name="theme-color" content="#05070f">
 <meta name="description" content="与 AI 玩家同桌的月夜狼人杀（1 名人类 + AI）">
 <link rel="manifest" href="manifest.webmanifest">
@@ -88,11 +88,11 @@
       </g>
     </svg>
       <div class="hero-inner">
-        <button class="btn ghost icon-btn ng-menu-toggle" id="ng-menu-toggle" type="button" aria-label="打开导航菜单" aria-controls="ng-nav-dialog" aria-expanded="false" data-ww-icon="list"></button>
+        <button class="btn ghost icon-btn ng-menu-toggle" id="ng-menu-toggle" type="button" aria-label="打开导航菜单" data-i18n-aria="home.menuTitle" aria-controls="ng-nav-dialog" aria-expanded="false" data-ww-icon="list"></button>
         <div class="hero-mark">
           <!-- FIN-08：首页大标识改用生产资产（月夜狼冠母版直拷的 SVG，可编辑矢量），
                不再在页面里维护第二份狼头。局中顶栏与手机端引用同一份文件。 -->
-          <img class="hero-emblem" src="assets/brand/wolf-emblem.svg" alt="月夜狼冠纹章" width="120" height="120">
+          <img class="hero-emblem" src="assets/brand/wolf-emblem.svg" alt="月夜狼冠纹章" data-i18n-alt="home.wolfMark" width="120" height="120">
         </div>
         <div class="hero-text">
           <p class="hero-kicker" data-i18n="home.kicker">月夜议会</p>
@@ -130,8 +130,8 @@
               </div>
             </div>
             <div id="resume-empty" class="home-card home-empty hidden">
-              <h2>今夜，新的故事尚未开始</h2>
-              <span class="hint">暂无待继续的对局。开始新局后，可随时返回这里继续。</span>
+              <h2 data-i18n="home.emptyTitle">今夜，新的故事尚未开始</h2>
+              <span class="hint" data-i18n="home.emptyResumeHint">暂无待继续的对局。开始新局后，可随时返回这里继续。</span>
             </div>
 
             <!-- 主行动区：开始按钮 + 确认要素行（这一局是什么）+ 费用说明 -->
@@ -169,11 +169,11 @@
           </nav>
         </div>
       </div>
-      <dialog id="ng-nav-dialog" class="ng-nav-dialog" aria-label="导航菜单"><button id="ng-nav-close" class="btn ghost" type="button" data-ww-icon="close">关闭菜单</button></dialog>
+      <dialog id="ng-nav-dialog" class="ng-nav-dialog" aria-label="导航菜单" data-i18n-aria="home.menuDialogTitle"><button id="ng-nav-close" class="btn ghost" type="button" data-ww-icon="close" data-i18n="home.closeMenu">关闭菜单</button></dialog>
 
       <!-- ======== 开局设置区：分组折叠，默认在首屏之下（FIN-04 §8.2/8.3） ======== -->
       <div class="setup-section" id="setup-section" hidden>
-      <div class="setup-page-head"><p class="ng-inscription" id="setup-page-kicker">GAME SETUP</p><h2 id="setup-page-title">开局配置</h2><p id="setup-page-description">先确认模式与模型，再选择板子和座位。</p></div>
+      <div class="setup-page-head"><p class="ng-inscription" id="setup-page-kicker">GAME SETUP</p><h2 id="setup-page-title">开局配置</h2><p id="setup-page-description">先确认模式与模型，再选择板子和座位。</p><button id="settings-return" type="button" class="btn ghost" hidden data-i18n="settings.return" data-ww-icon="back">返回原页面</button></div>
       <div class="card wizard-preflight" id="wizard-preflight" hidden>
         <h2 data-i18n="wizard.modeTitle">开局前，选择对局模式</h2>
         <p class="hint" data-i18n="wizard.modeHint">免费试玩使用本地流程脚本；真实对局需要先保存模型地址、模型名和 API Key。</p>
@@ -182,14 +182,16 @@
           <button class="wizard-mode-choice" id="wizard-mode-real" type="button" aria-pressed="false"><b data-i18n="wizard.realTitle">真实对局</b><span data-i18n="wizard.realHint">使用下方配置的模型 · 按服务商用量计费</span></button>
         </div>
         <p id="wizard-key-status" class="hint" role="status"></p>
+        <div class="row wizard-language-field"><label for="content-locale" data-i18n="setup.contentLocale">AI 发言语言</label><select id="content-locale" aria-describedby="content-locale-hint"><option value="zh-CN" data-i18n="setup.contentChinese">中文</option><option value="en-US" data-i18n="setup.contentEnglish">英文</option></select></div>
+        <p id="content-locale-hint" class="hint" data-i18n="setup.contentLocaleHint">创建时固定。之后切换界面语言不会重写本局发言或记忆。</p>
       </div>
       <!-- ======== 三步开局（M3 §8.2 :255-268）：板子与规则 → 参与与座位 → 确认开局 ========
            前两步只写草稿、**不发任何建局请求**；第三步冻结档案与全部参数后单次提交（闸门在共享模块里）。 -->
       <div class="setup-steps" id="setup-steps" role="tablist" aria-label="开局步骤" data-i18n-aria="wizard.stepsAria">
-        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="0">1 模式准备</button>
-        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="1" data-i18n="wizard.stepBoard">1 板子与规则</button>
-        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="2" data-i18n="wizard.stepPlayers">2 参与与座位</button>
-        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="3" data-i18n="wizard.stepConfirm">3 确认开局</button>
+        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="0" data-i18n="wizard.stepMode">1 模式准备</button>
+        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="1" data-i18n="wizard.stepBoard">2 板子与规则</button>
+        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="2" data-i18n="wizard.stepPlayers">3 参与与座位</button>
+        <button class="setup-step-btn" type="button" role="tab" data-setup-step-btn="3" data-i18n="wizard.stepConfirm">4 确认开局</button>
         <span class="hint" id="setup-step-hint" role="status"></span>
       </div>
       <div class="setup-nav" id="setup-nav">
@@ -270,7 +272,8 @@
               <label class="checkline"><input checked id="use-mock" type="checkbox"> <span data-i18n="players.mock">Mock 试玩（不调用 API，随机脚本 AI，用于测试流程）</span></label>
               <h3 data-i18n="players.aiNames">AI 玩家昵称</h3>
               <div id="ai-names" class="ai-names"></div>
-              <div class="btnrow"><button class="btn ghost" id="btn-rand-names" data-i18n="players.randNames">随机昵称</button><a class="btn ghost" data-ww-icon="aiCast" href="ai-cast.html" target="_blank" rel="noopener">AI 来客名册 ↗</a></div>
+              <div class="btnrow"><button class="btn ghost" id="btn-rand-names" data-i18n="players.randNames">随机昵称</button><a class="btn ghost" data-ww-icon="aiCast" data-i18n="home.castNav" href="ai-cast.html" target="_blank" rel="noopener">AI 来客名册 ↗</a></div>
+              <p id="ai-name-status" class="hint" role="status" aria-live="polite"></p>
               <p class="hint" data-i18n="players.personaHint">人格提示词可在下方高级选项为每个 AI 定制（可选）</p>
               <details><summary class="hint" data-i18n="players.advanced">高级：AI 人格设置</summary><div id="ai-personas" class="ai-names"></div></details>
             </div>
@@ -293,45 +296,53 @@
             <div class="card" id="card-api" data-setup-step="3">
               <!-- 编号走 CSS 的 attr(data-no) 伪元素：data-i18n 会整块替换 textContent，写子元素会被抹掉 -->
               <h2 data-no="④" data-i18n="api.title">API 配置</h2>
+              <p class="hint ng-model-scope" data-i18n="settings.modelScope">此设备共享。保存不会调用模型；测试和探测可能消耗额度。</p>
               <label><span data-i18n="api.baseUrl">接口地址 base_url</span><input id="cfg-baseurl" placeholder="https://open.deepseek.com/v1"></label>
               <label><span data-i18n="api.model">模型 model</span><input id="cfg-model" placeholder="deepseek-chat"></label>
-              <label><span data-i18n="api.modelFast">快速任务模型（留空 = 与主模型相同）</span><input id="cfg-modelfast" placeholder="留空则与上面一致" data-i18n-placeholder="settings.fastModelPlaceholder"></label>
+              <label><span data-i18n="settings.fastModel">快速任务模型</span><input id="cfg-modelfast" placeholder="留空则与上面一致" data-i18n-placeholder="settings.fastModelPlaceholder"></label>
               <label><span data-i18n="api.key">API Key</span><input id="cfg-key" type="password" placeholder="sk-..."></label>
-              <label><span data-i18n="api.keys">更多 API Key（可选，一行一个或用逗号分隔；每把 Key 各自有并发额度）</span><textarea id="cfg-keys" rows="2" placeholder="sk-...（留空则只用上面那一把）"></textarea></label>
+              <label><span data-i18n="settings.extraKeys">附加密钥</span><textarea id="cfg-keys" rows="2" data-i18n-placeholder="settings.extraKeysEmpty"></textarea><small class="hint" data-i18n="settings.extraKeysHint">可选，每行一把；留空不修改已保存的密钥。</small></label>
               <div class="hint" id="cfg-channels"></div>
               <div class="btnrow">
                 <button class="btn ghost small" id="btn-clear-keys" type="button" data-i18n="settings.clearKeys">清空额外 Key</button>
                 <button class="btn ghost small" id="btn-probe" type="button" data-i18n="settings.probe">探测并发额度</button>
               </div>
               <div class="row2">
-                <label><span data-i18n="api.temp">温度 temperature</span><input id="cfg-temp" type="number" step="0.1" min="0" max="2"></label>
-                <label><span data-i18n="api.maxTokens">最大回复 tokens（建议 16000，思考过程也计入）</span><input id="cfg-maxtokens" type="number" step="100" min="1000" title="思考模型的思考过程也计入此上限：太小会截断后反复重试"></label>
+                <label><span data-i18n="settings.temperature">温度</span><input id="cfg-temp" type="number" step="0.1" min="0" max="2"></label>
+                <label><span data-i18n="settings.maxTokens">最大输出 tokens</span><input id="cfg-maxtokens" type="number" step="1" min="128" max="131072" data-i18n-title="settings.maxTokensHint"></label>
               </div>
-              <label><span data-i18n="api.pace">节奏档位（一次设定思考强度 / 反思频率 / 上下文预算）</span>
+              <label><span data-i18n="settings.pace">对局节奏</span>
                 <select id="cfg-pace"></select></label>
               <div class="hint" id="cfg-pace-hint"></div>
               <div class="row2">
-                <label><span data-i18n="api.effort">发言思考强度（发言/遗言/PK）</span>
+                <label><span data-i18n="settings.speechEffort">发言思考强度</span>
                   <select id="cfg-effort">
-                    <option value="low" data-i18n="api.effortLow">轻度 low（默认，较快）</option>
-                    <option value="medium" data-i18n="api.effortMedium">中档 medium</option>
-                    <option value="high" data-i18n="api.effortHigh">最高 high（最慢，实测单条发言平均等 100s+）</option>
+                    <option value="low" data-i18n="settings.effortLow">轻度 · low</option>
+                    <option value="medium" data-i18n="settings.effortMedium">中度 · medium</option>
+                    <option value="high" data-i18n="settings.effortHigh">深度 · high</option>
                   </select></label>
-                <label><span data-i18n="api.fastEffort">快速任务思考强度（夜晚/投票等）</span>
+                <label><span data-i18n="settings.fastEffort">快速任务思考强度</span>
                   <select id="cfg-fasteffort">
-                    <option value="low" data-i18n="api.fastEffortLow">最低 low（默认，最丝滑）</option>
-                    <option value="medium" data-i18n="api.fastEffortMedium">中档 medium</option>
-                    <option value="high" data-i18n="api.fastEffortHigh">最高 high</option>
+                    <option value="low" data-i18n="settings.effortLow">轻度 · low</option>
+                    <option value="medium" data-i18n="settings.effortMedium">中度 · medium</option>
+                    <option value="high" data-i18n="settings.effortHigh">深度 · high</option>
                   </select></label>
               </div>
-              <label><span data-i18n="api.budget">上下文预算 tokens（每次决策的记忆预算，超出自动裁剪；默认 12000）</span>
-                <input id="cfg-budget" type="number" step="1000" min="3000"></label>
-              <label class="checkline"><input id="cfg-cachecontrol" type="checkbox"> <span data-i18n="api.cacheControl">给 system 消息加显式缓存标记（部分服务商需要，默认走自动前缀缓存）</span></label>
-              <label class="checkline"><input id="cfg-keepalive" type="checkbox"> <span data-i18n="api.keepAlive">复用 HTTP 长连接（默认开：每次调用省一轮 TCP+TLS 握手，实测约 90ms）。若日志频繁出现「复用连接已失效（ECONNRESET）」，多半是防火墙/代理会掐断空闲连接，取消勾选即可</span></label>
+              <label><span data-i18n="settings.contextBudget">整次请求预算 tokens</span>
+                <input id="cfg-budget" type="number" step="1" min="3000" max="131072" aria-describedby="cfg-budget-hint"></label>
+              <p id="cfg-budget-hint" class="hint" data-i18n="settings.contextBudgetHint">包含提示词、记忆、输出预留与安全余量。按估算分配，不是精确计费量。</p>
+              <label class="checkline"><input id="cfg-cachecontrol" type="checkbox"> <span data-i18n="settings.cacheMarker">显式标记 system 消息缓存（仅用于支持该标记的服务商）</span></label>
+              <label class="checkline"><input id="cfg-keepalive" type="checkbox"> <span data-i18n="settings.reuseConnections">复用 HTTP 长连接。若代理反复断开空闲连接并出现 ECONNRESET，可关闭。</span></label>
               <div class="btnrow">
                 <button class="btn" id="btn-save-config" data-i18n="common.save">保存配置</button>
-                <button class="btn ghost" id="btn-test-config" data-i18n="common.test">测试连接</button>
-                <span id="cfg-test-result" class="hint"></span>
+                <button class="btn ghost" type="button" id="btn-save-return" hidden data-i18n="settings.saveReturn">保存并返回</button>
+                <button class="btn ghost" id="btn-test-config" data-i18n="settings.testButton">保存并测试</button>
+                <button class="btn ghost" id="btn-reload-config" type="button" data-i18n="settings.loadRetry">重新读取配置</button>
+              </div>
+              <p id="cfg-test-result" class="hint ng-model-status" role="status" aria-live="polite"></p>
+              <div id="cfg-diagnostic-controls" class="ng-diagnostic-controls" hidden>
+                <p class="hint" data-i18n="settings.cancelHint">可停止后续请求；服务商可能仍计费已接收的请求。</p>
+                <button class="btn ghost" id="btn-cancel-diagnostic" type="button" data-i18n="settings.cancelDiagnostic">取消测试／探测</button>
               </div>
             </div>
 
@@ -390,19 +401,20 @@
         <span id="g-memory" class="me-chip hidden"></span>
       </div>
       <div class="top-actions">
-        <span class="alive-meter" id="g-alive" title="存活人数"></span>
+        <span class="alive-meter" id="g-alive" title="存活人数" data-i18n-title="game.aliveTitle"></span>
+        <button class="btn ghost small" id="btn-god-tools" hidden type="button" aria-controls="god-drawer" aria-expanded="false" data-ww-icon="god" data-i18n="god.tools" data-i18n-aria="god.tools">上帝工具</button>
         <!-- 顶栏入口：与首页的 #btn-profiles-entry 是**同一个**玩家中心（四组同构，见 web/app.js#openPlayerCenter）
              —— 计划书 §5「桌面首页与顶栏提供一致入口」。图标走共享徽记，不再用 emoji。 -->
-        <button class="btn ghost icon-btn" id="btn-player-center" data-ww-icon="players" title="玩家中心（资料 / 战绩 / 外观 / 数据）" aria-label="玩家中心"></button>
-        <button class="btn ghost icon-btn" id="btn-notes" data-ww-icon="notes" title="私人笔记（谁是谁的推测，AI 看不到）" aria-label="私人笔记"></button>
-        <button class="btn ghost icon-btn" id="btn-gear" data-ww-icon="settings" data-i18n-title="m.gearTitle" title="设置（规则书 / 结束本局 / 退出）" aria-label="设置"></button>
+        <button class="btn ghost icon-btn" id="btn-player-center" data-ww-icon="players" data-i18n-title="home.playerCenter" data-i18n-aria="home.playerCenter" title="玩家中心" aria-label="玩家中心"></button>
+        <button class="btn ghost icon-btn" id="btn-notes" data-ww-icon="notes" data-i18n-title="game.editNoteTitle" title="私人笔记（AI 看不到）" aria-label="私人笔记"></button>
+        <button class="btn ghost icon-btn" id="btn-gear" data-ww-icon="settings" data-i18n-title="m.gearTitle" data-i18n-aria="game.menuTitle" title="设置（规则书 / 结束本局 / 退出）" aria-label="设置"></button>
       </div>
     </header>
 
     <!-- 暂停横幅：配额/套餐等外部原因导致对局暂停（不是结束，可恢复） -->
     <div id="paused-banner" class="paused-banner hidden"></div>
 
-    <section class="ng-game-lead" aria-label="当前对局阶段">
+    <section class="ng-game-lead" aria-label="当前对局阶段" data-i18n-aria="game.phaseAria">
       <div class="ng-game-pills"><span id="ng-game-phase">对局进行中</span><span id="ng-game-alive">存活状态加载中</span></div>
       <h1 id="ng-game-headline">倾听，也留下你的判断</h1>
       <p id="ng-game-caption">一桌来客，每句话都可能改变结局。</p>
@@ -410,45 +422,41 @@
 
     <main class="game-layout" id="game-layout">
       <div class="left-col" id="left-col">
-        <button class="btn ghost" id="btn-seats-close" type="button" hidden data-ww-icon="close">关闭玩家列表</button>
+        <button class="btn ghost" id="btn-seats-close" type="button" hidden data-ww-icon="close" data-i18n="game.closeSeats">关闭玩家列表</button>
         <div id="my-role-card" class="my-role hidden"></div>
         <!-- 座位视图切换（FIN-05）：圆桌 / 列表共用同一份选择状态，切换不清草稿、不改目标、不重建对局 -->
-        <div class="seat-tabs" role="group" aria-label="座位视图切换">
-          <button class="chip sel" id="seat-view-ring" data-ww-icon="ring" type="button" aria-pressed="true">圆桌</button>
-          <button class="chip" id="seat-view-list" data-ww-icon="list" type="button" aria-pressed="false">列表</button>
+        <div class="seat-tabs" role="group" aria-label="座位视图切换" data-i18n-aria="game.seatView">
+          <button class="chip sel" id="seat-view-ring" data-ww-icon="ring" data-i18n="game.ring" type="button" aria-pressed="true">圆桌</button>
+          <button class="chip" id="seat-view-list" data-ww-icon="list" data-i18n="game.list" type="button" aria-pressed="false">列表</button>
         </div>
         <aside id="seats" class="seats"></aside>
-        <aside id="seats-list" class="seats-list hidden" aria-label="座位列表"></aside>
+        <aside id="seats-list" class="seats-list hidden" aria-label="座位列表" data-i18n-aria="game.seatsAria"></aside>
       </div>
       <div class="stream-wrap">
         <section id="stream" class="stream" role="log" aria-live="polite" aria-label="对局事件流" data-i18n-aria="game.streamAria"></section>
         <!-- 历史阅读锚点（FIN-10）：用户上翻时不被新消息拉走，显示新增条数，点击回到最新 -->
-        <button id="new-msg-pill" class="new-msg-pill hidden" type="button">↓ 有新发言</button>
+        <button id="new-msg-pill" class="new-msg-pill hidden" type="button" data-i18n-title="game.latestTitle">↓ 有新发言</button>
       </div>
       <section id="coach-panel" class="coach-panel hidden"></section>
 
       <!-- 私人笔记（FIN-05）：≥1280px 常驻右栏（.docked），1024–1279px 自动变抽屉。
            与上帝抽屉同一套抽屉样式；Esc 关闭，焦点回顶栏按钮。 -->
-      <aside id="notes-drawer" class="god-drawer hidden" aria-label="私人笔记">
+      <aside id="notes-drawer" class="god-drawer hidden" aria-label="私人笔记" data-i18n-aria="notes.heading">
         <div class="drawer-head">
-          <h3 data-ww-icon="notes">私人笔记</h3>
-          <button class="btn ghost small" id="btn-notes-close"><span data-ww-icon="close">关闭</span></button>
+          <h3 data-ww-icon="notes" data-i18n="notes.heading">私人笔记</h3>
+          <button class="btn ghost small" id="btn-notes-close"><span data-ww-icon="close" data-i18n="common.close">关闭</span></button>
         </div>
-        <p class="hint">只是你自己的推理笔记，AI 完全看不到；按对局与档案保存。已公开的身份会自动覆盖你的推测。</p>
+        <p class="hint" data-i18n="notes.drawerHint">私人推理按对局与档案保存，AI 看不到；推测与公开身份分别展示。</p>
         <div id="notes-list"></div>
       </aside>
-    </main>
-
-    <footer id="actionbar" class="actionbar">
-      <div id="pending-hint" class="pending-hint"></div>
-      <div id="action-controls"></div>
-    </footer>
-
-    <aside id="god-drawer" class="god-drawer hidden">
+    <aside id="god-drawer" class="god-drawer hidden" role="region" aria-labelledby="god-tools-title">
       <div class="drawer-head">
-        <h3 data-ww-icon="god" data-i18n="god.title">上帝 / 开发者面板</h3>
-        <button class="btn ghost small" id="btn-god-close" title="关闭面板（返回玩家视角）" data-i18n-title="god.closeTitle"><span data-ww-icon="close" data-i18n="common.close">关闭</span></button>
+        <h3 id="god-tools-title" data-ww-icon="god" data-i18n="god.tools">上帝工具</h3>
+        <button class="btn ghost small" id="btn-god-hide" type="button" data-ww-icon="close" data-i18n="god.hideTools" data-i18n-aria="god.hideTools">收起工具</button>
+        <button class="btn ghost small" id="btn-god-close" type="button" data-ww-icon="back" data-i18n="god.returnPlayer" data-i18n-aria="god.returnPlayer">返回玩家视角</button>
       </div>
+      <div class="god-tools-body">
+      <p class="hint" data-i18n="god.toolsHint">收起工具仍保留上帝视角。返回玩家视角才隐藏其他座位的私人信息。</p>
       <div id="god-stats"></div>
       <h4 data-i18n="god.context">AI 上下文调试</h4>
       <div class="row2">
@@ -460,7 +468,7 @@
       <div class="row2">
         <select id="log-level">
           <option value="" data-i18n="god.allLevels">全部级别</option><option value="debug">DEBUG+</option>
-          <option value="info">INFO+</option><option value="warn">WARN+</option><option value="error">仅 ERROR</option>
+          <option value="info">INFO+</option><option value="warn">WARN+</option><option value="error">ERROR</option>
         </select>
         <select id="log-module">
           <option value="" data-i18n="god.allModules">全部模块</option>
@@ -468,7 +476,14 @@
         </select>
       </div>
       <div id="log-rows" class="log-rows"></div>
+      </div>
     </aside>
+    </main>
+
+    <footer id="actionbar" class="actionbar">
+      <div id="pending-hint" class="pending-hint"></div>
+      <div id="action-controls"></div>
+    </footer>
   </section>
 
   <!-- ============ 角色图鉴 ============
@@ -497,9 +512,9 @@
 
 <!-- 弹窗与身份翻牌 -->
 <div id="modal-root"></div>
-<div id="role-overlay" class="role-overlay hidden" role="dialog" aria-modal="true" aria-label="我的身份牌">
+<div id="role-overlay" class="role-overlay hidden" role="dialog" aria-modal="true" aria-label="我的身份牌" data-i18n-aria="game.myCard">
   <div class="flip-wrap">
-    <div class="flip-card" id="flip-card" role="button" tabindex="0" aria-label="点击或按回车揭示身份">
+    <div class="flip-card" id="flip-card" role="button" tabindex="0" aria-label="点击或按回车揭示身份" data-i18n-aria="game.revealAria">
       <div class="flip-inner">
         <div class="flip-back"></div>
         <div class="flip-front" id="flip-front" hidden aria-hidden="true"></div>
@@ -513,6 +528,8 @@
     </div>
   </div>
 </div>
+<script src="shared/locale-state.js"></script>
+<script src="shared/game-locale.js"></script>
 <script src="i18n.js"></script>
 <script src="card-frame.js"></script>
 <script src="codex.js"></script>
@@ -528,15 +545,28 @@
 <script src="shared/avatar-image.js"></script>
 <script src="shared/icons.js"></script>
 <script src="shared/phase-label.js"></script>
+<script src="shared/content-locale.js"></script>
 <script src="shared/prefs-queue.js"></script>
 <script src="shared/request-guard.js"></script>
+<script src="shared/http-request.js"></script>
+<script src="shared/view-sync.js"></script>
 <script src="shared/switch-guard.js"></script>
 <script src="shared/draft-store.js"></script>
+<script src="shared/public-history-ui.js"></script>
+<script src="shared/review-reader.js"></script>
+<script src="shared/timeline-reader.js"></script>
+<script src="shared/private-notes-ui.js"></script>
+<script src="shared/profile-data-ui.js"></script>
 <script src="shared/setup-wizard.js"></script>
+<script src="shared/setup-recovery-ui.js"></script>
 <script src="shared/stats-bucket.js"></script>
 <script src="shared/presentation.js"></script>
+<script src="shared/model-config-session.js"></script>
 <script src="shared/export-status.js"></script>
 <script src="shared/entry-portal.js"></script>
+<script src="shared/audio-catalog.js"></script>
+<script src="shared/audio-player.js"></script>
+<script src="shared/audio-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

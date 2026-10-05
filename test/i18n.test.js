@@ -22,6 +22,8 @@ function loadI18n(overrides = {}) {
   const sandbox = { console, localStorage: null, navigator: { language: 'zh-CN' }, ...overrides };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  vm.runInContext(read('shared/locale-state.js'), sandbox, { filename: 'locale-state.js' });
+  vm.runInContext(read('shared/game-locale.js'), sandbox, { filename: 'game-locale.js' });
   vm.runInContext(read('i18n.js'), sandbox, { filename: 'i18n.js' });
   return sandbox.I18N;
 }
@@ -29,7 +31,7 @@ function loadI18n(overrides = {}) {
 /** 从 HTML 里取出所有 data-i18n* 引用的键 */
 function keysInHtml(html) {
   const keys = new Set();
-  for (const m of html.matchAll(/data-i18n(?:-html|-placeholder|-title|-aria)?="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of html.matchAll(/data-i18n(?:-html|-placeholder|-title|-aria|-alt)?="([^"]+)"/g)) keys.add(m[1]);
   return keys;
 }
 
@@ -120,6 +122,7 @@ function fakeDom(entries) {
     '[data-i18n-placeholder]': els.filter((e) => e._attrs['data-i18n-placeholder']),
     '[data-i18n-title]': els.filter((e) => e._attrs['data-i18n-title']),
     '[data-i18n-aria]': els.filter((e) => e._attrs['data-i18n-aria']),
+    '[data-i18n-alt]': els.filter((e) => e._attrs['data-i18n-alt']),
   };
   const doc = {
     documentElement: { lang: '' },
@@ -138,6 +141,7 @@ test('DOM 应用：命中就替换，缺键就保留页面原文案（绝不显�
     ['data-i18n-title', 'api.langSwitch'],
     ['data-i18n-aria', 'game.streamAria'],
     ['data-i18n-html', 'overlay.flipHint'],
+    ['data-i18n-alt', 'home.wolfMark'],
   ]);
   const n = I18N.applyI18n(doc);
   assert.strictEqual(els[0].textContent, '开始新局');
@@ -146,6 +150,7 @@ test('DOM 应用：命中就替换，缺键就保留页面原文案（绝不显�
   assert.strictEqual(els[3].getAttribute('title'), '切换界面语言');
   assert.strictEqual(els[4].getAttribute('aria-label'), '对局事件流');
   assert.strictEqual(els[5].innerHTML, '❓<br>点击翻看你的身份');
+  assert.strictEqual(els[6].getAttribute('alt'), '月夜狼冠');
   assert.strictEqual(doc.documentElement.lang, 'zh-CN', '必须同步 <html lang>（屏幕阅读器发音）');
   assert.ok(n >= 5, `应至少替换 5 处，实际 ${n}`);
 });
@@ -158,7 +163,7 @@ test('DOM 应用：切换语言会重刷已标记的元素，且 <html lang> 跟
   I18N.setLang('en', doc);
   assert.strictEqual(els[0].textContent, '🎮 Start game');
   assert.strictEqual(els[1].textContent, '⏹ End game');
-  assert.strictEqual(doc.documentElement.lang, 'en');
+  assert.strictEqual(doc.documentElement.lang, 'en-US');
 });
 
 // ---------- 页面接线 ----------
@@ -204,7 +209,7 @@ test('端到端（无浏览器）：把真实 HTML 上的每个标记都替换�
   for (const page of ['index.html', 'm/index.html']) {
     const html = read(page);
     // 用真实 HTML 里的标记构造假元素（属性名与顺序都照搬）
-    const entries = [...html.matchAll(/data-i18n(-html|-placeholder|-title|-aria)?="([^"]+)"/g)]
+    const entries = [...html.matchAll(/data-i18n(-html|-placeholder|-title|-aria|-alt)?="([^"]+)"/g)]
       .map((m) => [`data-i18n${m[1] || ''}`, m[2]]);
     const els = entries.map(([attr, key]) => ({
       _attrs: { [attr]: key },
@@ -221,7 +226,7 @@ test('端到端（无浏览器）：把真实 HTML 上的每个标记都替换�
     for (const lang of ['zh-CN', 'en']) {
       I18N.setLang(lang, doc);
       const leftOver = els.filter((e) => e.textContent === '__原文案__' && e.innerHTML === '__原文案__'
-        && !e._attrs.placeholder && !e._attrs.title && !e._attrs['aria-label']);
+        && !e._attrs.placeholder && !e._attrs.title && !e._attrs['aria-label'] && !e._attrs.alt);
       assert.deepStrictEqual(leftOver.map((e) => e._attrs['data-i18n'] || Object.values(e._attrs)[0]), [],
         `${page} 在 ${lang} 下有标记没被替换（说明字典缺键）`);
     }

@@ -59,7 +59,7 @@ test('传输失败和校验失败共用最多三个网络请求，不再相乘�
   let calls=0;fakeFetch(t,async()=>{calls++;return new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:'',reasoning_content:'分析'}}]}),{headers:{'Content-Type':'application/json'}});});
   const g=game();g.decisionTotalMs=1000;
   // 使用实际发言档输出空间，允许底层降档重试，验证其与外层补救共享上限。
-  g.agentFor(1).llmCfg={...cfg,maxTokens:16000};
+  g.agentFor(1).llmCfg={...cfg,maxTokens:16000,contextBudget:30000};
   const out=await askValidated(g,1,{task:'speech'},{fallback:()=>({text:'我过。'})});
   assert.equal(calls,3);assert.equal(out.text,'我过。');assert.equal(g.live,null);
   const notices=g.visibleEvents(2).filter(e=>e.type==='ai_status');assert.equal(notices.length,1);
@@ -67,7 +67,7 @@ test('传输失败和校验失败共用最多三个网络请求，不再相乘�
   assert.equal(g.events.filter(e=>e.type==='llm_error'&&e.data.transport).length,2);
 });
 test('校验失败的轻量补救也在共享三次之内，补救成功不用兜底',async t=>{
-  let calls=0;fakeFetch(t,async()=>{calls++;return completion(calls===1?'{"text":""}':'{"text":"我站边二号。"}');});
+  let calls=0;fakeFetch(t,async()=>{calls++;return completion(calls===1?'{"text":""}':'{"text":"我站边二号。","intent":"recommend","evidenceIds":[]}');});
   const g=game(); const out=await askValidated(g,1,{task:'speech'},{fallback:()=>({text:'我过。'})});
   assert.equal(calls,2);assert.equal(out.text,'我站边二号。');assert.equal(g.events.some(e=>e.type==='ai_status'),false);
 });
@@ -75,7 +75,7 @@ test('前两次传输失败后的补救显示第3次，不错误重置成第2次
   let calls=0;const starts=[];let g;
   fakeFetch(t,async()=>{calls++;starts.push(g.liveFor('god').attempt);
     if(calls<3){const error=new TypeError('connection reset');error.noBackoff=true;throw error;}
-    return completion('{"text":"我站边二号。"}');});
+    return completion('{"text":"我站边二号。","intent":"recommend","evidenceIds":[]}');});
   g=game();const out=await askValidated(g,1,{task:'speech'});
   assert.ok(out,JSON.stringify(g.events.filter(e=>e.type==='llm_error')));assert.equal(out.text,'我站边二号。');assert.deepEqual(starts,[1,2,3]);
 });
@@ -96,10 +96,15 @@ test('截止后迟到的网络成功结果不能写 journal 或游标、不能�
   await new Promise(r=>setImmediate(r));assert.equal(writes,0);assert.equal(agent.lastSeq,0);assert.equal(agent.turns,0);assert.equal(g.live,null);
 });
 test('永久挂起的 agent 也被总预算中断，迟到的结果不会替换兜底行动',async()=>{
-  const g=game();g.decisionTotalMs=100;let calls=0;
-  g.ask=async()=>{calls++;return new Promise(()=>{});};
+  const g=game();g.decisionTotalMs=100;const releases=[];
+  g.ask=async()=>new Promise(resolve=>releases.push(resolve));
   const started=Date.now(); const out=await askValidated(g,1,{task:'speech'},{fallback:()=>({text:'我过。'})});
-  assert.equal(out.text,'我过。');assert.equal(calls,2);assert.ok(Date.now()-started<1000);
+  assert.equal(out.text,'我过。');assert.ok(releases.length>=1&&releases.length<=2);
+  // 事件循环繁忙时首轮可能已耗尽总期限；合同是最多一次补救，而不是到期后仍必须补发。
+  assert.ok(Date.now()-started<1000);const attempts=releases.length;
+  for(const release of releases)release({text:'迟到答案'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(out.text,'我过。');assert.equal(releases.length,attempts);assert.equal(g.live,null);
 });
 test('私密决策降级提示仅本人和上帝可见，不公开座位/技能/目标',async t=>{
   fakeFetch(t,async()=>new Response('bad request',{status:400}));const g=game();

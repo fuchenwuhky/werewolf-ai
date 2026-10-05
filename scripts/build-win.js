@@ -34,7 +34,7 @@ const NAME = `werewolf-ai-${VERSION}-win-x64`;
 const OUT = path.join(RELEASE, NAME);
 
 /** 打进包里的东西。刻意不含 config.json（里面有用户的 API Key）、saves/、logs/、test/、app/、.git */
-const INCLUDE = ['server.js', 'package.json', 'config.example.json', 'README.md', 'src', 'web', 'docs',
+const INCLUDE = ['server.js', 'package.json', 'release-version.json', 'config.example.json', 'README.md', 'src', 'web', 'content', 'docs',
   path.join('scripts', 'mock-agent.js')];
 
 function copyRecursive(src, dest) {

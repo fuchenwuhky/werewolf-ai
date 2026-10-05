@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { tmpPathFor } = require('../tmp-files');
+const NoteTranslation = require('./note-translations');
 
 const SCHEMA_VERSION = 2;
 const LEANINGS = ['neutral', 'lean_good', 'lean_wolf', 'third_party', 'wolf', 'good']; // 'wolf'/'good'：方案 §4.2 示例直接使用，接受为合法值
@@ -80,10 +81,12 @@ function isMeaningfulSeatAnnotation(seat) {
 
 /**
  * 一份标注文档里是否存在任何"有意义"的座位（导出计数 / 导入落地判据）。
- * 全默认 / 空 seats / 非对象 一律视为"没有笔记" —— 它们不该出现在导出包的 notes 里，
+ * 独立英文展示（包括原文清除后的保留版本）也是用户数据，必须导出。
+ * 没有展示译文时，全默认 / 空 seats / 非对象 视为"没有笔记" —— 它们不该出现在导出包的 notes 里，
  * 也不该在导入时凭空创建一个只含默认值的标注文件（存储只增不减）。
  */
 function hasMeaningfulAnnotations(doc) {
+  if (doc?.noteTranslations && Object.keys(doc.noteTranslations).length) return true;
   const seats = (doc && typeof doc === 'object' && doc.seats) || {};
   if (typeof seats !== 'object') return false;
   return Object.keys(seats).some((k) => isMeaningfulSeatAnnotation(seats[k]));
@@ -129,9 +132,16 @@ class AnnotationStore {
     }
     try {
       const doc = JSON.parse(raw);
-      if (doc && doc.schemaVersion === SCHEMA_VERSION && doc.profileId === profileId && doc.gameId === gameId) return doc;
+      if (doc && doc.schemaVersion === SCHEMA_VERSION && doc.profileId === profileId && doc.gameId === gameId) {
+        if (doc.noteTranslations !== undefined) {
+          try { doc.noteTranslations = NoteTranslation.normalizeMap(doc.noteTranslations); }
+          catch (_) { throw Object.assign(new Error('NOTE_TRANSLATION_RECORD_INVALID'), { code: 500 }); }
+        }
+        return doc;
+      }
       return emptyDoc(profileId, gameId);
     } catch (e) {
+      if (e.code === 500) throw e; // A corrupt display record must not become an empty document on a write.
       if (strict) {
         throw Object.assign(new Error(`笔记文件损坏（${path.basename(file)}）：不是合法 JSON：${e.message}`), { code: 500 });
       }
@@ -150,11 +160,11 @@ class AnnotationStore {
    * 读、版本校验、合并、写盘**全部在每文件串行队列内**完成（审核 P2-6）：
    * 旧实现读-校验在队列外，两次 expectedRevision:0 的并发写都能通过校验、后写整份覆盖先写。
    */
-  async put({ profileId, gameId, expectedRevision, seats }) {
+  async put({ profileId, gameId, expectedRevision, seats, importedTranslations }) {
     const file = this.file(profileId, gameId); // 白名单/路径穿越校验先行，非法输入不进队列
     const prev = this._queues.get(file) || Promise.resolve();
     const job = prev.catch(() => {}).then(async () => {
-      const doc = this._read(profileId, gameId);
+      const doc = this._read(profileId, gameId, { strict: true });
       if (Number.isInteger(expectedRevision) && expectedRevision !== doc.revision) {
         throw new AnnotationConflict('另一窗口更新了笔记，请刷新后合并');
       }
@@ -163,6 +173,7 @@ class AnnotationStore {
         const norm = normalizeSeatAnnotation(seats[seat]);
         if (norm) doc.seats[seat] = norm;
       }
+      if (importedTranslations !== undefined) doc.noteTranslations = NoteTranslation.normalizeMap(importedTranslations);
       doc.revision += 1;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       const tmp = tmpPathFor(file); // FIX-12：命名统一（src/tmp-files.js），档案仓启动清理据此识别
@@ -180,6 +191,33 @@ class AnnotationStore {
     }
   }
 
+  /** Independent display revision, but the SAME file queue as source PUT/DELETE. */
+  async putNoteTranslation({ profileId, gameId, seat, sourceHash, expectedRevision, text, editedByUser = true }) {
+    NoteTranslation.validText(text);
+    const file = this.file(profileId, gameId);
+    const prev = this._queues.get(file) || Promise.resolve();
+    const job = prev.catch(() => {}).then(async () => {
+      const doc = this._read(profileId, gameId, { strict: true });
+      const current = NoteTranslation.checkSnapshot(doc, seat, sourceHash, expectedRevision);
+      if (!editedByUser && current.translation?.editedByUser) throw NoteTranslation.fail(409, 'NOTE_TRANSLATION_MANUAL_PROTECTED');
+      doc.noteTranslations ||= {};
+      doc.noteTranslations[seat] = { targetLocale: NoteTranslation.TARGET, viewerScope: NoteTranslation.VIEWER_SCOPE,
+        sourceHash, sourceRevision: doc.revision, revision: expectedRevision + 1, text,
+        editedByUser: !!editedByUser, translatorVersion: NoteTranslation.VERSION, updatedAt: new Date().toISOString() };
+      // Source revision intentionally unchanged: changing an English display is not editing the original.
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = tmpPathFor(file);
+      try {
+        await fs.promises.writeFile(tmp, JSON.stringify(doc, null, 2), 'utf8');
+        await fs.promises.rename(tmp, file);
+      } finally { await fs.promises.unlink(tmp).catch(() => {}); }
+      return doc;
+    });
+    this._queues.set(file, job);
+    try { return await job; }
+    finally { if (this._queues.get(file) === job) this._queues.delete(file); }
+  }
+
   // FIX-14：这里曾有 putSync()——它在「每文件串行队列」之外同步完成读-校验-写，与入队的
   // put()/clearSeat() 并发时双方都 200、后写整份覆盖先写（审核 P2-6 同型竞态）。生产代码已无
   // 调用者（PUT 路由在 FIN-07 收口时改为 await put()），故整体删除：**写路径有且只有入队的
@@ -191,7 +229,7 @@ class AnnotationStore {
     const file = this.file(profileId, gameId);
     const prev = this._queues.get(file) || Promise.resolve();
     const job = prev.catch(() => {}).then(async () => {
-      const doc = this._read(profileId, gameId);
+      const doc = this._read(profileId, gameId, { strict: true });
       if (Number.isInteger(expectedRevision) && expectedRevision !== doc.revision) {
         throw new AnnotationConflict('另一窗口更新了笔记，请刷新后合并');
       }

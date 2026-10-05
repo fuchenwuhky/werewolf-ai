@@ -227,7 +227,10 @@ test('导出路由：包体只含本档案已结束局并脱敏（响应头/清�
     assert.strictEqual(exp.status, 200, `导出失败：${exp.raw}`);
     assert.match(exp.headers['content-type'] || '', /application\/json/, 'Content-Type 必须含 application/json');
     assert.ok((exp.headers['content-disposition'] || '').includes('attachment'), 'Content-Disposition 必须含 attachment');
-    assert.strictEqual(exp.body.manifest.exportVersion, 1, '导出版本必须为 1');
+    const name = decodeURIComponent(exp.headers['content-disposition'].split("UTF-8''")[1]);
+    assert.match(name, new RegExp(`^ww-profile-${pid}-\\d{4}-\\d{2}-\\d{2}\\.json$`));
+    assert.equal(/[^\x20-\x7e]/.test(name), false, '原昵称含中文时建议文件名也必须为 ASCII；三臂同源');
+    assert.strictEqual(exp.body.manifest.exportVersion, 5, '导出版本 5 保留点评、笔记及公开/私人展示译文；旧版 1/2/3/4 导入仍兼容');
     assert.strictEqual(exp.body.profile.nickname, '砚舟导出', '包内档案昵称必须正确');
     assert.strictEqual(exp.body.manifest.counts.games, 1, 'manifest.counts.games 必须正确');
     assert.strictEqual(exp.body.games.length, 1, '只导出本档案的已结束局');
@@ -241,6 +244,24 @@ test('导出路由：包体只含本档案已结束局并脱敏（响应头/清�
     assert.ok(!exp.raw.includes('JOURNAL-SECRET'), '导出包不得包含 journal 数据');
     assert.ok(!/"tokens"/.test(exp.raw), '包内不得出现 tokens 字段');
     assert.ok(!exp.raw.includes('playerToken') && !exp.raw.includes('godToken'), '包内不得出现 playerToken/godToken 字段');
+  } finally { await dispose(api, dataDir); }
+});
+
+test('配置 API：无密钥保存返回真实 hasKey，测试与探测按稳定错误码拒绝而不出网', async () => {
+  const { api, dataDir } = makeApi('config-locale');
+  let cfg = { apiKey: '', apiKeys: [], baseUrl: 'https://example.invalid/v1', model: 'test-only', journal: false };
+  api.config = { get: () => cfg, save: b => (cfg = { ...cfg, ...b }) };
+  try {
+    const saved = await call(api, 'PUT', '/api/config', { model: 'test-only' });
+    assert.equal(saved.status, 200); assert.equal(saved.body.hasKey, false);
+    for (const route of ['/api/config/test', '/api/config/probe']) {
+      const missing = await call(api, 'POST', route);
+      assert.equal(missing.status, 400); assert.equal(missing.body.errorCode, 'MODEL_KEY_REQUIRED');
+      api.keyBindingValid = () => false;
+      const unbound = await call(api, 'POST', route);
+      assert.equal(unbound.status, 400); assert.equal(unbound.body.errorCode, 'MODEL_BINDING_INVALID');
+      api.keyBindingValid = () => true;
+    }
   } finally { await dispose(api, dataDir); }
 });
 
@@ -356,7 +377,7 @@ test('真实 HTTP 导入→重新导出往返：笔记与偏好必须随包落�
   try {
     const pkg = {
       manifest: { exportVersion: 1, packageId: 'pkg-1', createdAt: '2026-01-01T00:00:00.000Z', source: '测试', counts: { games: 1, notes: 1 } },
-      profile: { nickname: '远客', avatarId: 'hunter', bio: '带包来投', preferences: { fontScale: 1.25, layout: 'compact', reducedMotion: true } },
+      profile: { nickname: '远客', avatarId: 'hunter', bio: '带包来投', preferences: { fontScale: 1.25, layout: 'compact', reducedMotion: true, uiLocale: 'en-US', audioLocale: 'en-US', audioEnabled: true, audioNarrationVolume: .75, audioSpeechVolume: .5, audioEffectsVolume: .3, audioMusicVolume: .1 } },
       games: [{
         id: 'g-old-1', finished: true, day: 2, winner: 'good', winReason: '狼人全部出局', mock: true, savedAt: 1,
         players: [{ seat: 1, name: '远客', isHuman: true, role: 'witch' }],
@@ -379,7 +400,7 @@ test('真实 HTTP 导入→重新导出往返：笔记与偏好必须随包落�
     assert.ok(out.notes && out.notes[newGid], `重新导出必须含导入的笔记（notes keys: ${Object.keys(out.notes || {})}）`);
     assert.strictEqual(out.notes[newGid].seats[2].note, '发言像倒钩');
     // ② 偏好随包继承，不得回落默认
-    assert.deepStrictEqual(out.profile.preferences, { fontScale: 1.25, layout: 'compact', reducedMotion: true },
+    assert.deepStrictEqual(out.profile.preferences, pkg.profile.preferences,
       `偏好必须继承（实际 ${JSON.stringify(out.profile.preferences)}）`);
     // ③ 事件流不丢（本次包内 game.events 全量在）
     assert.strictEqual(out.games[0].events.length, 2, '导出对局必须带事件流');

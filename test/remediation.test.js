@@ -316,7 +316,7 @@ test('SEC-02：seatLabel 必须在源头转义昵称，system/game_over 透传�
   const m = fs.readFileSync(path.join(__dirname, '..', 'web', 'm', 'm.js'), 'utf8');
 
   // seatLabel 的返回值只进 innerHTML 模板（app.js 37 处 / m.js 30+ 处），昵称是用户可控输入
-  assert.match(app, /function seatLabel\(seat\) \{[\s\S]*?escapeHtml\(raw\)/, 'app.js seatLabel 必须转义昵称');
+  assert.match(app, /function seatLabel\(seat\) \{[\s\S]*?escapeHtml\(window\.WWGameLocale\.seatName\(/, 'app.js 共享显示名也必须在源头转义昵称');
   assert.match(m, /const seatLabel = \(seat\) =>[\s\S]*?escapeHtml\(raw\)/, 'm.js seatLabel 必须转义昵称');
 
   // system 事件文本透传服务端消息；game_over 的 reason 透传终止原因 —— 都不能裸插
@@ -326,8 +326,8 @@ test('SEC-02：seatLabel 必须在源头转义昵称，system/game_over 透传�
   assert.match(m, /escapeHtml\(d\.reason \|\| '对局已终止'\)/);
 
   // 发言正文（模型输出）两条渲染路径都必须转义
-  assert.ok(app.includes(`el('div', null, escapeHtml(d.text || ''))`), 'app.js 发言正文必须转义');
-  assert.ok(m.includes(`el('div', null, escapeHtml(d.text || ''))`), 'm.js 发言正文必须转义');
+  assert.ok(app.includes(`el('div', 'game-event-body', escapeHtml(d.text || ''))`), 'app.js 发言正文必须转义');
+  assert.ok(m.includes(`el('div', 'game-event-body', escapeHtml(d.text || ''))`), 'm.js 发言正文必须转义');
 });
 
 test('SEC-02（行为级）：以 escapeHtml 语义验证恶意昵称被中和', () => {
@@ -418,14 +418,21 @@ test('REL-04：fromJSON 按 opts.parallelLlm 恢复并发配置（整改前永�
   assert.strictEqual(resumed2.parallelLlm, false, '当前配置关闭时恢复也必须关闭');
 });
 
-// ---------- UX-01：移动端复盘带令牌轮询（静态汇点审计） ----------
+// ---------- UX-01：移动端复盘带令牌轮询（共享读取器真实行为 + 移动汇点） ----------
 
-test('UX-01：移动端复盘 GET 必须携带令牌，轮询收尾不得只读一次', () => {
+test('UX-01：移动端复盘 GET 必须携带令牌，轮询收尾不得只读一次', async () => {
   const m = fs.readFileSync(path.join(__dirname, '..', 'web', 'm', 'm.js'), 'utf8');
-  const seg = m.slice(m.indexOf('async function requestReview'), m.indexOf('function showMyCard'));
+  const seg = m.slice(m.indexOf('async function openSummarySheet'), m.indexOf('function showMyCard'));
   assert.match(seg, /\/review\?token=/, '整改前：POST 后立即无令牌 GET → 稳定 403，复盘永远停在「正在生成」');
-  assert.match(seg, /status === 'done'|review\.status === 'done'/, '必须轮询到 done 才收尾（POST 受理 ≠ 生成完成）');
-  assert.match(seg, /reviewBusy/, '必须有防连点守卫');
+  const { create } = require('../web/shared/review-reader');
+  let reads = 0, posts = 0, phase;
+  const reader = create({ readUrl: '/review?token=fixed-token', postUrl: '/review', pollMs: 1, isAlive: () => true,
+    onState: status => { phase = status; }, api: async (method, url) => {
+      if (method === 'POST') { posts++; return { status: 'running' }; }
+      assert.equal(url, '/review?token=fixed-token'); reads++; return { review: { status: reads === 1 ? 'running' : 'done' } };
+    } });
+  const task = reader.generate(); assert.equal(reader.generate(), task, '必须有防连点守卫'); await task;
+  assert.equal(posts, 1); assert.equal(reads, 2); assert.equal(phase, 'done', 'POST 受理不等于完成，必须带令牌读到 done'); reader.dispose();
 });
 
 // ---------- 阶段 2.2：HTML 文档安全响应头（CSP 等） ----------
@@ -772,6 +779,7 @@ test('深挖：/api/meta 全量形状（roles/boards/roleArt/paces）', async ()
     await api.handle(stubReq({ method: 'GET', remote: '127.0.0.1', headers: { host: 'localhost:3210' } }), box.res, '/api/meta', new URLSearchParams());
     assert.strictEqual(box.code, 200);
     const body = box.body;
+    assert.strictEqual(body.version, require('../release-version.json').productVersion, '版本必须来自权威文件，关于页不能另写常量');
     assert.ok(body.roles && body.roles.wolf && body.roles.seer, 'roles 必须下发');
     assert.ok(body.boards && Object.keys(body.boards).length >= 10, '内置板子必须下发');
     assert.ok(Array.isArray(body.paces) && body.paces.length >= 3, '节奏档位必须下发');
@@ -1045,11 +1053,14 @@ test('分支补强：saveActive 双侧、wolfTalk active 的上帝视图、显�
 
     // buildView 的 wolfTalk active 分支（846-849）：上帝视角看到狼聊面板
     const g = entry.game;
+    g.finished = false; // An active discussion is only meaningful in an unfinished match.
     g.wolfTalk = { active: true, round: 1, rounds: 2, queue: [], endNow: false };
     const vGod = stubRes();
     await api.handle(stubReq({ method: 'GET', remote: '127.0.0.1', headers: { host: 'localhost:3210' } }), vGod.res, `/api/games/${gid}/view`, new URLSearchParams('token=gt&after=0'));
     assert.strictEqual(vGod.code, 200);
     assert.ok(vGod.body.wolfTalk && vGod.body.wolfTalk.active === true, '上帝视图必须携带狼聊面板');
+    g.finished = true;
+    assert.strictEqual(api.buildView(entry, 'god', 0).wolfTalk, null, '终局上帝视图也不允许旧狼聊面板');
 
     // createGame 分支：显式座位 / 纯观战（mySeat=0 / 无 isHuman）
     const spec = stubRes();
@@ -1709,4 +1720,3 @@ test('NEW-11：未授权调用写接口一律 403（不随对局局面变成 409
     await terminateApi(api, dataDir);
   }
 });
-

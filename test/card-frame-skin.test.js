@@ -182,6 +182,17 @@ const imgSrcs = (node) => {
   return out;
 };
 
+test('English card names and neutral accessibility are localized without exposing a hidden role', () => {
+  const wolf = mountCard({ roleId: 'wolf', revealed: false, locale: 'en-US', width: 52 });
+  const seer = mountCard({ roleId: 'seer', revealed: false, locale: 'en-US', width: 52 });
+  assert.equal(wolf.card.getAttribute('aria-label'), 'Unrevealed role card');
+  assert.equal(normalizeClipIds(serialize(wolf.shell)), normalizeClipIds(serialize(seer.shell)));
+  assert.doesNotMatch(serialize(wolf.shell), /\p{Script=Han}|role=wolf|role=seer/u);
+  const front = mountCard({ roleId: 'seer', revealed: true, locale: 'en-US', name: 'Seer', width: 210 });
+  assert.equal(front.card.getAttribute('aria-label'), 'Seer role card');
+  assert.equal(front.card.dataset.role, 'seer');
+});
+
 // ---------------------------------------------------------------- ① 素材
 
 test('素材：设计源、生产副本和旧版归档 SVG 在 Windows 干净检出时均固定 LF', () => {

@@ -39,7 +39,8 @@ window.Codex = (function () {
     return node;
   }
   const roles = () => (ctx.meta && ctx.meta.roles) || {};
-  const roleOf = (rid) => roles()[rid] || {};
+  const locale = () => typeof I18N !== 'undefined' ? I18N.getLocale() : 'zh-CN';
+  const roleOf = (rid) => window.WWContentLocale.role(rid, roles()[rid], locale());
   const counts = () => (typeof ctx.counts === 'function' ? ctx.counts() || {} : ctx.counts || {});
 
   /** 卡框阵营：与牌面颜色同源，保证分区与牌面永远不会互相矛盾 */
@@ -54,7 +55,10 @@ window.Codex = (function () {
     const search = $('#cdx-search');
     if (search) {
       search.value = st.q;
-      search.addEventListener('input', () => { st.q = search.value; st.page = 0; renderGrid(); });
+      if (!search.dataset.wired) {
+        search.dataset.wired = '1';
+        search.addEventListener('input', () => { st.q = search.value; st.page = 0; renderGrid(); });
+      }
     }
     const rb = $('#cdx-rulebook');
     if (rb && !rb.dataset.wired) {
@@ -101,9 +105,9 @@ window.Codex = (function () {
     if (!grid || pagerEl()) return;
     const bar = el('div', 'cdx-pager');
     bar.id = 'cdx-pager';
-    bar.innerHTML = '<button class="cdx-prev" type="button" aria-label="上一页">‹</button>'
+    bar.innerHTML = '<button class="cdx-prev" type="button">‹</button>'
       + '<div class="cdx-pagehead"><b id="cdx-ptitle"></b><span id="cdx-pmeta"></span></div>'
-      + '<button class="cdx-next" type="button" aria-label="下一页">›</button>';
+      + '<button class="cdx-next" type="button">›</button>';
     grid.parentNode.insertBefore(bar, grid);
     const root = grid.closest('.m-screen') || grid.parentNode;
     if (root && root.classList) root.classList.add('cdx-paged');
@@ -186,7 +190,21 @@ window.Codex = (function () {
     else { ctx.onPick && ctx.onPick(rid); } // pages/sheet：细节交给调用方（手机走弹层）
   }
 
-  function render() { renderSub(); renderFilters(); renderGrid(); }
+  function render() {
+    const active = document.activeElement;
+    const filter = active?.dataset.filter, role = active?.dataset.role;
+    const grid = $('#cdx-grid'), scroll = grid?.scrollTop || 0;
+    const detail = $('#cdx-detail'), detailScroll = detail?.scrollTop || 0;
+    const detailAction = detail?.contains(active) && active?.closest('.cdx-actions button') ? active.classList.contains('cdx-act-inspect') ? '.cdx-act-inspect' : '.cdx-act-rule' : null;
+    renderSub(); renderFilters(); renderGrid();
+    if (grid) grid.scrollTop = scroll;
+    if (detail) detail.scrollTop = detailScroll;
+    if (detailAction) detail.querySelector(detailAction)?.focus({ preventScroll: true });
+    if (filter) $('#cdx-filters')?.querySelector(`[data-filter="${filter}"]`)?.focus({ preventScroll: true });
+    if (role) grid?.querySelector(`[data-role="${role}"]`)?.focus({ preventScroll: true });
+    pagerEl()?.querySelector('.cdx-prev').setAttribute('aria-label', T('codex.previous'));
+    pagerEl()?.querySelector('.cdx-next').setAttribute('aria-label', T('codex.next'));
+  }
 
   function renderSub() {
     const box = $('#cdx-sub');
@@ -288,7 +306,7 @@ window.Codex = (function () {
     const card = el('div', 'cdx-card');
     const frameHost = el('div', 'cdx-frame-host');
     card.appendChild(frameHost);
-    const shell = window.CardFrame.mount(frameHost, { roleId: id, revealed: true, name: r.name });
+    const shell = window.CardFrame.mount(frameHost, { roleId: id, revealed: true, name: r.name, locale: locale() });
     if (st.pick === id) shell.dataset.state = 'selected';
     const sec = sectionOf(id);
     card.appendChild(el('span', 'cdx-cat', esc(r.emoji + ' ' + (sec ? T(sec.catKey) : ''))));
@@ -321,13 +339,14 @@ window.Codex = (function () {
     if (r.voteImmunity) chips.push([T('codex.chipVoteImmune'), false]);
     if (cs[rid] > 0) chips.push([T('codex.inGame', { n: cs[rid] }), true]);
     out.push(`<div class="cdx-chips">${chips.map(([l, hot]) => `<span${hot ? ' class="hot"' : ''}>${esc(l)}</span>`).join('')}</div>`);
-    out.push(`<p class="cdx-short">${esc(r.short)}</p>`);
-    out.push(`<p class="cdx-desc">${esc(r.description)}</p>`);
+    out.push(`<p class="cdx-short" data-reference="summary">${esc(r.short)}</p>`);
+    out.push(`<p class="cdx-desc" data-reference="description">${esc(r.description)}</p>`);
+    out.push(`<p class="hint cdx-scope">${esc(T('codex.projectScope'))}</p>`);
     if (r.categoryDynamic) out.push(`<p class="cdx-note">${esc(T('codex.dynamicNote'))}</p>`);
-    const strats = (ctx.meta && ctx.meta.roleStrategies && ctx.meta.roleStrategies[rid]) || [];
+    const strats = ((ctx.meta && ctx.meta.roleStrategies && ctx.meta.roleStrategies[rid]) || []).map(s => window.WWContentLocale.strategy(s, locale()));
     if (strats.length) {
       out.push(`<h4>${esc(T('codex.aiTitle'))}</h4>`);
-      out.push(`<div class="cdx-strat">${strats.map((s) => `<div><b>${esc(s.name)}</b>：${esc(s.text)}</div>`).join('')}</div>`);
+      out.push(`<div class="cdx-strat">${strats.map((s) => `<div data-reference="${esc(s.id)}"><b>${esc(s.name)}</b><p>${esc(s.text)}</p></div>`).join('')}</div>`);
       out.push(`<p class="hint">${esc(T('codex.aiHint'))}</p>`);
     }
     out.push(`<div class="cdx-actions"><button class="btn small cdx-act-inspect" type="button">${esc(T('codex.inspect'))}</button>`
@@ -345,8 +364,12 @@ window.Codex = (function () {
   function mountDetail(root, rid) {
     const host = root && root.querySelector('.cdx-big');
     if (!host) return;
-    window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleOf(rid).name });
+    window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleOf(rid).name, locale: locale() });
   }
+
+  document.addEventListener?.('ww:languagechange', () => {
+    if (ctx.meta && $('#cdx-grid')?.getClientRects().length) render();
+  });
 
   return {
     mount,

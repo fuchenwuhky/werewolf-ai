@@ -359,6 +359,13 @@ body[data-phase='day'] .moon-disc { background: radial-gradient(circle at 40% 34
 .av-crop-preview.round canvas { border-radius: 50%; }
 .av-crop-zoom { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .av-crop-zoom .btn { min-width: var(--h-ctl-min); }
+.avatar-crop-actions {
+  flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.avatar-crop-actions > .btn { min-width: 0; min-height: var(--h-touch-min); justify-content: center; white-space: normal; }
+.avatar-crop-actions > .primary { grid-column: 1 / -1; min-height: 52px; }
 
 /* 编辑页里的头像区：当前显示预览 + 八个内置徽记 + 自定义图操作。
    内置徽记 chip 用 --h-touch-min（48）当触区下限：它是纯图标按钮，没有文字撑高度，
@@ -466,10 +473,10 @@ details.fold > summary:hover { color: var(--gold); }
 
 /* ---------- 表单：标签 + 控件 ---------- */
 .field,
-.card input:not([type=checkbox]):not([type=radio]),
+.card input:not([type=checkbox]):not([type=radio]):not([type=range]),
 .card select,
 .card textarea,
-.modal .mbody input:not([type=checkbox]):not([type=radio]),
+.modal .mbody input:not([type=checkbox]):not([type=radio]):not([type=range]),
 .modal .mbody select,
 .modal .mbody textarea {
   width: 100%; height: var(--h-ctl); margin: 0; padding: 0 var(--sp-3);
@@ -481,9 +488,9 @@ details.fold > summary:hover { color: var(--gold); }
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
 .card textarea, .modal .mbody textarea, textarea.field { height: auto; min-height: 84px; padding: var(--sp-2) var(--sp-3); line-height: 1.6; resize: vertical; }
-.card input:not([type=checkbox]):not([type=radio]):hover,
+.card input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
 .card textarea:hover,
-.modal .mbody input:not([type=checkbox]):not([type=radio]):hover,
+.modal .mbody input:not([type=checkbox]):not([type=radio]):not([type=range]):hover,
 .modal .mbody textarea:hover,
 .field:hover { border-color: var(--line-strong); background: rgba(11, 17, 32, .9); }
 /* 下拉单独写 hover/focus：只能用 background-color，**不能用 background 简写** ——
@@ -492,9 +499,9 @@ details.fold > summary:hover { color: var(--gold); }
 .card select:hover, .modal .mbody select:hover, select.field:hover {
   border-color: var(--line-strong); background-color: rgba(11, 17, 32, .9);
 }
-.card input:not([type=checkbox]):not([type=radio]):focus,
+.card input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
 .card textarea:focus,
-.modal .mbody input:not([type=checkbox]):not([type=radio]):focus,
+.modal .mbody input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,
 .modal .mbody textarea:focus,
 .field:focus {
   outline: none; border-color: var(--gold); background: rgba(13, 20, 38, .95);
@@ -668,6 +675,12 @@ details summary:hover { color: var(--gold); }
 .ai-names { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-2); }
 .ai-names label { font-size: var(--fs-sm); }
 .ai-names input { height: var(--h-ctl-sm); font-size: var(--fs-md); }
+.ai-config-field { display: grid; align-content: start; gap: var(--sp-1); min-width: 0; }
+.ai-config-label { color: var(--text-dim); }
+.ai-names .ai-config-field input { width: 100%; min-width: 0; height: var(--h-ctl); }
+.ai-original-hint { line-height: 1.45; }
+.ai-config-field .btn { justify-self: start; }
+#ai-name-status:empty { display: none; }
 
 /* ---------- 模式选择（我当玩家 / 纯观战）：两张可选卡，而不是两行小圆点 ---------- */
 .mode-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-4); }
@@ -1338,8 +1351,8 @@ body[data-phase='vote'] .phase-chip::before { content: '⚖'; }
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3);
   padding: 6px var(--sp-3); font-size: var(--fs-sm);
 }
-#god-stats .gs-row span { flex: none; color: var(--muted); }
-#god-stats .gs-row b { color: var(--text); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+#god-stats .gs-row span { flex: 0 1 auto; min-width: 0; max-width: 55%; color: var(--muted); }
+#god-stats .gs-row b { min-width: 0; color: var(--text); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 #god-stats .gs-row b i { margin-left: 6px; font-style: normal; font-size: var(--fs-xs); color: var(--jade); }
 .god-drawer h4 {
   margin: var(--sp-4) 0 var(--sp-2); padding-bottom: 6px; font-size: var(--fs-md);
@@ -1806,7 +1819,13 @@ body[data-phase='vote'] .phase-chip::before { content: '⚖'; }
 .paused-banner .pb-title { font-size: var(--fs-lg); font-weight: 700; letter-spacing: 1px; color: #ffd479; margin-bottom: var(--sp-1); }
 .paused-banner .pb-msg { word-break: break-word; }
 .paused-banner .pb-hint { color: var(--muted); margin-top: var(--sp-1); }
+.paused-banner .pb-details summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--gold); }
+.paused-banner .pb-details summary::before { content: '›'; margin-inline-end: 8px; }
+.paused-banner .pb-details[open] summary::before { content: '⌄'; }
+.paused-banner .pb-details summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.paused-banner .pb-details p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .paused-banner .pb-actions { margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap; }
+#action-controls[hidden] { display: none; }
 
 /* ============ 流式"打字中"气泡 ============ */
 .msg.typing { border-left: 2px solid var(--gold-dim, var(--gold-deep)); background: rgba(255,255,255,.02); }
@@ -1950,6 +1969,10 @@ body[data-phase='vote'] .phase-chip::before { content: '⚖'; }
 .pc-hist { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 52vh; overflow-y: auto; }
 .pc-hist-row { display: flex; align-items: baseline; gap: var(--sp-2); }
 .pc-hist-txt { overflow-wrap: anywhere; }
+.saved-review { min-width: 0; margin-block: var(--sp-3); padding-block: var(--sp-3); border-block: 1px solid var(--line); }
+.saved-review > .btn { min-width: 0; max-width: 100%; min-height: 48px; white-space: normal; overflow-wrap: anywhere; }
+.saved-review-text { white-space: pre-line; overflow-wrap: anywhere; font-size: var(--fs-base); line-height: 1.7; color: var(--text); }
+.saved-review > [hidden] { display: none; }
 
 /* ======== M3 三步开局（§8.2 :255-268）：按 #setup-section[data-step] 只显示当前步 ========
    默认（没有 data-step，例如向导还没初始化）不隐藏任何东西，避免"某一步整块消失"。 */

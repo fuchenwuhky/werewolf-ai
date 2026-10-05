@@ -208,9 +208,21 @@ async function main() {
     const logs = await api('GET', `/api/games/${g.gameId}/logs?token=${g.godToken}&after=0&level=info`);
     check('上帝可查询日志', Array.isArray(logs.rows) && logs.rows.length > 0);
 
-    // 存档
-    const saves = await api('GET', '/api/games');
-    check('对局已存档', saves.rows.some((r) => r.id === g.gameId && r.finished));
+    // finished is observable before _drive finishes its asynchronous atomic write.
+    // Wait a bounded 4s for the actual disk snapshot AND its HTTP list entry; never accept memory alone.
+    let archived = false;
+    const archiveDeadline = Date.now() + 4000;
+    do {
+      const saves = await api('GET', '/api/games');
+      try {
+        const snapshot = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'saves', g.gameId + '.json'), 'utf8'));
+        archived = saves.rows.some(r => r.id === g.gameId && r.finished)
+          && snapshot.game.finished && snapshot.game.winner === view.winner
+          && snapshot.game.events.some(e => e.type === 'game_over');
+      } catch (_) { /* An in-flight first snapshot is not success; retry until the deadline. */ }
+      if (!archived && Date.now() < archiveDeadline) await sleep(100);
+    } while (!archived && Date.now() < archiveDeadline);
+    check('对局已存档', archived);
 
     console.log(failures ? `\n✗ ${failures} 项未通过` : '\n全部端到端检查通过 ✓');
   } finally {

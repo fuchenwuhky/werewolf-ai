@@ -30,7 +30,7 @@ function copyRecursive(src, dest) {
 // 1. 服务端 → app/www/nodejs
 fs.rmSync(NODE_DIR, { recursive: true, force: true });
 fs.mkdirSync(NODE_DIR, { recursive: true });
-for (const name of ['server.js', 'package.json', 'src', 'web', path.join('scripts', 'mock-agent.js')]) {
+for (const name of ['server.js', 'package.json', 'release-version.json', 'src', 'web', 'content', path.join('scripts', 'mock-agent.js')]) {
   copyRecursive(path.join(ROOT, name), path.join(NODE_DIR, name));
 }
 

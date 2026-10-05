@@ -7,7 +7,9 @@ const { ROLES } = require('./roles');
 const { resolveNightDamage, triggersCharm } = require('./damage');
 const { claimScan, mergeClaims } = require('./claims');
 const { requestScope } = require('../request-scope');
-const { ForceEnded } = require('../errors');
+const { ForceEnded, GamePaused } = require('../errors');
+const decisionHistory = require('../decision-history');
+const { outputError } = require('./output-language');
 
 // ---------- 输入校验（人类与 AI 共用同一套） ----------
 /**
@@ -40,6 +42,7 @@ const PUBLIC_AI_TASKS = new Set(['speech', 'sheriff_speech', 'pk_speech', 'lastw
  */
 function clipSpeech(game, seat, raw) {
   const t = typeof raw === 'string' ? raw.trim() : '';
+  if (game.contentLocale === 'en-US' && !game.player(seat)?.isHuman) return t; // already word/character validated; never cut an English sentence
   if (t.length <= SPEECH_MAX_CHARS) return t;
   game.emit('llm_error', {
     actor: seat,
@@ -119,8 +122,9 @@ const V = {
     return { ok: true, value };
   },
   /** 人类狼轮到自己说话：可发一言，也可空手跳过 */
-  wolfSay: ({ payload }) => {
-    const text = typeof payload.text === 'string' ? payload.text.trim().slice(0, 600) : '';
+  wolfSay: ({ payload, game, seat }) => {
+    const raw = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = game.contentLocale === 'en-US' && !game.player(seat)?.isHuman ? raw : raw.slice(0, 600);
     return { ok: true, value: { text, skipped: !text } };
   },
   /** 选一名候选（可空过）：守卫/刀人/各种投票共用 */
@@ -220,6 +224,11 @@ const TASK_VALIDATORS = {
 
 function validatePayload(task, payload, req, game, seat) {
   const p = game.player(seat);
+  if (!p.isHuman) {
+    if (payload?._evidenceError) return { ok: false, error: payload._evidenceError, code: 'AI_OUTPUT_EVIDENCE_INVALID' };
+    const languageError = outputError(game.contentLocale, task, payload);
+    if (languageError) return { ok: false, error: languageError, code: 'AI_OUTPUT_LANGUAGE_INVALID' };
+  }
   const alive = game.aliveSeats();
   const cand = req.candidates || [];
   const ctx = {
@@ -262,7 +271,13 @@ async function askValidated(game, seat, req, { fallback, maxRetries = 2 } = {}) 
   if (p.isHuman) {
     return game.ask(seat, req); // resolveHuman 内已用同一 validatePayload 校验
   }
+  if (game.forceEnded) throw new ForceEnded();
+  if (game.paused) throw new GamePaused(game.paused);
+  const history = decisionHistory.begin(game, seat, req);
+  const replayed = history?.replay();
+  if (replayed) return replayed.value;
   let note = '';
+  let feedback = '';
   let lastError = '';
   // 绝对截止时间覆盖排队/记忆准备/响应体/退避/校验；补救时间预留在总预算内，不能超预算再加一轮。
   const budgetMs = Number(game.decisionTotalMs) > 0 ? Number(game.decisionTotalMs) : PUBLIC_AI_TASKS.has(req.task) ? DECISION_TOTAL_MS : 30000;
@@ -275,10 +290,11 @@ async function askValidated(game, seat, req, { fallback, maxRetries = 2 } = {}) 
   try { for (let i = 0; i <= Math.min(maxRetries, 1); i++) {
     if (scope.signal.aborted || requestBudget.remaining <= 0) { lastError ||= '决策时间或请求次数预算已用尽'; break; }
     wasCheap = i > 0;
-    const base = note ? { ...req, _retryNote: note } : req;
+    const base = note ? { ...req, _retryNote: note, _retryFeedback: feedback } : req;
     const attemptDeadline = wasCheap ? deadlineAt : deadlineAt - reserveMs;
     const attempt = requestScope({signal:scope.signal, deadlineAt:attemptDeadline});
-    const request = { ...base, _cheapRetry:wasCheap, _decisionSignal:attempt.signal, _decisionDeadline:attemptDeadline, _requestBudget:requestBudget };
+    const request = { ...base, _cheapRetry:wasCheap, _decisionSignal:attempt.signal, _decisionDeadline:attemptDeadline, _requestBudget:requestBudget,
+      ...(history ? { _journalPoint: history.point } : {}) };
     let raw;
     validationAttempts++;
     try { raw = await attempt.run(() => game.ask(seat, request)); }
@@ -289,11 +305,15 @@ async function askValidated(game, seat, req, { fallback, maxRetries = 2 } = {}) 
       game.emit('llm_error', {actor:seat,visibleTo:'god',data:{task:req.task,attempt:i+1,error:lastError,transport:true,timeout:!!error.timedOut,degraded:false}});
       // 传输失败不是“输出 JSON 不合法”，不能再以校验失败的名义重跑整套大预算。
       note = '上一请求未能完成。这次只返回一份简短、完整、合法的 JSON，不输出分析过程。';
+      feedback = '';
       continue;
     } finally { attempt.close(); }
     const v = validatePayload(req.task, raw, req, game, seat);
-    if (v.ok) return v.value;
+    if (v.ok) return history ? history.accept(v.value) : v.value;
     lastError = v.error;
+    // Local evidence feedback is safe to give the English correction explicitly;
+    // never forward a raw provider error or Chinese legacy validator text as its instruction.
+    feedback = v.code === 'AI_OUTPUT_EVIDENCE_INVALID' && !/\p{Script=Han}/u.test(v.error) ? v.error : '';
     note = `你上一次的输出不合法（${v.error}），请严格按照要求的 JSON 格式重新输出。`;
     game.logger.warn('ai', `${seat}号 ${req.task} 输出不合法：${JSON.stringify(raw).slice(0, 200)} — ${v.error}`);
     // 每一次非法都留痕：以前只有"最终降级"那一条，中间失败几次、失败在哪一项都看不出来
@@ -307,8 +327,9 @@ async function askValidated(game, seat, req, { fallback, maxRetries = 2 } = {}) 
   if (game.finished) throw new Error('对局已终止');
   game.logger.warn('ai', `${seat}号 ${req.task} 模型响应异常或超时，使用规则兜底行动：${lastError}`);
   const value = fallback ? fallback() : null;
+  if (value?.text && game.contentLocale === 'en-US') value.text = 'I cannot provide a verified statement this turn. Please rely on the recorded evidence.';
   game.emit('ai_status', {actor:seat,visibleTo:PUBLIC_AI_TASKS.has(req.task) ? 'all' : [seat],
-    data:{status:'degraded',message:'模型响应异常或等待超时，本次已使用规则兜底行动。'}});
+    data:{status:'degraded',message:game.contentLocale === 'en-US' ? 'The model failed validation or timed out. This turn uses an explicit rule fallback.' : '模型响应异常或等待超时，本次已使用规则兜底行动。'}});
   // 降级必须可见：以前只留一行"已降级处理"，玩家侧完全无感 ——
   // 于是"暗恋对象莫名其妙绑到 1 号""遗言凭空消失"这类现象看起来像 bug 却无从追查。
   game.emit('llm_error', {
@@ -323,7 +344,8 @@ async function askValidated(game, seat, req, { fallback, maxRetries = 2 } = {}) 
       degradedTo: value == null ? 'null' : JSON.stringify(value).slice(0, 120),
     },
   });
-  return value;
+  const result = game.contentLocale === 'en-US' && value ? { ...value, degraded: true } : value;
+  return history ? history.accept(result) : result;
 }
 
 const fb = (fn) => ({ fallback: fn });
@@ -562,7 +584,7 @@ async function nightPhase(game) {
   game.phase = 'night';
   game.night = { guardActions: [], dreamActions: [], charmActions: [], curses: [], wolfKill: 0, saved: false, poisonTargets: [] };
   game.activeCurse = []; // 乌鸦诅咒只在"次日的放逐投票"生效，新的一夜先清空
-  game.emit('phase', { data: { title: `第${game.day}夜 · 天黑请闭眼` } });
+  game.emit('phase', { data: { code: 'night', title: `第${game.day}夜 · 天黑请闭眼` } });
   // 日切边界：上一个白天已完整结束 → 落实"上一天的纪要"再继续推进（优先级 1，等待但不新增调用）。
   // 旧实现是 fire-and-forget：纪要何时就绪取决于时序，于是锚点重放会在同一决策点看到
   // 与原局不同的记忆状态 → 提示词哈希漂移（journal 的漂移哨兵抓到过 4 处）。
@@ -642,19 +664,21 @@ async function wolfbeautyStep(game) {
   }
 }
 
-/** 乌鸦：每晚诅咒一人（不能自咒），次日其放逐投票 +0.5 票 */
+/** 乌鸦：按本局版本限制连续目标，附加票数取 rules.crowVoteBonus。 */
 async function crowStep(game) {
   for (const c of game.aliveOfRole('crow')) {
-    const candidates = game.aliveSeats().filter((x) => x !== c.seat);
-    if (!candidates.length) continue;
+    const previous = game.lastCurseMap[c.seat];
+    const candidates = game.aliveSeats().filter(x => x !== c.seat && (!game.rules.crowNoRepeat || x !== previous));
+    if (!candidates.length) { delete game.lastCurseMap[c.seat]; continue; }
     const v = await askValidated(game, c.seat, { task: 'crow_curse', candidates }, fb(() => ({ target: candidates[0] })));
     game.night.curses.push({ seat: c.seat, target: v.target });
-    game.emit('crow_curse', { actor: c.seat, visibleTo: [c.seat], data: { target: v.target } });
+    game.lastCurseMap[c.seat] = v.target;
+    game.emit('crow_curse', { actor: c.seat, visibleTo: [c.seat], data: { target: v.target, voteBonus: game.rules.crowVoteBonus } });
   }
 }
 
 async function wolfStep(game) {
-  const wolves = game.nightWolves(); // 隐狼夜里不睁眼，不参与讨论与刀口
+  const wolves = game.nightWolves(); // 包含按本局规则接刀后的隐狼。
   if (!wolves.length) return;
   const vis = wolfVis(game);
   const prey = game.alivePlayers().filter((p) => ROLES[p.role].category !== 'wolf').map((p) => p.seat);
@@ -676,7 +700,7 @@ async function wolfStep(game) {
     flushHuman();
     for (let r = 0; r < game.wolfTalk.rounds && !game.wolfTalk.endNow; r++) {
       game.wolfTalk.round = r + 1;
-      game.emit('system', { visibleTo: vis, text: `狼队讨论：第 ${game.wolfTalk.round}/${game.wolfTalk.rounds} 轮（按座位顺序发言）` });
+      game.emit('system', { visibleTo: vis, data: { code: 'wolf_discussion', params: { round: game.wolfTalk.round, total: game.wolfTalk.rounds } }, text: `狼队讨论：第 ${game.wolfTalk.round}/${game.wolfTalk.rounds} 轮（按座位顺序发言）` });
       flushHuman();
       for (const w of wolves) {
         if (!w.alive) continue;
@@ -687,7 +711,7 @@ async function wolfStep(game) {
           if (v && v.text) {
             game.emit('wolf_propose', { actor: w.seat, visibleTo: vis, data: { text: v.text, target: 0, human: true } });
           } else {
-            game.emit('system', { visibleTo: vis, text: `${w.seat}号（你）本轮选择不发话。` });
+            game.emit('system', { visibleTo: vis, data: { code: 'wolf_skip', params: { seat: w.seat } }, text: `${w.seat}号（你）本轮选择不发话。` });
           }
         } else {
           const req = { task: 'wolf_chat', candidates: prey, allowNone };
@@ -835,10 +859,10 @@ async function handleExplode(game, seat, v, { inElection }) {
     const mode = game.rules.badgeSwallow;
     if (mode === 'single' || (mode === 'double' && game.swallowCount >= 2)) {
       game.badgeSwallowed = true;
-      game.emit('system', { visibleTo: 'all', text: '警徽被吞掉，本局不再有警长。' });
+      game.emit('system', { visibleTo: 'all', data: { code: 'badge_swallowed' }, text: '警徽被吞掉，本局不再有警长。' });
     } else {
       game.sheriffElectionPending = true;
-      game.emit('system', { visibleTo: 'all', text: '警长竞选被打断，今日直接天黑；警徽保留，明日重新竞选。' });
+      game.emit('system', { visibleTo: 'all', data: { code: 'election_interrupted' }, text: '警长竞选被打断，今日直接天黑；警徽保留，明日重新竞选。' });
     }
     if (v.target) await settleDeath(game, v.target, 'shot', {});
     await processShots(game);
@@ -862,7 +886,7 @@ async function consumeExplodeRequest(game) {
   // 排队期间目标可能已出局（如被开枪带走）：降级为不带人并公告，避免玩家以为目标被带走
   let target = req.target || 0;
   if (target && !game.player(target).alive) {
-    game.emit('system', { visibleTo: 'all', text: `⚠️ ${p.seat}号（${ROLES[p.role].name}）自爆：原目标 ${target}号 已出局，本次自爆不带人，天黑了。` });
+    game.emit('system', { visibleTo: 'all', data: { code: 'explode_dead_target', params: { seat: p.seat, role: p.role, target } }, text: `⚠️ ${p.seat}号（${ROLES[p.role].name}）自爆：原目标 ${target}号 已出局，本次自爆不带人，天黑了。` });
     target = 0;
   }
   game.logger.info('engine', `${req.seat}号 随时自爆生效（target=${target || 0}）`);
@@ -882,13 +906,13 @@ async function handleDuel(game, knightSeat, target) {
     await settleDeath(game, target, 'duel_win', {});
     await processShots(game);
     checkEnd(game);
-    game.emit('system', { visibleTo: 'all', text: `⚔️ 决斗成功：${target}号 是狼人，立即出局，天黑了。` });
+    game.emit('system', { visibleTo: 'all', data: { code: 'duel_win', params: { target } }, text: `⚔️ 决斗成功：${target}号 是狼人，立即出局，天黑了。` });
     return 'dayEnded';
   }
   await settleDeath(game, knightSeat, 'duel_fail', {});
   await processShots(game);
   checkEnd(game);
-  game.emit('system', { visibleTo: 'all', text: `⚔️ 决斗失败：${target}号 是好人，骑士以死谢罪，白天继续。` });
+  game.emit('system', { visibleTo: 'all', data: { code: 'duel_fail', params: { target } }, text: `⚔️ 决斗失败：${target}号 是好人，骑士以死谢罪，白天继续。` });
   return 'duelFail';
 }
 
@@ -902,7 +926,7 @@ async function consumeDuelRequest(game) {
   const tp = Number.isInteger(req.target) ? game.player(req.target) : null;
   if (!tp || !tp.alive || req.target === req.seat) {
     // 目标在排队期间出局：公告取消（此前为静默丢弃，玩家会以为决斗没提交上）
-    game.emit('system', { visibleTo: 'all', text: `⚠️ ${req.seat}号（骑士）的决斗目标已出局，本次决斗取消。` });
+    game.emit('system', { visibleTo: 'all', data: { code: 'duel_cancelled', params: { seat: req.seat } }, text: `⚠️ ${req.seat}号（骑士）的决斗目标已出局，本次决斗取消。` });
     return false;
   }
   game.logger.info('engine', `${req.seat}号(骑士) 随时决斗生效（target=${req.target}）`);
@@ -939,7 +963,7 @@ async function daySkillCheck(game) {
 async function electionPhase(game) {
   game.phase = 'sheriff';
   if (game.badgeSwallowed) return 'ok';
-  game.emit('phase', { data: { title: '警长竞选' } });
+  game.emit('phase', { data: { code: 'sheriff', title: '警长竞选' } });
   // 1. 上警报名
   //
   // 真实规则是"**同时举手**"：谁上警不该被别人的选择影响。但旧实现是顺序询问、问一个公布一个，
@@ -966,7 +990,7 @@ async function electionPhase(game) {
     }
     game.emit('sheriff_run', { actor: r.seat, data: { run: r.run } });
   }
-  game.emit('system', { visibleTo: 'all', text: candidates.length ? `🎩 上警名单：${candidates.join('、')} 号` : '🎩 无人上警，本局没有警长。' });
+  game.emit('system', { visibleTo: 'all', data: { code: 'sheriff_candidates', params: { seats: candidates.slice() } }, text: candidates.length ? `🎩 上警名单：${candidates.join('、')} 号` : '🎩 无人上警，本局没有警长。' });
   // 2. 警上演讲（可退水/自爆）
   const campaignOrder = [];
   for (const s of candidates) {
@@ -997,7 +1021,7 @@ async function electionPhase(game) {
   if (r.allZero) { game.emit('sheriff_none', {}); return 'ok'; }
   if (r.topSeats.length === 1) { electSheriff(game, r.topSeats[0]); return 'ok'; }
   // 4. 平票 PK（与竞选发言顺序相反）后再投
-  game.emit('system', { visibleTo: 'all', text: `警长竞选平票，${r.topSeats.join('、')} 号 PK 后重新投票。` });
+  game.emit('system', { visibleTo: 'all', data: { code: 'sheriff_tie', params: { seats: r.topSeats.slice() } }, text: `警长竞选平票，${r.topSeats.join('、')} 号 PK 后重新投票。` });
   const pkOrder = campaignOrder.filter((s) => r.topSeats.includes(s)).reverse();
   for (const s of pkOrder) {
     const p = game.player(s);
@@ -1028,11 +1052,11 @@ function electSheriff(game, seat) {
 
 // ---------- 秘密投票（互相不可见；人类投票界面先就绪，AI 逐个思考，人与 AI 同时进行） ----------
 async function secretVote(game, { task, voters, candidates, allowNone }) {
-  // 乌鸦诅咒：放逐投票（含 PK 投票）中被诅咒座位额外 +0.5 票；警长竞选投票不受影响
+  // 附加票数随建局版本；保留既有 PK 范围，待专门来源核验。警长竞选不加票。
   const curseBonus = {};
   if ((task === 'vote' || task === 'pk_vote') && Array.isArray(game.activeCurse)) {
     for (const t of game.activeCurse) {
-      if (t && candidates.includes(t)) curseBonus[t] = (curseBonus[t] || 0) + 0.5;
+      if (t && candidates.includes(t)) curseBonus[t] = (curseBonus[t] || 0) + game.rules.crowVoteBonus;
     }
   }
   const req = { task, candidates, allowNone };
@@ -1111,7 +1135,7 @@ async function secretVote(game, { task, voters, candidates, allowNone }) {
 async function speechPhase(game) {
   if (typeof game.markAnchor === 'function') game.markAnchor('speech'); // 断点恢复锚点：白天可整体重放
   game.phase = 'speech';
-  game.emit('phase', { data: { title: `第${game.day}天 · 白天发言` } });
+  game.emit('phase', { data: { code: 'speech', title: `第${game.day}天 · 白天发言` } });
   if (await consumeExplodeRequest(game)) return 'dayEnded';
   // AI 狼的天亮自爆决策点（官方：白天随时可自爆；AI 的决策时机=天亮后）
   for (const s of game.aliveSeats()) {
@@ -1137,7 +1161,7 @@ async function speechPhase(game) {
     if (game.rules.noSheriffSpeechStart === 'afterDeath' && deaths.length) anchor = deaths[0].seat;
     else anchor = randomOf(game.aliveSeats(), game.rnd);
     order = buildSpeechOrder(game, anchor, 1, false);
-    game.emit('system', { visibleTo: 'all', text: order.length ? `今天从 ${order[0]}号 开始顺时针依次发言。` : '' });
+    game.emit('system', { visibleTo: 'all', data: { code: 'speech_order', params: { start: order[0] || 0 } }, text: order.length ? `今天从 ${order[0]}号 开始顺时针依次发言。` : '' });
   }
   game.lastSpeechOrder = order;
   for (const s of order) {
@@ -1149,7 +1173,7 @@ async function speechPhase(game) {
     // candidates 必须传：白狼王自爆带人的目标由 validatePayload 用 inCand 校验，
     // 不传则 inCand 恒为 false → 技能永远无法通过校验（等于死代码 + 每次白烧两次重试）。
     const explodeTargets = () => game.aliveSeats().filter((x) => x !== s);
-    const v = await askValidated(game, s, { task: 'speech', canExplode, candidates: explodeTargets() }, fb(() => ({ text: '我过。' })));
+    const v = await askValidated(game, s, { task: 'speech', speechOrder: order, speechRound: 'day', canExplode, candidates: explodeTargets() }, fb(() => ({ text: '我过。' })));
     if (v.explode) {
       await handleExplode(game, s, v, { inElection: false });
       return 'dayEnded';
@@ -1166,7 +1190,7 @@ async function speechPhase(game) {
 // ---------- 放逐投票 ----------
 async function votePhase(game) {
   game.phase = 'vote';
-  game.emit('phase', { data: { title: '放逐投票' } });
+  game.emit('phase', { data: { code: 'vote', title: '放逐投票' } });
   if (await consumeExplodeRequest(game)) return;
   if (await consumeDuelRequest(game)) return;
   const voters = game.alivePlayers().filter((p) => !p.lostVote).map((p) => p.seat);
@@ -1175,7 +1199,7 @@ async function votePhase(game) {
   if (await consumeExplodeRequest(game)) return; // 计票完成前自爆 → 本轮投票作废
   if (await consumeDuelRequest(game)) return;
   if (r.allZero) {
-    game.emit('system', { visibleTo: 'all', text: '全员弃票，今天无人被放逐。' });
+    game.emit('system', { visibleTo: 'all', data: { code: 'all_abstain' }, text: '全员弃票，今天无人被放逐。' });
     return;
   }
   if (r.topSeats.length === 1) {
@@ -1184,7 +1208,7 @@ async function votePhase(game) {
   }
   // 平票 PK
   game.phase = 'pk';
-  game.emit('system', { visibleTo: 'all', text: `平票！${r.topSeats.join('、')} 号进行 PK 发言。` });
+  game.emit('system', { visibleTo: 'all', data: { code: 'exile_tie', params: { seats: r.topSeats.slice() } }, text: `平票！${r.topSeats.join('、')} 号进行 PK 发言。` });
   const pkOrder = (game.lastSpeechOrder || []).filter((s) => r.topSeats.includes(s)).reverse();
   const missing = r.topSeats.filter((s) => !pkOrder.includes(s));
   pkOrder.push(...missing);
@@ -1193,7 +1217,7 @@ async function votePhase(game) {
     if (!p.alive) continue;
     if (await consumeExplodeRequest(game)) return;
     const canExplode = game.rules.allowSelfExplode && !!ROLES[p.role].selfExplode;
-    const v = await askValidated(game, s, { task: 'pk_speech', canExplode, candidates: game.aliveSeats().filter((x) => x !== s) }, fb(() => ({ text: '我再说明一下，我不是狼。' })));
+    const v = await askValidated(game, s, { task: 'pk_speech', speechOrder: pkOrder, speechRound: 'exile_pk', canExplode, candidates: game.aliveSeats().filter((x) => x !== s) }, fb(() => ({ text: '我再说明一下，我不是狼。' })));
     if (v.explode) {
       await handleExplode(game, s, v, { inElection: false });
       return;
@@ -1205,7 +1229,7 @@ async function votePhase(game) {
   const voters2 = voters.filter((s) => !r.topSeats.includes(s));
   const r2 = await secretVote(game, { task: 'pk_vote', voters: voters2, candidates: r.topSeats, allowNone: true });
   if (r2.allZero || r2.topSeats.length !== 1) {
-    game.emit('system', { visibleTo: 'all', text: 'PK 后仍未分出胜负，今天无人被放逐。' });
+    game.emit('system', { visibleTo: 'all', data: { code: 'runoff_tie' }, text: 'PK 后仍未分出胜负，今天无人被放逐。' });
     return;
   }
   await exile(game, r2.topSeats[0]);

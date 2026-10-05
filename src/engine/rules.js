@@ -1,6 +1,6 @@
 /**
  * rules.js — 规则开关系统（唯一事实来源见 docs/rules.md §五）
- * DEFAULT_RULES = 网易 12 人守卫局（官方进阶场）默认值。
+ * DEFAULT_RULES = 公开规则核验后的兼容默认值；未核细则仍按项目约定。
  * RULE_META 供设置页自动生成开关控件，也在开局"本局生效规则"里渲染。
  */
 'use strict';
@@ -35,13 +35,20 @@ const DEFAULT_RULES = {
   },
   // 11. 夜晚行动顺序（每晚固定；暗恋者仅首夜行动，板子里不存在的步骤自动跳过）
   nightOrder: ['admirer', 'guard', 'dreamer', 'wolf', 'wolfbeauty', 'seer', 'witch', 'crow'],
-  // 12. 死亡翻牌公开（网易线上为翻牌局）
-  revealOnDeath: true,
+  // 12. 经典 10/12 人暗牌规则；训练明牌可显式开启。
+  revealOnDeath: false,
+  crowVoteBonus: 1,
+  crowNoRepeat: true,
+  hiddenWolfTakeover: true,
   // 13. 无警长时发言起点：afterDeath=死者下家顺时针（平安夜随机）/ random=随机
   noSheriffSpeechStart: 'afterDeath',
   // 14. 警长压轴最后发言
   sheriffFinalSpeech: true,
 };
+
+// Missing version in an existing save means pre-2026-10-01 behavior, never new defaults.
+const LEGACY_RULES = { ...DEFAULT_RULES, revealOnDeath: true, crowVoteBonus: 0.5,
+  crowNoRepeat: false, hiddenWolfTakeover: false };
 
 const NIGHT_STEPS = [
   { key: 'admirer', label: '暗恋者心动' },
@@ -131,8 +138,21 @@ const RULE_META = [
     desc: '狼人自爆后的遗言规则。',
   },
   {
-    key: 'revealOnDeath', label: '死亡翻牌', type: 'bool', default: true,
-    desc: '玩家死亡时公开其身份（网易线上为翻牌局）。',
+    key: 'revealOnDeath', label: '死亡翻牌', type: 'bool', default: false,
+    desc: '开启为训练明牌；经典官方暗牌局死亡不公开身份。',
+  },
+  {
+    key: 'crowVoteBonus', label: '乌鸦附加票', type: 'enum', default: '1',
+    options: [{ value: '1', label: '1 票（网易公开规则）' }, { value: '0.5', label: '0.5 票（旧版变体）' }],
+    parse: (v) => Number(v), desc: '只作用于放逐投票，警长竞选不加票。',
+  },
+  {
+    key: 'crowNoRepeat', label: '乌鸦禁止连续同目标', type: 'bool', default: true,
+    desc: '不能连续两晚诅咒同一玩家。',
+  },
+  {
+    key: 'hiddenWolfTakeover', label: '隐狼接管夜刀', type: 'bool', default: true,
+    desc: '其他狼人全部出局后，隐狼获得夜刀；查验结果仍为好人。',
   },
   {
     key: 'noSheriffSpeechStart', label: '无警长时发言起点', type: 'enum', default: 'afterDeath',
@@ -165,14 +185,16 @@ const RULE_META = [
 ];
 
 /** 递归合并用户规则到默认值（仅接受已知键） */
-function mergeRules(partial) {
-  const out = JSON.parse(JSON.stringify(DEFAULT_RULES));
+function mergeRules(partial, defaults = DEFAULT_RULES) {
+  const out = JSON.parse(JSON.stringify(defaults));
   if (!partial || typeof partial !== 'object') return out;
   if (typeof partial.lastWords === 'object' && partial.lastWords) {
     Object.assign(out.lastWords, pickKnown(partial.lastWords, out.lastWords));
-    delete partial.lastWords;
   }
-  Object.assign(out, pickKnown(partial, out));
+  const top = pickKnown(partial, out);
+  delete top.lastWords;
+  Object.assign(out, top);
+  if (![0.5, 1].includes(out.crowVoteBonus)) out.crowVoteBonus = defaults.crowVoteBonus;
   // nightOrder 兼容：老版本存档/前端缓存缺新步骤时自动补齐（保留用户已有相对顺序）
   if (Array.isArray(out.nightOrder)) {
     for (const s of DEFAULT_RULES.nightOrder) {
@@ -185,13 +207,13 @@ function mergeRules(partial) {
 function pickKnown(src, ref) {
   const out = {};
   for (const k of Object.keys(ref)) {
-    if (k in src && typeof src[k] === typeof ref[k]) out[k] = src[k];
+    if (Object.hasOwn(src, k) && typeof src[k] === typeof ref[k]) out[k] = JSON.parse(JSON.stringify(src[k]));
   }
   return out;
 }
 
 /** 规则 → 中文生效描述（AI 提示词与本局规则页共用） */
-function describeRules(rules) {
+function describeRules(rules, board) {
   const lines = [];
   lines.push(`警长竞选：${rules.sheriff ? '有（首夜后进行）' : '无（本局无警长）'}`);
   if (rules.sheriff) {
@@ -206,10 +228,12 @@ function describeRules(rules) {
   lines.push(`狼人自爆：${rules.allowSelfExplode ? '允许（轮到自己白天发言时可自爆立即天黑）' : '不允许'}`);
   if (rules.allowSelfExplode) lines.push(`自爆遗言：${rules.explodeLastWords === 'firstDay' ? '仅首日自爆有遗言' : '自爆没有遗言'}`);
   lines.push(`死亡翻牌：${rules.revealOnDeath ? '玩家死亡时公开身份' : '暗牌局，死亡不公开身份'}`);
+  if (!board || board.crow) lines.push(`乌鸦诅咒：次日放逐额外+${rules.crowVoteBonus}票；${rules.crowNoRepeat ? '不可连续两晚同目标' : '允许连续同目标'}，竞选不加票`);
+  if (!board || board.hiddenwolf) lines.push(`隐狼夜刀：${rules.hiddenWolfTakeover ? '其他狼人全出局后接刀；此前不知刀口' : '全局不接刀（旧版变体）'}`);
   lines.push(`遗言：首夜死者${rules.lastWords.night1 ? '有' : '无'}遗言；被放逐者${rules.lastWords.exiled ? '有' : '无'}遗言；被枪带走者${rules.lastWords.shotVictim ? '有' : '无'}遗言`);
   const stepNames = { admirer: '暗恋者', guard: '守卫', dreamer: '摄梦人', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
   lines.push(`夜晚顺序：${rules.nightOrder.map((s) => stepNames[s] || s).join(' → ')}`);
   return lines.map((l) => '· ' + l).join('\n');
 }
 
-module.exports = { DEFAULT_RULES, RULE_META, NIGHT_STEPS, mergeRules, describeRules };
+module.exports = { DEFAULT_RULES, LEGACY_RULES, RULE_META, NIGHT_STEPS, mergeRules, describeRules };

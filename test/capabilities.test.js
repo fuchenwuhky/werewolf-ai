@@ -67,15 +67,18 @@ test('能力注册表：present 必须按板子/天数判定，且狼步用狼�
   assert.strictEqual(NIGHT_STEPS.admirer.present(g3), false, '暗恋者第 2 夜不该再行动');
 });
 
-test('能力注册表：隐狼不算夜间行动者（狼步的行动者必须是 nightWolves，不是全部狼）', () => {
+test('能力注册表：旧版不接刀时隐狼不算行动者，新版只剩隐狼时接刀', () => {
   const list = Array.from({ length: 8 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
-  const g = new Game({ id: 'cap-hidden', board: { wolf: 1, hiddenwolf: 1, villager: 6 }, players: list, stepPauseMs: 0, logger: silentLogger });
+  const g = new Game({ id: 'cap-hidden', board: { wolf: 1, hiddenwolf: 1, villager: 6 }, rules: { hiddenWolfTakeover: false }, players: list, stepPauseMs: 0, logger: silentLogger });
   g.deal();
   for (const p of g.players) if (p.role !== 'hiddenwolf' && p.alive) p.alive = false; // 只留隐狼活着
   const actors = NIGHT_STEPS.wolf.actors(g);
   assert.deepStrictEqual(actors.map((p) => p.seat), [], '只剩隐狼时狼步应视为"无行动者"（隐狼夜里不参与刀人）');
   // 对照：aliveOfRole('wolf') 的口径会包含隐狼以外的狼，两者不可互换
   assert.ok(actors.every((p) => p.role !== 'hiddenwolf'), 'action 列表里不得出现隐狼');
+  const current = new Game({ id: 'cap-hidden-new', board: g.board, players: list, stepPauseMs: 0, logger: silentLogger });
+  current.players = g.players.map(p => ({ ...p }));
+  assert.deepStrictEqual(NIGHT_STEPS.wolf.actors(current).map(p => p.role), ['hiddenwolf']);
 });
 
 // ---------- 任务校验器注册表 ----------
@@ -144,7 +147,7 @@ test('伤害规则表：殉情触发死因恰好是毒/放逐/枪/摄梦系（�
 });
 
 test('伤害结算：采集与守卫/解药/同守同救（等价于旧实现，含三种奶穿变体）', () => {
-  const base = () => makeGame({ board: { wolf: 1, guard: 1, villager: 4 }, rules: { milkThrough: 'die' } });
+  const base = (milkThrough = 'die') => makeGame({ board: { wolf: 1, guard: 1, villager: 4 }, rules: { milkThrough } });
   // 正常刀死
   let g = base();
   g.night.wolfKill = 5;
@@ -157,14 +160,11 @@ test('伤害结算：采集与守卫/解药/同守同救（等价于旧实现，
   // 同守同救：die / guardDies（自守才死）/ cancel
   g = base(); g.night.wolfKill = 5; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 5 }];
   assert.deepStrictEqual(collectNightDamage(g).map((d) => d.cause), ['wolf_kill']);
-  g = base(); g.night.wolfKill = 2; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 2 }];
-  g.rules.milkThrough = 'guardDies';
+  g = base('guardDies'); g.night.wolfKill = 2; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 2 }];
   assert.deepStrictEqual(collectNightDamage(g).map((d) => d.seat), [2], '守卫自守 + 被救 → 守卫死');
-  g = base(); g.night.wolfKill = 5; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 5 }];
-  g.rules.milkThrough = 'guardDies';
+  g = base('guardDies'); g.night.wolfKill = 5; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 5 }];
   assert.deepStrictEqual(collectNightDamage(g), [], '非自守的同守同救 → 存活');
-  g = base(); g.night.wolfKill = 5; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 5 }];
-  g.rules.milkThrough = 'cancel';
+  g = base('cancel'); g.night.wolfKill = 5; g.night.saved = true; g.night.guardActions = [{ seat: 2, target: 5 }];
   assert.deepStrictEqual(collectNightDamage(g), []);
   // 空刀
   g = base();

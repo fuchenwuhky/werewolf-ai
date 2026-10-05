@@ -29,6 +29,24 @@ const SKIP_DIR = new Set(['node_modules', '.git', 'saves', 'logs', 'app', 'andro
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
+test('desktop match-language choice stays compact instead of stretching across the mode card', () => {
+  assert.match(read('web/index.html'), /class="row wizard-language-field"/);
+  assert.match(read('web/shared/nocturne.css'), /\.wizard-language-field\s*\{[^}]*max-width:\s*320px;/);
+});
+
+test('persistent setup status has a separate full-width footer row and a non-wrapping step counter', () => {
+  const css = read('web/shared/nocturne-mobile.css');
+  assert.match(css, /#m-setup > \.m-foot\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(css, /#m-hint:empty\s*\{\s*display:\s*none;/);
+  assert.match(css, /#m-setup-step\s*\{[^}]*flex:\s*none;[^}]*white-space:\s*nowrap;/);
+});
+
+test('centered desktop/mobile modals preserve their position anchor in both entrance keyframes', () => {
+  const css = read('web/shared/nocturne.css');
+  assert.match(css, /#modal-root \.modal, #m-modal \.modal\s*\{\s*animation:\s*ng-centered-panel-in\b/);
+  assert.match(css, /@keyframes ng-centered-panel-in\s*\{\s*from\s*\{[^}]*transform:\s*translate\(-50%, calc\(-50% \+ 8px\)\);\s*}\s*to\s*\{[^}]*transform:\s*translate\(-50%, -50%\);/);
+});
+
 /**
  * 极简 CSS 扫描：按大括号层级记录 (上下文, 选择器, 行号, 属性集合)。
  * 上下文 = 所在 @ 块的名字（@media 条件 / @keyframes 名）——
@@ -498,13 +516,15 @@ test('§3 行77：危险操作不能只靠红色表达 —— 两端"结束本�
   assert.match(read('web/style.css'), /\.btn\.danger\b/, 'style.css 缺少 .btn.danger');
   assert.match(read('web/style.css'), /\.gear-item\.danger\b/, 'style.css 缺少 .gear-item.danger');
   // 文案层：桌面 app.js 的齿轮菜单把"结束本局"作为**带文字**的条目推入，
-  // 并且 danger 类是**按文案判定**加的（不是所有红按钮都危险，也不是危险只靠红）
+  // 危险语义用 action/icon ID；显示文字依然必需，但翻译不影响危险样式。
   const app = read('web/app.js');
-  assert.match(app, /items\.push\(\['[^']*结束本局'/, 'app.js 齿轮菜单缺少带文案的"结束本局"条目');
-  assert.match(app, /\/结束本局\/\.test\(label\)[\s\S]{0,80}classList\.add\('danger'\)/,
-    'app.js 的 danger 类必须由条目文案判定（保证"危险的都写了字"）');
+  assert.match(app, /items\.push\(\['game\.terminate',\s*'end'/, 'app.js 齿轮菜单缺少带翻译文案的结束本局条目');
+  assert.match(app, /icon === 'end'[\s\S]{0,80}classList\.add\('danger'\)/,
+    'app.js 的 danger 类必须由语义 ID 判定，不能依赖中文');
   const mjs = read('web/m/m.js');
   assert.match(mjs, /结束本局/, 'm.js 齿轮菜单缺少带文案的"结束本局"条目（test/mobile-layout.test.js 也钉了这条）');
+  assert.match(mjs, /lb\('btn danger', 'game\.terminate', 'end'\)/, '手机结束操作必须同时有危险样式、翻译文案和语义图标');
+  for (const locale of ['zh-CN', 'en-US']) assert.ok(require('../web/i18n').lookup('game.terminate', locale));
 });
 
 /* ------------------------------------------------------------

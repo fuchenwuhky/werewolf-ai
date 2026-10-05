@@ -34,6 +34,8 @@ function loadI18n() {
   const sandbox = { console, localStorage: null, navigator: { language: 'zh-CN' } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  vm.runInContext(readWeb('shared/locale-state.js'), sandbox, { filename: 'locale-state.js' });
+  vm.runInContext(readWeb('shared/game-locale.js'), sandbox, { filename: 'game-locale.js' });
   vm.runInContext(readWeb('i18n.js'), sandbox, { filename: 'i18n.js' });
   return sandbox.I18N;
 }
@@ -61,13 +63,13 @@ const CONTENT_EMOJI_PINS = [
   ['web/app.js', "'🎉 好人阵营获胜！'", '胜利横幅'],
   ['web/app.js', '🏆 ${escapeHtml(score.title)}', '结算标题'],
   // 手机端的同一层：状态文案表 + 事件标签 + 胜利文案
-  ['web/m/m.js', "night: '🌙 夜晚进行中…'", '阶段状态文案'],
+  ['web/shared/game-locale.js', "'🌙 夜晚进行中…'", '手机阶段状态文案由使用中的字典统一提供'],
   ['web/m/m.js', "lastwords: '🕯 遗言'", '事件上下文标签'],
-  ['web/m/m.js', "'🎉 好人阵营获胜'", '胜利文案'],
+  ['web/shared/game-locale.js', "'🎉 好人阵营获胜'", '手机胜利文案由使用中的字典统一提供'],
   // 本批明确判定为"内容、不动"的几处（也是别的门禁钉住的）
-  ['web/m/m.js', "icoLabel('settings', '设置')", '齿轮菜单的设置入口（A3b 换成共享徽记；文案仍是恰好「设置」，门禁在 scripts/ui-check.js 手机端齿轮段）'],
+  ['web/m/m.js', "function openGear() { openSettingsModal(); }", 'B1f 齿轮直接进入统一设置，不再保留另一份中文菜单或检视绕过'],
   ['web/app.js', "'🎲 随机（推荐）'", '座位随机项（test/seat.test.js 钉）'],
-  ['web/m/m.js', "'🎲 随机（推荐）'", '座位随机项（test/seat.test.js 钉）'],
+  ['web/m/m.js', "text: `🎲 ${I18N.t('setup.seatRandom')}`", '座位随机项，双语行为由 content-locale-ui.test.js 验证'],
   ['web/index.html', '👤 我的档案', '档案标签（非头像 👤）'],
   ['web/index.html', '👤 档案管理（导入 / 导出 / 战绩）', '档案管理按钮文案'],
   ['web/m/index.html', 'id="m-tab-me" data-ww-icon="players"', '系统导航统一 SVG；玩家内容 emoji 保持原样'],
@@ -77,8 +79,14 @@ const CONTENT_EMOJI_PINS = [
 
 /** 只能多、不能少的条数下限（当前实测值各留了一点余量，成片删除必红） */
 const CONTENT_EMOJI_FLOORS = [
-  ['web/app.js', 120], ['web/m/m.js', 100], ['web/i18n.js', 70],
-  ['web/index.html', 5], ['web/m/index.html', 4], ['src/engine/roles.js', 13],
+  // B1p removes exactly two system-toast glyphs (practice/payment), not any player or game content.
+  // Mode cost text remains in the radio card/live status; model-repair-flow.test.js checks that replacement.
+  // B1y moves desktop state/role/strategy copy into the same used dictionary. The numeric floor
+  // is not lowered; semantic pins + actual action/role tests verify the render path separately.
+  [['web/app.js', 'web/shared/game-locale.js', 'web/shared/private-notes-ui.js'], 120], [['web/m/m.js', 'web/shared/game-locale.js', 'web/shared/private-notes-ui.js'], 98], ['web/i18n.js', 70],
+  // B1l removes the external-window ↗ from the now in-app guest link. Its exact link and Back contract
+  // is tested in mobile-reference-flow.test.js. Other role/content emoji remain unchanged.
+  ['web/index.html', 5], ['web/m/index.html', 3], ['src/engine/roles.js', 13],
 ];
 
 function countEmoji(text) {
@@ -103,7 +111,10 @@ test('内容 emoji：角色/状态/事件/横幅里的语义字形必须逐字�
 test('内容 emoji：每个文件的条数不得低于下限（抓"全局删除"而不是单个字形）', () => {
   const low = [];
   for (const [rel, floor] of CONTENT_EMOJI_FLOORS) {
-    const n = countEmoji(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    // B1f moves live, result and phase copy into the dictionary used by m.js.
+    // Preserve the content floor across both sources, with only the documented B1p system-toast removal.
+    const files = Array.isArray(rel) ? rel : [rel];
+    const n = files.reduce((total, file) => total + countEmoji(fs.readFileSync(path.join(ROOT, file), 'utf8')), 0);
     if (n < floor) low.push(`${rel}: ${n} < 下限 ${floor}`);
   }
   assert.deepStrictEqual(low, [], `下列文件的 emoji 条数低于下限（疑似成片删除）：\n${low.join('\n')}`);

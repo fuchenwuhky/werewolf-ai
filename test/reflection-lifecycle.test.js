@@ -10,10 +10,10 @@ const llm = require('../src/ai/llm');
 const logger = {debug() {}, info() {}, warn() {}, error() {}};
 const cfg = {...DEFAULT_CONFIG,baseUrl:'http://test.invalid/v1',apiKey:'fake-test-key',model:'test',digestMinEvents:0};
 
-function game() {
+function game(rules = {}) {
   const g = new Game({id:'reflection-lifecycle',seed:51,logger,stepPauseMs:0,
     board:{wolf:3,wolfking:1,seer:1,witch:1,hunter:1,guard:1,villager:4},
-    rules:{lastWords:{exiled:true,shotVictim:false}},
+    rules:{lastWords:{exiled:true,shotVictim:false}, ...rules},
     players:Array.from({length:12},(_,i)=>({name:`P${i+1}`})),
     agentFactory:(player,owner)=>new Agent(player,owner,cfg,logger)});
   const roles = ['wolf','hunter','wolf','wolfking','seer','witch','wolf','guard','villager','villager','villager','villager'];
@@ -136,7 +136,7 @@ test('Agent直接入口与遗言前惰性补齐都跳过死者，不调用模型
 
 test('真实死亡结算仍能完成遗言、警徽移交和猎人开枪，只调用这三项决策', async t => {
   const g=game(), calls=[];
-  const answers={lastwords:{text:'我留下明确的遗言。'},badge_pass:{target:5},shoot:{target:3}};
+  const answers={lastwords:{text:'我留下明确的遗言。',intent:'report',evidenceIds:[]},badge_pass:{target:5},shoot:{target:3}};
   mockLLM(t,calls,options=>{
     assert.ok(Object.hasOwn(answers,options.meta.task),`不应额外反思或发起其它调用：${options.meta.task}`);
     return answers[options.meta.task];
@@ -182,9 +182,8 @@ test('恢复后死者纪要和怀疑度不丢，仍不日常整理，赛后复�
 test('真实整局日切通知时每个被通知的座位都仍存活', async () => {
   const {runGame}=require('../src/engine/flow');
   const {makeMockAgentFactory}=require('../scripts/mock-agent');
-  const g=game(), notified=[];
+  const g=game({sheriff:false}), notified=[];
   const mock=makeMockAgentFactory(g.rnd,{});
-  g.rules.sheriff=false;
   g.agentFactory=(player,owner)=>{
     const base=mock(player,owner);
     return {decide:req=>base.decide(req),scheduleReflection(day) {

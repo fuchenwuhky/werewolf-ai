@@ -37,12 +37,20 @@
         "to": "server/package.json"
       },
       {
+        "from": "../release-version.json",
+        "to": "server/release-version.json"
+      },
+      {
         "from": "../src",
         "to": "server/src"
       },
       {
         "from": "../web",
         "to": "server/web"
+      },
+      {
+        "from": "../content",
+        "to": "server/content"
       },
       {
         "from": "../scripts/mock-agent.js",

@@ -936,7 +936,9 @@ test('上下文：预算裁剪（超预算时降级且仍可组装）', () => {
   assert.ok(out.tokens < 4200, `裁剪后总量受限（实际 ${out.tokens}）`);
   // 快照的"可选区"（逐条明细 + 新事件栏）必须受预算约束；结构区（时钟/座位/确知/脊柱）是下限，永不裁。
   // 本例一次性注入了 40 条发言，新事件栏会被截断并写明丢了几条 —— 而不是把快照撑到无界。
-  assert.match(out.sections.snapshot, /只列最近|未展开/, '新事件栏超预算时必须如实说明被截断');
+  assert.equal(out.overBudget, true, '300 不足以容纳任务和身份，不许假装预算已满足');
+  assert.ok(out.minimumTokens > 300);
+  assert.equal(out.sections.transcript, '', '不能留一截发言装作完整实录');
   assert.ok(out.sectionTokens.snapshot < 2000, `快照必须有界（实际 ${out.sectionTokens.snapshot}）`);
 });
 
@@ -993,14 +995,14 @@ test('Agent.decide 集成：组装→单发调用→解析→游标推进', asyn
   const calls = [];
   llm.chatCompletion = async (cfg, messages, opts) => {
     calls.push({ messages, opts });
-    return { content: '{"text":"我觉得8号有问题。"}', usage: { promptTokens: 500, cachedTokens: 300, completionTokens: 40 } };
+    return { content: '{"text":"我觉得8号有问题。","intent":"challenge","evidenceIds":[]}', usage: { promptTokens: 500, cachedTokens: 300, completionTokens: 40 } };
   };
   try {
     // 本用例聚焦"组装→单发调用→解析→游标推进"的接线，故固定用 flat 策略；
     // 新的"按信息含量调度"策略由 test/effort.test.js 覆盖
     const agent = new Agent(g.player(5), g, { baseUrl: 'http://x', model: 'x', apiKey: 'k', reasoningEffort: 'high', fastEffort: 'low', effortPolicy: 'flat', contextBudget: 12000 }, silentLogger);
     const p1 = await agent.decide({ task: 'speech' });
-    assert.deepStrictEqual(p1, { text: '我觉得8号有问题。' }, 'JSON 正常解析');
+    assert.deepStrictEqual(p1, { text: '我觉得8号有问题。', intent: 'challenge', evidenceIds: [] }, 'JSON 正常解析且通过证据合同');
     assert.strictEqual(calls.length, 1, '单发调用');
     assert.strictEqual(calls[0].messages.length, 2, 'system + 单条 user');
     assert.strictEqual(calls[0].opts.effort, 'high', '发言任务用主强度');
@@ -1011,7 +1013,8 @@ test('Agent.decide 集成：组装→单发调用→解析→游标推进', asyn
     // 快速任务走 fastEffort + 小上限
     await agent.decide({ task: 'seer_check' });
     assert.strictEqual(calls[2].opts.effort, 'low');
-    assert.strictEqual(calls[2].opts.maxTokens, 8000);
+    assert.strictEqual(calls[2].opts.maxTokens, Math.min(8000, agent.lastPlan.contextWindow.output));
+    assert.ok(agent.lastSectionTokens.total <= agent.lastSectionTokens.window, 'system/schema/输出/余量均在总预算内');
   } finally {
     llm.chatCompletion = orig;
   }
@@ -1093,7 +1096,7 @@ test('摄梦结算：连摄死的猎人不开枪', async () => {
 
 // ---------- 狼美人 ----------
 test('狼美人：被放逐 → 被魅惑者殉情出局（不开枪）', async () => {
-  const g = makeGame({});
+  const g = makeGame({ rules: { revealOnDeath: true } });
   assignRoles(g, { 1: 'wolf', 2: 'wolfbeauty', 3: 'villager', 4: 'hunter', 5: 'villager' });
   g.charmMap = { 2: 4 }; // 魅惑猎人
   g._shots = [];
@@ -1129,9 +1132,9 @@ test('狼美人：毒杀触发殉情；新魅惑覆盖旧目标', async () => {
 });
 
 // ---------- 乌鸦 ----------
-test('乌鸦诅咒：放逐投票 +0.5 票；警长竞选投票不受影响', async () => {
+test('乌鸦旧版半票变体：放逐 +0.5；警长竞选不受影响', async () => {
   const rnd = () => 0.5; // 确定性：两候选时 mock 必投第 2 个（6号）
-  const g = makeGame({ humanSeat: null, rnd });
+  const g = makeGame({ humanSeat: null, rnd, rules: { crowVoteBonus: 0.5 } });
   assignRoles(g, { 1: 'wolf', 2: 'crow', 3: 'seer', 4: 'villager', 5: 'villager', 6: 'villager' });
   g.activeCurse = [6];
   const r = await secretVote(g, { task: 'vote', voters: [1, 2, 3, 4], candidates: [5, 6], allowNone: true });
@@ -1241,7 +1244,7 @@ test('新角色提示词：公共机制说明按板子注入 + 任务指令', ()
   const g = makeGame({ board: { wolf: 2, wolfbeauty: 1, dreamer: 1, crow: 1, seer: 1, admirer: 1, villager: 4 } });
   assignRoles(g, { 1: 'wolf', 2: 'wolf', 3: 'wolfbeauty', 4: 'dreamer', 5: 'crow', 6: 'seer', 7: 'admirer' });
   const common = buildCommonPrompt(g);
-  for (const kw of ['摄梦', '殉情', '0.5票', '暗恋者', '隐狼不在此板']) {
+  for (const kw of ['摄梦', '殉情', '+1票', '暗恋者', '隐狼不在此板']) {
     if (kw === '隐狼不在此板') continue;
     assert.ok(common.includes(kw), `公共流程常识应含：${kw}`);
   }
@@ -1252,7 +1255,7 @@ test('新角色提示词：公共机制说明按板子注入 + 任务指令', ()
   // 任务指令
   assert.ok(taskInstruction(g, g.player(4), { task: 'night_dream', candidates: [1] }).includes('连续两晚'), '摄梦指令说明连摄');
   assert.ok(taskInstruction(g, g.player(3), { task: 'wolfbeauty_charm', candidates: [4] }).includes('殉情'), '魅惑指令说明殉情');
-  assert.ok(taskInstruction(g, g.player(5), { task: 'crow_curse', candidates: [4] }).includes('0.5'), '诅咒指令说明票权');
+  assert.ok(taskInstruction(g, g.player(5), { task: 'crow_curse', candidates: [4] }).includes('+1票'), '诅咒指令说明本局票权');
   assert.ok(taskInstruction(g, g.player(7), { task: 'admirer_crush', candidates: [4] }).includes('绑定'), '暗恋指令说明绑定');
   // 隐狼/暗恋者个性提示词特殊立场
   const hwPrompt = buildPersonalPrompt(g2, g2.player(8));
@@ -1552,7 +1555,7 @@ test('怀疑度表：反思 JSON 解析更新 suspicion 并注入快照', async 
     assert.ok(digest.includes('8号很可疑'), '纪要应为 JSON 的 summary');
     // 快照注入怀疑度
     const built = ctx.assemble(g, g.player(5), { task: 'speech' }, { digests: new Map(), lastSeq: 0, transcriptDays: [1], suspicion: agent.suspicion });
-    assert.ok(built.text.includes('怀疑度') && built.text.includes('8号+60'), '快照应含怀疑度行');
+    assert.ok(built.text.includes('你当前的信念（可错') && built.text.includes('8号+60'), '快照应含独立信念行，不把怀疑度当私密事实');
   } finally {
     llm.chatCompletion = orig;
   }

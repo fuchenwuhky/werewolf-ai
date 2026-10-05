@@ -6,7 +6,7 @@
  *
  * ── 口径必须与服务端一致（`src/api.js#profileStats`，M2-b 已实现）────────────────
  *   桶判定优先级：`mock`（试玩，doc.mock 为真）→ `spectate`（没有人类玩家）→
- *                `terminated`（winReason 里含「终止」）→ `real`（正式局）；
+ *                `terminated`（语义字段优先，旧局原因兼容）→ `real`（正式局）；
  *   正式局再按「本人最终阵营 vs 胜方」判：只有**阵营可判定**且 winner ∈ {wolf, good}
  *   的局才进胜负；其余（平局、阵营不可判定）算作「平／不可判定」。
  *   所以胜率分母 = wins + losses，**不含**平局与不可判定局；分母为 0 ⇒ 显示「暂无」。
@@ -21,13 +21,28 @@
   /** 桶的固定顺序（界面按这个顺序展示，不按对象键顺序碰运气） */
   const BUCKETS = ['real', 'mock', 'spectate', 'terminated'];
 
+  /** Only old saves need the historical text adapter; explicit false is authoritative. */
+  function isTerminated(row) {
+    const r = row || {};
+    if (typeof r.terminated === 'boolean') return r.terminated;
+    if (r.terminationReason) return true;
+    return /终止/.test(String(r.winReason || ''));
+  }
+
+  /** Result labels depend on end semantics, not statistics buckets (a mock can also end early). */
+  function resultKey(row) {
+    const r = typeof row === 'string' ? { winner: row } : row || {};
+    if (isTerminated(r)) return 'profile.endedEarly';
+    return r.winner === 'wolf' ? 'profile.wolfWon' : r.winner === 'good' ? 'profile.goodWon'
+      : ['draw', 'none'].includes(r.winner) ? 'profile.draw' : 'profile.ended';
+  }
+
   /** 一局的桶归属（与 src/api.js#profileStats 逐字同口径） */
   function bucketOf(row) {
     const r = row || {};
     if (r.mock) return 'mock';
     if (r.spectate === true) return 'spectate';
-    if (r.terminated === true || /终止/.test(String(r.winReason || ''))) return 'terminated';
-    return 'real';
+    return isTerminated(r) ? 'terminated' : 'real';
   }
 
   /** 本人最终阵营（'wolf' | 'good' | null=不可判定）；服务端已按暗恋者等动态阵营算好 */
@@ -92,7 +107,7 @@
   /** 胜率文案：分母（有效胜负局）为 0 ⇒「暂无」（§5.3 明文） */
   function rateText(rate, decided) {
     const n = Number(decided || 0);
-    if (!n || rate === null || rate === undefined || !Number.isFinite(Number(rate))) return '暂无';
+    if (!n || rate === null || rate === undefined || !Number.isFinite(Number(rate))) return global.I18N ? global.I18N.t('stats.none') : '暂无';
     return `${Math.round(Number(rate) * 100)}%`;
   }
 
@@ -108,6 +123,11 @@
     const decided = wins + losses;
     const rate = decided > 0 ? wins / decided : null;
     const draws = Number(s.draws || 0);
+    if (global.I18N) return global.I18N.t('stats.aggregate', {
+      real: Number(s.real || 0), decided, wins, losses,
+      draws: draws ? global.I18N.t('stats.draws', { n: draws }) : '', rate: rateText(rate, decided),
+      mock: Number(b.mock || 0), spectate: Number(b.spectate || 0), terminated: Number(b.terminated || 0), total: Number(s.total || 0),
+    });
     return `真实对局 ${Number(s.real || 0)} 局（胜率分母 ${decided} 局）· ${wins} 胜 ${losses} 负`
       + `${draws ? ` ${draws} 平/不可判定` : ''} · 胜率 ${rateText(rate, decided)}`
       + ` · 试玩 ${Number(b.mock || 0)} · 观战 ${Number(b.spectate || 0)}`
@@ -117,7 +137,7 @@
   /** 桶的中文名（两端展示同一套词） */
   const BUCKET_CN = { real: '正式局', mock: '试玩', spectate: '观战', terminated: '终止' };
 
-  const api = { BUCKETS, BUCKET_CN, bucketOf, factionOf, isJudged, summarize, rateText, formatAggregate };
+  const api = { BUCKETS, BUCKET_CN, isTerminated, resultKey, bucketOf, factionOf, isJudged, summarize, rateText, formatAggregate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.WWStatsBucket = api;
 })(typeof window !== 'undefined' ? window : globalThis);

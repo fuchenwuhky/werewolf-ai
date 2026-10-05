@@ -29,7 +29,15 @@
     speech: '白天发言', vote: '放逐投票', pk: 'PK 环节', over: '结算',
   };
 
-  const api = { PHASE_LABEL };
+  function isNightEvent(event) {
+    const e = event || {};
+    const phase = e.phase || e.data?.phase;
+    if (typeof phase === 'string') return phase === 'night';
+    // Compatibility for old event fixtures without a semantic phase; never overrides phase.
+    return /^第\s*\d+\s*夜|^夜晚/.test(String(e.data?.title || ''));
+  }
+
+  const api = { PHASE_LABEL, isNightEvent };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.WWPhaseLabel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

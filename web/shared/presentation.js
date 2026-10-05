@@ -65,6 +65,11 @@
     if (text != null) n.textContent = String(text);
     return n;
   }
+  function localizedNode(tag, cls, key) {
+    const n = node(tag, cls, root.I18N.t(key));
+    n.setAttribute('data-i18n', key);
+    return n;
+  }
 
   // 双端共用的身份揭示闸门：点击前连正面/说明 DOM 都不生成，不能仅靠透明度遮住。
   const roleReveals = new WeakMap();
@@ -132,16 +137,19 @@
     const box = node('div', 'ng-stat-summary');
     const grid = node('dl', 'ng-stats');
     for (const [label, value] of [
-      ['真实对局', Number(s.real || 0)],
-      ['胜率', root.WWStatsBucket.rateText(wins / (wins + losses), wins + losses)],
-      ['胜场', wins],
+      ['stats.real', Number(s.real || 0)],
+      ['stats.rate', root.WWStatsBucket.rateText(wins / (wins + losses), wins + losses)],
+      ['stats.wins', wins],
     ]) {
       const item = node('div');
-      item.append(node('dt', null, label), node('dd', null, value));
+      const amount = node('dd', null, value);
+      if (label === 'stats.rate') root.I18N.bind(amount, 'profile.text', () => ({ text: root.WWStatsBucket.rateText(wins / (wins + losses), wins + losses) }));
+      item.append(localizedNode('dt', null, label), amount);
       grid.appendChild(item);
     }
     const details = node('details', 'ng-stat-details');
-    details.append(node('summary', null, '查看战绩明细与统计口径'), node('p', 'hint', root.WWStatsBucket.formatAggregate(s)));
+    const description = root.I18N.bind(node('p', 'hint'), 'profile.text', () => ({ text: root.WWStatsBucket.formatAggregate(s) }));
+    details.append(localizedNode('summary', null, 'stats.details'), description);
     box.append(grid, details);
     return box;
   }
@@ -171,10 +179,10 @@
   }
 
   const settingsGroups = [
-    ['model', '模型与连接', '#card-api', '.setup-model-head'],
-    ['appearance', '外观与操作', '#card-appearance', '.setup-appearance-head'],
-    ['device', '设备与数据', '#card-device', '.setup-device-head'],
-    ['about', '关于', '#card-about', '.setup-about-head'],
+    ['model', 'settings.modelCategory', '#card-api', '.setup-model-head'],
+    ['appearance', 'settings.appearance', '#card-appearance', '.setup-appearance-head'],
+    ['device', 'settings.deviceData', '#card-device', '.setup-device-head'],
+    ['about', 'settings.about', '#card-about', '.setup-about-head'],
   ];
   function selectSettings(category) {
     const section = document.querySelector('#setup-section');
@@ -192,23 +200,26 @@
     const basic = ['baseurl', 'model', 'key'].map((id) => container.querySelector(`#${prefix}-${id}`)?.closest('label'));
     const actions = container.querySelector(prefix === 'cfg' ? '#btn-save-config' : '#ms-save')?.closest('.btnrow');
     const advanced = node('details', 'ng-advanced');
-    advanced.appendChild(node('summary', null, '高级配置'));
+    advanced.appendChild(localizedNode('summary', null, 'settings.advanced'));
     const body = node('div', 'ng-advanced-body');
     advanced.appendChild(body);
     for (const child of [...container.children]) {
-      if (basic.includes(child) || child === actions || child.tagName === 'H2') continue;
+      if (basic.includes(child) || child === actions || child.tagName === 'H2' || child.classList.contains('ng-model-scope') || child.classList.contains('ng-model-status') || child.classList.contains('ng-diagnostic-controls')) continue;
       body.appendChild(child);
     }
     container.append(...basic.filter(Boolean), advanced);
     if (actions) { actions.classList.add('ng-form-actions'); container.appendChild(actions); }
+    if (prefix === 'cfg') container.append(container.querySelector('#cfg-test-result'), container.querySelector('#cfg-diagnostic-controls'));
     for (const [i, label] of basic.entries()) {
       if (!label) continue;
       const caption = label.querySelector('span');
-      if (caption) { caption.removeAttribute('data-i18n'); caption.textContent = ['接口地址', '主模型', 'API 密钥'][i]; }
-      else if (label.firstChild?.nodeType === 3) label.firstChild.textContent = ['接口地址', '主模型', 'API 密钥'][i];
+      const key = ['api.addressShort', 'api.modelShort', 'api.keyShort'][i];
+      if (caption) { caption.setAttribute('data-i18n', key); caption.textContent = root.I18N.t(key); }
+      else if (label.firstChild?.nodeType === 3) label.replaceChild(localizedNode('span', null, key), label.firstChild);
     }
     const heading = container.querySelector('h2');
     if (heading) heading.removeAttribute('data-no');
+    return actions;
   }
   function desktop({ onPlayerBack, onProfiles }) {
     const q = (s) => document.querySelector(s);
@@ -225,13 +236,14 @@
     dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('.home-entry, .ng-side-active')) closeNavigation(); });
     dialog.addEventListener('close', () => { toggle.setAttribute('aria-expanded', 'false'); });
     q('#player-page-back').addEventListener('click', onPlayerBack);
-    const player = node('button', 'btn ghost home-entry', '玩家中心');
+    const player = localizedNode('button', 'btn ghost home-entry', 'home.playerCenter');
     player.type = 'button'; player.dataset.wwIcon = 'players'; player.addEventListener('click', onProfiles);
     q('#entry-history').before(player);
     const section = q('#setup-section');
-    const nav = node('nav', 'ng-settings-nav'); nav.setAttribute('aria-label', '设置分类');
+    const nav = node('nav', 'ng-settings-nav');
+    nav.setAttribute('data-i18n-aria', 'settings.categoryAria'); nav.setAttribute('aria-label', root.I18N.t('settings.categoryAria'));
     for (const [id, label, card, head] of settingsGroups) {
-      const button = node('button', 'btn ghost', label); button.type = 'button'; button.dataset.settingsCategory = id;
+      const button = localizedNode('button', 'btn ghost', label); button.type = 'button'; button.dataset.settingsCategory = id;
       button.addEventListener('click', () => selectSettings(id)); nav.appendChild(button);
       q(card).dataset.settingsPanel = id; q(head).dataset.settingsPanel = id;
     }
@@ -239,7 +251,7 @@
     selectSettings('model');
     modelForm(q('#card-api'), 'cfg');
     q('#btn-save-config').classList.add('primary');
-    q('#cfg-test-result').textContent = '连接尚未验证';
+    q('#cfg-test-result').textContent = root.I18N.t('settings.connectionUnchecked');
     section.querySelectorAll('h2[data-no]').forEach((heading) => heading.removeAttribute('data-no'));
     section.appendChild(q('#setup-nav'));
     q('#wizard-preflight').before(q('#setup-steps'));

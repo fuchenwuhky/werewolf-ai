@@ -109,6 +109,7 @@ test('共享模块一个都不能漏：web/shared/*.js 每个都要被两端加�
   }
   assert.deepStrictEqual(missing, [], `共享模块登记不全：\n  ${missing.join('\n  ')}`);
   // 预缓存清单换代：新模块进清单必须同时升 VERSION，否则老 Worker 缓存里没有它
-  assert.match(sw, /const VERSION = 'ww-v\d+-m3'/,
-    '加入 M3 的共享模块后，SW 版本号要换代到 ww-vNN-m3（否则旧缓存的 Worker 找不到新文件）');
+  const version = /const VERSION = 'ww-v(\d+)-[a-z0-9-]+'/.exec(sw);
+  assert.ok(version && Number(version[1]) >= 26,
+    '加入语言共享模块后，SW 结构代次至少为 v26；SHELL 指纹另由 sw-shell 门禁校验');
 });

@@ -54,7 +54,7 @@ function makeLongGame(days = 20, factsPerDay = 20) {
   return g;
 }
 
-test('B1：长局下每一天都还在"事实脊柱"里，最新一天的明细也还在，且快照有界', () => {
+test('B1：长局必需事实仍完整，过小预算明确溢出而不是提交超量内容', () => {
   const g = makeLongGame(20, 20);
   const st = { digests: new Map(), lastSeq: 0 };
   const uncapped = context.assemble(g, g.player(5), { task: 'speech' }, st);
@@ -64,10 +64,9 @@ test('B1：长局下每一天都还在"事实脊柱"里，最新一天的明细�
   for (let d = 1; d <= 20; d++) {
     assert.match(out.sections.snapshot, new RegExp(`第${d}天·结论`), `第 ${d} 天从脊柱里丢了`);
   }
-  // ② 最新一天的逐条明细保留（那是正在讨论的现场）
-  assert.match(out.sections.snapshot, /第20天：/, '最新一天的明细被折叠了');
-  // ③ 早期明细被折叠，且如实写明
-  assert.match(out.sections.snapshot, /逐条明细已折叠/, '折叠时必须说明（不静默）');
+  assert.equal(out.overBudget, true, '800 连必须事实都放不下，不能假装预算已满足');
+  assert.ok(out.minimumTokens > 800);
+  assert.equal(out.sections.transcript, '', '溢出时不额外塞一份半截实录');
   // ④ 快照有界：以前它无上界，长局里能把可用预算挤到下限。
   //    注意"有界"的正确说法是 **结构区（脊柱）+ 上限**：脊柱是刻意不裁的（事实优先），
   //    所以预算再紧也不会低于脊柱本身的体积 —— 这里就按这个不变式断言，而不是钉一个魔数。
@@ -98,11 +97,15 @@ test('B3：预算紧时先压旧记忆、保住当天发言链（旧顺序会先
   // 12 条很长的旧纪要：旧顺序会先把当天实录切掉，再压它们
   const digests = new Map();
   for (let d = 0; d < 12; d++) digests.set(101 + d, `- 第${101 + d}天的纪要：${'某个座位跳了预言家并且给了警徽流。'.repeat(8)}`);
-  const out = context.trimToBudget(g, g.player(3), { task: 'speech' }, { digests, lastSeq: 0, transcriptDays: [2] }, 1500);
+  const state = { digests, lastSeq: 0, transcriptDays: [2] }, request = { task: 'speech' };
+  const budget = context.minimumTokens(g, g.player(3), request, state)
+    + estimateTokens(context.renderTranscript(g, context.aggregate(g, g.player(3)), [2])) + 200;
+  const out = context.trimToBudget(g, g.player(3), request, state, budget);
   const missing = marks.filter((m) => !out.sections.transcript.includes(m));
   assert.deepStrictEqual(missing, [], `当天的发言被裁掉了：${missing.join('')}`);
   assert.ok(out.memory.omitted > 0, `应先牺牲可检索的旧记忆（omitted=${out.memory.omitted}）`);
-  assert.ok(out.sections.digests.includes('已按相关度检索'), '压记忆必须写明（不静默）');
+  assert.equal(out.overBudget, false); assert.ok(out.tokens <= budget);
+  assert.equal(out.memory.retrieved, true, '检索省略计数必须准确，不虚报全量记忆');
 });
 
 test('B1：脊柱只复述真实发生过的事 —— 没有决定性事件的一天不编造结论', () => {

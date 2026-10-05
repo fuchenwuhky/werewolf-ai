@@ -12,7 +12,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
-<title>AI 狼人杀 · APP</title>
+<title data-i18n="home.mobileTitle">AI 狼人杀 · APP</title>
 <link rel="stylesheet" href="../shared/tokens.css">
 <link rel="stylesheet" href="m.css">
 <link rel="stylesheet" href="../shared/nocturne.css">
@@ -51,24 +51,24 @@
        狼冠来自品牌母版派生资源 web/assets/brand/wolf-emblem.svg（FIN-08），不再用 🦇 emoji 当标题。 -->
   <section id="m-boards" class="m-screen">
     <header class="m-hero">
-      <img class="m-brand-mark" src="../assets/brand/wolf-emblem.svg" alt="月夜狼冠" width="72" height="72">
+      <img class="m-brand-mark" src="../assets/brand/wolf-emblem.svg" alt="月夜狼冠" data-i18n-alt="home.wolfMark" width="72" height="72">
       <div class="m-brand-txt">
-        <h1 class="m-brand-name">AI 狼人杀</h1>
-        <p class="m-brand-sub">月夜议会 · 与 AI 同桌</p>
+        <h1 class="m-brand-name" data-i18n="home.brand">AI 狼人杀</h1>
+        <p class="m-brand-sub" data-i18n="home.brandSubtitle">月夜议会 · 与 AI 同桌</p>
       </div>
     </header>
     <div class="m-home-scroll">
       <section class="m-nocturne-banner" aria-labelledby="m-nocturne-title">
         <p class="ng-inscription">THE MOONLIT COUNCIL</p>
-        <h2 id="m-nocturne-title">月已升，诸位请入席</h2>
-        <p>一位人类 · 一桌 AI · 每句话都可能改变结局。</p>
-        <button class="btn primary big m-home-cta" id="m-play-new" data-ww-icon="start" type="button">开始新局</button>
+        <h2 id="m-nocturne-title" data-i18n="home.heroTitle">月已升，诸位请入席</h2>
+        <p data-i18n="home.heroDescription">一位人类 · 一桌 AI · 每句话都可能改变结局。</p>
+        <button class="btn primary big m-home-cta" id="m-play-new" data-ww-icon="start" data-i18n="home.newMatch" type="button">开始新局</button>
       </section>
       <!-- 当前档案行（复用现有档案体系）：头像徽记/自定义头像图 + 昵称 + 管理入口 -->
-      <button class="m-profile-chip" id="m-profile-chip" type="button" title="我的档案（战绩/笔记按档案隔离）">
+      <button class="m-profile-chip" id="m-profile-chip" type="button" data-i18n-title="home.profileHint" title="我的档案（战绩/笔记按档案隔离）">
         <span class="m-profile-avatar" id="m-profile-avatar"><svg class="ww-avatar-badge" viewBox="0 0 24 24" width="1.2em" height="1.2em" focusable="false"><use href="#wwAvScholar" xlink:href="#wwAvScholar"/></svg></span>
         <b class="m-profile-nick" id="m-profile-nick">加载中…</b>
-        <span class="m-profile-manage">管理 ›</span>
+        <span class="m-profile-manage" data-i18n="home.manageShort">管理 ›</span>
       </button>
 
       <!-- 继续上局：有可恢复局才显示（模式 / 阶段 / 保存时间见 meta 行） -->
@@ -77,61 +77,66 @@
           <b id="m-resume-title" data-ww-icon="resume">继续上局</b>
           <span class="hint" id="m-resume-meta"></span>
         </div>
-        <button class="btn primary" id="m-resume-go" data-ww-icon="resume" type="button">继续</button>
+        <button class="btn primary" id="m-resume-go" data-ww-icon="resume" data-i18n="resume.continue" type="button">继续</button>
       </div>
 
       <div class="m-more-row">
-        <button class="btn ghost" id="m-settings-btn" data-ww-icon="settings" type="button">设置</button>
-        <button class="btn ghost" id="m-codex-btn" data-ww-icon="codex" type="button">角色图鉴</button>
-        <a class="btn ghost" href="../ai-cast.html?from=mobile" data-ww-icon="aiCast">AI 来客</a>
-        <button class="btn ghost" id="m-switch-profile" type="button">切换玩家</button>
+        <button class="btn ghost" id="m-settings-btn" data-ww-icon="settings" data-i18n="home.setupNav" type="button">设置</button>
+        <button class="btn ghost" id="m-codex-btn" data-ww-icon="codex" data-i18n="codex.title" type="button">角色图鉴</button>
+        <a class="btn ghost" href="../ai-cast.html?from=mobile" data-mobile-cast data-ww-icon="aiCast" data-i18n="home.castNav">AI 来客</a>
+        <button class="btn ghost" id="m-switch-profile" data-i18n="home.switchProfile" type="button">切换玩家</button>
         <button class="btn ghost" id="btn-lang" data-ww-icon="lang" type="button" title="切换界面语言">中</button>
       </div>
-      <p class="hint m-home-note">免费试玩无需密钥。真实对局使用你在设置中保存的模型。</p>
+      <p class="hint m-home-note" data-i18n="home.mobileCostHint">免费试玩无需密钥。真实对局使用你在设置中保存的模型。</p>
     </div>
   </section>
 
   <section id="m-setup" class="m-screen hidden" data-stage="mode">
-    <header class="m-head"><button class="btn ghost" id="m-setup-back" type="button" data-ww-icon="back" aria-label="返回上一步"></button><h2 id="m-setup-title">模式准备</h2><span class="hint" id="m-setup-step">1 / 4</span></header>
+    <header class="m-head"><button class="btn ghost" id="m-setup-back" type="button" data-ww-icon="back" data-i18n-aria="m.back" aria-label="返回上一步"></button><h2 id="m-setup-title" data-i18n="setup.mode">模式准备</h2><span class="hint" id="m-setup-step">1 / 4</span></header>
     <div class="m-scroll">
       <div class="m-setup-mode">
-      <p class="ng-inscription">NEW MATCH</p><h3 class="m-h3">今晚，如何入席？</h3>
-      <p class="hint">试玩熟悉流程，或与你配置的 AI 模型正式交锋。</p>
+      <p class="ng-inscription">NEW MATCH</p><h3 class="m-h3" data-i18n="wizard.modeTitle">今晚，如何入席？</h3>
+      <p class="hint" data-i18n="wizard.modeHint">试玩熟悉流程，或与你配置的 AI 模型正式交锋。</p>
       <!-- AC-11/§4：模式选择改单选卡（红开关形似扣费主行动按钮——审查项） -->
-      <div class="m-mode-cards" role="radiogroup" aria-label="对局模式">
+      <div class="m-mode-cards" role="radiogroup" data-i18n-aria="wizard.modeTitle" aria-label="对局模式">
         <button class="m-mode-card sel" id="m-mock-btn" type="button" role="radio" aria-checked="true" data-mode="mock">
-          <b>免费试玩</b><span>不调用 API · 不花钱</span>
+          <b data-i18n="wizard.mockTitle">免费试玩</b><span data-i18n="wizard.mockHint">不调用 API · 不花钱</span>
         </button>
         <button class="m-mode-card" id="m-real-btn" type="button" role="radio" aria-checked="false" data-mode="real">
-          <b>真实对局</b><span>调用 API · 按用量计费</span>
+          <b data-i18n="wizard.realTitle">真实对局</b><span data-i18n="wizard.realHint">调用 API · 按用量计费</span>
         </button>
       </div>
       <p class="hint" id="m-mode-status" role="status"></p>
-      <button class="btn ghost" id="m-mode-settings" type="button" data-ww-icon="settings">配置模型与密钥</button>
+      <div class="pc-field">
+        <label for="m-content-locale" data-i18n="setup.contentLocale">AI 发言语言</label>
+        <select id="m-content-locale" aria-describedby="m-content-locale-hint"><option value="zh-CN" data-i18n="setup.contentChinese">中文</option><option value="en-US" data-i18n="setup.contentEnglish">英文</option></select>
+        <p id="m-content-locale-hint" class="hint" data-i18n="setup.contentLocaleHint">创建时固定。之后切换界面语言不会重写本局发言或记忆。</p>
+      </div>
+      <button class="btn ghost" id="m-mode-settings" type="button" data-ww-icon="settings" data-i18n="wizard.fixKeys">配置模型与密钥</button>
       </div>
       <div class="m-setup-board">
       <!-- 开始新局 · 第一步：选板子（保留原有 m-grid 功能） -->
-      <h3 class="m-h3 m-step-title">选择板子</h3>
+      <h3 class="m-h3 m-step-title" data-i18n="setup.board">选择板子</h3>
       <div id="m-board-grid" class="m-grid m-grid-home"></div>
-      <details class="ng-advanced" id="m-board-options"><summary>板子构成与规则</summary><div id="m-board-options-body"></div></details>
+      <details class="ng-advanced" id="m-board-options"><summary data-i18n="setup.boardOptions">板子构成与规则</summary><div id="m-board-options-body"></div></details>
       </div>
     </div>
       <div class="m-foot">
         <span class="hint" id="m-hint"></span>
-        <button class="btn primary big" id="m-mode-next" type="button">下一步：板子与规则</button>
+        <button class="btn primary big" id="m-mode-next" type="button" data-i18n="wizard.next">下一步：板子与规则</button>
         <button class="btn primary big" id="m-next" disabled data-i18n="m.next">下一步 →</button>
       </div>
   </section>
 
   <section id="m-settings" class="m-screen hidden">
-    <header class="m-head"><button class="btn ghost" id="m-settings-back" type="button" data-ww-icon="back" aria-label="返回"></button><h2 id="m-settings-title">设置</h2></header>
+    <header class="m-head"><button class="btn ghost" id="m-settings-back" type="button" data-ww-icon="back" data-i18n-aria="m.back" aria-label="返回"></button><h2 id="m-settings-title" data-i18n="home.setupNav">设置</h2><button class="btn ghost" id="m-settings-lang" type="button" data-ww-icon="lang" data-i18n-aria="common.languageSwitch" aria-label="切换语言"></button></header>
     <div class="m-scroll">
       <div id="m-settings-menu" class="ng-settings-list">
         <p class="ng-inscription">MAKE IT YOURS</p>
-        <button class="btn ghost" data-mobile-settings="model" type="button"><b>模型与连接</b><span>接口、密钥与高级配置</span></button>
-        <button class="btn ghost" data-mobile-settings="appearance" type="button"><b>外观与操作</b><span>字号、阅读布局与动态效果</span></button>
-        <button class="btn ghost" data-mobile-settings="data" type="button"><b>设备与数据</b><span>档案备份、导入与回收站</span></button>
-        <button class="btn ghost" data-mobile-settings="about" type="button"><b>关于</b><span>版本与本机数据说明</span></button>
+        <button class="btn ghost" data-mobile-settings="model" type="button"><b data-i18n="settings.modelCategory">模型与连接</b><span data-i18n="settings.modelMenuHint">接口、密钥与高级配置</span></button>
+        <button class="btn ghost" data-mobile-settings="appearance" type="button"><b data-i18n="settings.appearance">外观与操作</b><span data-i18n="settings.appearanceMenuHint">字号、阅读布局与动态效果</span></button>
+        <button class="btn ghost" data-mobile-settings="data" type="button"><b data-i18n="settings.deviceData">设备与数据</b><span data-i18n="settings.dataMenuHint">档案备份、导入与回收站</span></button>
+        <button class="btn ghost" data-mobile-settings="about" type="button"><b data-i18n="settings.about">关于</b><span data-i18n="settings.aboutMenuHint">版本与本机数据说明</span></button>
       </div>
       <div id="m-settings-detail" hidden></div>
     </div>
@@ -179,21 +184,22 @@
            只是第二组控件 —— 这里写死 id 前缀 m-pc-pref-*，不与弹层里的 m-pref-* 抢同一个 id）。 -->
       <section class="pc-group" id="m-pc-group-appearance" data-ww-group="appearance">
         <h3 class="m-h3" data-i18n="m.pc.appearance">外观与操作</h3>
-        <label class="pc-field"><span>界面字号</span>
+        <label class="pc-field"><span data-i18n="settings.fontScale">界面字号</span>
           <select id="m-pc-pref-font">
-            <option value="sm">小</option>
-            <option value="std" selected>标准</option>
-            <option value="lg">大</option>
+            <option value="sm" data-i18n="settings.small">小</option>
+            <option value="std" selected data-i18n="settings.standard">标准</option>
+            <option value="lg" data-i18n="settings.large">大</option>
           </select>
         </label>
-        <label class="pc-field"><span>阅读布局</span>
+        <label class="pc-field"><span data-i18n="settings.layout">阅读布局</span>
           <select id="m-pc-pref-layout">
-            <option value="reading" selected>阅读</option>
-            <option value="compact">紧凑</option>
+            <option value="reading" selected data-i18n="settings.reading">阅读</option>
+            <option value="compact" data-i18n="settings.compact">紧凑</option>
           </select>
         </label>
-        <label class="pc-field"><span>减少动态效果</span><input id="m-pc-pref-motion" type="checkbox"></label>
-        <p class="hint">档案级偏好：保存到当前档案，切档后各自生效。</p>
+        <label class="pc-field pc-check"><span data-i18n="settings.reduceMotion">减少动态效果</span><input id="m-pc-pref-motion" type="checkbox"></label>
+        <p class="hint" data-i18n="settings.prefStatus">档案级偏好：保存到当前档案，切档后各自生效。</p>
+        <div id="m-pc-audio"></div>
       </section>
 
       <!-- ④ 数据管理：导出、导入、归档、回收站和待清理恢复记录 -->
@@ -210,7 +216,7 @@
   <section id="m-games" class="m-screen hidden">
     <header class="m-head">
       <button class="btn small" id="m-games-back" data-ww-icon="back" data-i18n-title="m.back" title="返回"></button>
-      <h2>我的对局</h2>
+      <h2 data-i18n="matches.title">我的对局</h2>
     </header>
     <div class="m-scroll">
       <div id="m-games-list"></div>
@@ -224,7 +230,7 @@
       <h2 id="m-rules-title" data-i18n="m.rulesTitle">对局规则</h2>
     </header>
     <div class="m-scroll">
-      <p class="m-step-label">3 / 4 · 参与与座位</p>
+      <p class="m-step-label" data-i18n="setup.stageThree">3 / 4 · 参与与座位</p>
       <div id="m-board-summary" class="m-summary"></div>
       <div id="m-custom-editor" class="hidden"></div>
       <h3 class="m-h3" data-i18n="m.rulesSection">⚔ 对局规则</h3>
@@ -232,24 +238,39 @@
       <div class="m-participation-card">
         <div class="m-participation-fields">
           <label class="m-seat-field"><span data-i18n="players.seat">我的座位</span><select id="m-my-seat"></select></label>
-          <label><span data-i18n="players.name">我的昵称</span><input id="m-my-name" value="我" maxlength="40"></label>
+          <label><span data-i18n="players.name">我的昵称</span><input id="m-my-name" value="" maxlength="40" aria-describedby="m-name-language-hint"></label>
         </div>
         <!-- 玩家档案：保留原有选择/管理接线，不改变对局归属。 -->
         <div class="m-profile-row">
-          <label><span>我的档案</span><select id="m-profile-select" aria-describedby="m-profile-help" title="对局将归属到该档案（战绩/笔记按档案隔离）"></select></label>
-          <button class="btn ghost small" id="m-profile-manage" type="button">管理档案</button>
+          <label><span data-i18n="setup.profile">我的档案</span><select id="m-profile-select" aria-describedby="m-profile-help" data-i18n-title="setup.profileTitle" title="对局将归属到该档案（战绩/笔记按档案隔离）"></select></label>
+          <button class="btn ghost small" id="m-profile-manage" type="button" data-i18n="setup.manageProfiles">管理档案</button>
         </div>
-        <p class="m-participation-help" id="m-profile-help">本局战绩与私人笔记归属此档案。</p>
+        <p class="m-participation-help" id="m-name-language-hint" hidden data-i18n="setup.nameSourceLocked"></p>
+        <p class="m-participation-help" id="m-profile-help" data-i18n="setup.profileScope">本局战绩与私人笔记归属此档案。</p>
         <div class="m-participation-ai">
-          <p class="m-participation-help" data-i18n="m.aiNamesHint">AI 昵称开局自动从名字库随机（进入对局后无法修改）</p>
-          <a class="btn ghost" data-ww-icon="aiCast" href="../ai-cast.html?from=mobile" target="_blank" rel="noopener">AI 来客名册 ↗</a>
+          <div class="m-roster-summary"><h3 data-i18n="roster.title">本局 AI 来客</h3><p id="m-roster-count" class="m-participation-help"></p></div>
+          <p id="m-roster-seat-hint" class="m-participation-help"></p>
+          <div class="m-roster-entry-actions">
+            <button class="btn ghost" id="m-roster-open" type="button" data-ww-icon="edit" data-i18n="roster.configure">配置来客</button>
+            <a class="btn ghost" data-mobile-cast data-ww-icon="aiCast" data-i18n="icons.aiCast" href="../ai-cast.html?from=mobile">AI 来客名册</a>
+          </div>
         </div>
       </div>
     </div>
     <div class="m-foot">
       <span class="hint" id="m-err"></span>
-      <button class="btn primary big" id="m-start" data-ww-icon="start">下一步：确认开局</button>
+      <button class="btn ghost" id="m-repair-settings" type="button" hidden data-i18n="wizard.fixKeys">配置模型与密钥</button>
+      <button class="btn primary big" id="m-start" data-ww-icon="start" data-i18n="setup.reviewNext">下一步：确认开局</button>
     </div>
+  </section>
+
+  <section id="m-cast" class="m-screen hidden">
+    <header class="m-head"><button class="btn ghost" id="m-cast-back" type="button" data-ww-icon="back" data-i18n-aria="m.back" aria-label="返回上一步"></button><h2 data-i18n="home.castNav">AI 来客</h2></header>
+    <div class="m-reference-status" id="m-cast-status" role="status">
+      <p id="m-cast-loading" data-i18n="common.loading">加载中…</p>
+      <button class="btn ghost" id="m-cast-retry" type="button" hidden data-i18n="offline.retry">重试</button>
+    </div>
+    <iframe id="m-cast-frame" class="m-reference-frame" title="AI 来客名册" data-i18n-title="home.castNav" hidden></iframe>
   </section>
 
   <!-- 屏4：对局（FIN-06：顶栏 + 局内页签（发言|玩家|笔记）+ 全宽主体 + 底部行动区）
@@ -257,7 +278,7 @@
        玩家页把两列座位重排成 ≥96px 的卡片网格，笔记页切到 #m-notes-pane。 -->
   <section id="m-game" class="m-screen hidden tab-speech">
     <header class="m-bar">
-      <button class="m-gear" id="m-gear" data-ww-icon="settings" title="设置" aria-label="设置" data-i18n-title="m.gearTitle"></button>
+      <button class="m-gear" id="m-gear" data-ww-icon="settings" title="设置" aria-label="设置" data-i18n-title="m.gearTitle" data-i18n-aria="icons.settings"></button>
       <div class="m-status">
         <img class="m-bar-mark" src="../assets/brand/wolf-emblem.svg" alt="" aria-hidden="true" width="20" height="20">
         <b id="m-day"></b>
@@ -265,38 +286,38 @@
         <span id="m-memory" class="m-phase-chip hidden"></span>
         <span id="m-owner" class="m-owner"></span>
       </div>
-      <button class="m-bar-btn" id="m-rulebook-btn" data-ww-icon="rulebook" title="规则书" aria-label="规则书" data-i18n-title="game.rulebookTitle"></button>
+      <button class="m-bar-btn" id="m-rulebook-btn" data-ww-icon="rulebook" title="规则书" aria-label="规则书" data-i18n-title="game.rulebookTitle" data-i18n-aria="game.rulebookTitle"></button>
     </header>
 
     <!-- 暂停横幅：配额/套餐等外部原因导致对局暂停（不是结束，可恢复） -->
     <div id="m-paused-banner" class="m-paused-banner hidden"></div>
 
     <!-- 局内页签：发言 | 玩家 | 笔记（FIN-06 §10.1） -->
-    <nav class="m-tabs" id="m-tabs" role="tablist" aria-label="局内页签">
-      <button class="m-tab-btn active" id="m-tabbtn-speech" data-ww-icon="speech" role="tab" aria-selected="true" type="button">发言</button>
-      <button class="m-tab-btn" id="m-tabbtn-players" data-ww-icon="players" role="tab" aria-selected="false" type="button">玩家</button>
-      <button class="m-tab-btn" id="m-tabbtn-notes" data-ww-icon="tag" role="tab" aria-selected="false" type="button">笔记</button>
+    <nav class="m-tabs" id="m-tabs" role="tablist" aria-label="局内页签" data-i18n-aria="game.tabs">
+      <button class="m-tab-btn active" id="m-tabbtn-speech" data-ww-icon="speech" data-i18n="icons.speech" role="tab" aria-selected="true" type="button">发言</button>
+      <button class="m-tab-btn" id="m-tabbtn-players" data-ww-icon="players" data-i18n="icons.players" role="tab" aria-selected="false" type="button">玩家</button>
+      <button class="m-tab-btn" id="m-tabbtn-notes" data-ww-icon="tag" data-i18n="game.notesTab" role="tab" aria-selected="false" type="button">笔记</button>
     </nav>
 
     <!-- 主体：发言页（全宽流程） / 玩家页（座位卡片网格，复用两列座位容器） -->
     <main class="m-board" id="m-board">
-      <aside class="m-seatcol" id="m-seats-l" aria-label="玩家座位（前半）"></aside>
+      <aside class="m-seatcol" id="m-seats-l" aria-label="玩家座位（前半）" data-i18n-aria="game.playersFirst"></aside>
       <section class="m-flow-wrap">
         <div id="m-flow" class="m-flow" role="log" aria-live="polite" aria-label="对局流程与发言" data-i18n-aria="game.streamAria"></div>
-        <button id="m-to-bottom" class="m-to-bottom hidden" title="回到最新">↓ 最新</button>
+        <button id="m-to-bottom" class="m-to-bottom hidden" title="回到最新" data-i18n-title="game.latestTitle">↓ 最新</button>
       </section>
-      <aside class="m-seatcol" id="m-seats-r" aria-label="玩家座位（后半）"></aside>
+      <aside class="m-seatcol" id="m-seats-r" aria-label="玩家座位（后半）" data-i18n-aria="game.playersLast"></aside>
     </main>
 
     <!-- 笔记页：全部座位标注列表（复用桌面 renderNotesList 语义，点击进编辑弹层） -->
     <section id="m-notes-pane" class="m-pane hidden">
-      <div id="m-notes-list" class="m-notes-list" role="list" aria-label="全部座位的私人笔记"></div>
+      <div id="m-notes-list" class="m-notes-list" role="list" aria-label="全部座位的私人笔记" data-i18n-aria="game.notesAria"></div>
     </section>
 
     <!-- 底部：左=身份牌，右=对话框（提示 + 输入框 + 技能键统一在动作行）。
          行动区在页签之外：切到玩家/笔记页后"当前任务 → 已选目标 → 确认"仍然可见。 -->
     <footer class="m-dock">
-      <button id="m-mycard" class="m-mycard" title="我的身份牌（点击查看）" aria-label="我的身份牌"></button>
+      <button id="m-mycard" class="m-mycard" title="我的身份牌（点击查看）" aria-label="我的身份牌" data-i18n-aria="game.myCard"></button>
       <div class="m-dialog-wrap">
         <div id="m-pending-hint" class="pending-hint"></div>
         <div id="m-dialog" class="m-dialog"></div>
@@ -311,11 +332,11 @@
         · m-boards / m-games / m-codex / m-player 四屏可见（选中态随屏切换）；
         · m-rules（向导第 2 步，专注模式）与 m-game（局内有自己的顶栏 + 页签）隐藏，两套导航不叠加。
        它在本屏之后 = flex 列的最后一项，靠 .m-tabbar 的 flex:none 贴底，不覆盖任何滚动内容。 -->
-  <nav class="m-tabbar" id="m-tabbar" aria-label="主页导航">
-    <button class="m-tab-btn active" id="m-tab-start" data-ww-icon="home" type="button">大厅</button>
-    <button class="m-tab-btn" id="m-tab-game" data-ww-icon="game" type="button">对局</button>
-    <button class="m-tab-btn" id="m-tab-codex" data-ww-icon="codex" type="button">资料</button>
-    <button class="m-tab-btn" id="m-tab-me" data-ww-icon="players" type="button">我的</button>
+  <nav class="m-tabbar" id="m-tabbar" aria-label="主页导航" data-i18n-aria="m.navAria">
+    <button class="m-tab-btn active" id="m-tab-start" aria-current="page" data-ww-icon="home" data-i18n="home.lobby" type="button">大厅</button>
+    <button class="m-tab-btn" id="m-tab-game" data-ww-icon="game" data-i18n="m.navMatches" type="button">对局</button>
+    <button class="m-tab-btn" id="m-tab-codex" data-ww-icon="codex" data-i18n="m.navReference" type="button">资料</button>
+    <button class="m-tab-btn" id="m-tab-me" data-ww-icon="players" data-i18n="m.navMe" type="button">我的</button>
   </nav>
 </div>
 
@@ -323,9 +344,9 @@
 <!-- 底部弹层（手机习惯）：档案管理（PROF-01）与私人标注编辑（NOTE-04）的容器，内容由 m.js 填充 -->
 <div id="m-sheet"></div>
 <div id="m-flash" class="m-flash hidden"></div>
-<div id="m-flip" class="m-flip hidden" role="dialog" aria-modal="true" aria-label="我的身份牌">
+<div id="m-flip" class="m-flip hidden" role="dialog" aria-modal="true" aria-label="我的身份牌" data-i18n-aria="game.myCard">
   <div class="flip-wrap">
-  <div class="flip-card" id="m-flip-card" role="button" tabindex="0" aria-label="点击或按回车揭示身份">
+  <div class="flip-card" id="m-flip-card" role="button" tabindex="0" aria-label="点击或按回车揭示身份" data-i18n-aria="game.revealAria">
     <div class="flip-inner">
       <div class="flip-back"></div>
       <div class="flip-front" id="m-flip-front" hidden aria-hidden="true"></div>
@@ -339,6 +360,8 @@
   </div>
   </div>
 </div>
+<script src="../shared/locale-state.js"></script>
+<script src="../shared/game-locale.js"></script>
 <script src="../i18n.js"></script>
 <script src="../card-frame.js"></script>
 <script src="../codex.js"></script>
@@ -354,15 +377,29 @@
 <script src="../shared/avatar-image.js"></script>
 <script src="../shared/icons.js"></script>
 <script src="../shared/phase-label.js"></script>
+<script src="../shared/content-locale.js"></script>
 <script src="../shared/prefs-queue.js"></script>
 <script src="../shared/request-guard.js"></script>
+<script src="../shared/http-request.js"></script>
+<script src="../shared/view-sync.js"></script>
 <script src="../shared/switch-guard.js"></script>
 <script src="../shared/draft-store.js"></script>
+<script src="../shared/public-history-ui.js"></script>
+<script src="../shared/review-reader.js"></script>
+<script src="../shared/timeline-reader.js"></script>
+<script src="../shared/private-notes-ui.js"></script>
+<script src="../shared/profile-data-ui.js"></script>
 <script src="../shared/setup-wizard.js"></script>
+<script src="setup-roster-ui.js"></script>
+<script src="../shared/setup-recovery-ui.js"></script>
 <script src="../shared/stats-bucket.js"></script>
 <script src="../shared/presentation.js"></script>
+<script src="../shared/model-config-session.js"></script>
   <script src="../shared/export-status.js"></script>
-  <script src="../shared/entry-portal.js"></script>
+<script src="../shared/entry-portal.js"></script>
+<script src="../shared/audio-catalog.js"></script>
+<script src="../shared/audio-player.js"></script>
+<script src="../shared/audio-ui.js"></script>
 <script src="m.js"></script>
 </body>
 </html>

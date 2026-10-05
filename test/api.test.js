@@ -116,11 +116,14 @@ test('/api/config：GET 必须能读回全部配置项（除密钥），PUT 的�
   // ① GET：DEFAULT_CONFIG 的每个键都必须出现，**凭据字段除外**
   //    apiKey / apiKeys 都是密钥，只能出掩码或"有几把"的数量；连数量都不给也不行 ——
   //    前端就无从判断"额外 Key 输入框留空"到底是"不修改"还是"清空"。
-  const SECRET_KEYS = ['apiKey', 'apiKeys'];
+  const SECRET_KEYS = ['apiKey', 'apiKeys', 'keyBinding'];
   const get = capture();
   await api.handle({ method: 'GET', headers: {} }, get.res, '/api/config', new URLSearchParams());
   assert.strictEqual(get.code, 200);
   const missing = Object.keys(DEFAULT_CONFIG).filter((k) => !SECRET_KEYS.includes(k) && !(k in get.body));
+  assert.strictEqual(get.body.keyBinding, undefined, 'Internal credential digest must not be exposed');
+  assert.strictEqual(typeof get.body.keyBindingValid, 'boolean');
+  assert.strictEqual(get.body.connectionStatus.status, 'unverified');
   assert.deepStrictEqual(missing, [], `GET /api/config 漏了这些配置项（前端会读成 undefined）：${missing.join(', ')}`);
   assert.strictEqual(get.body.apiKey, undefined, '密钥绝不能下发');
   assert.strictEqual(get.body.apiKeys, undefined, '成批的密钥更不能下发');
@@ -189,4 +192,3 @@ test('/view：流式缓冲里的 JSON 壳子不得下发（用户反馈"先出�
   g.endLive();
   assert.strictEqual(view(), null, '空闲时仍必须是 null');
 });
-

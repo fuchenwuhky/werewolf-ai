@@ -8,6 +8,9 @@ const { ROLES } = require('../engine/roles');
 const { describeRules } = require('../engine/rules');
 const { strategyBlockFor, badgeHoldFor, badgePassFor } = require('./strategies');
 const { spotlightLessons, nonceFor } = require('./spotlight');
+const English = require('./prompts-en');
+const EnglishSystem = require('./system-en');
+const evidence = require('./decision-evidence');
 
 /**
  * 警长专属提示段（只在 player.isSheriff 时非空）：
@@ -21,46 +24,17 @@ function sheriffNote(player, kind, voteWeight) {
 }
 
 /** Code-generated turn boundary: never infer a future speech from a role, name or personality. */
-function speechTimeline(game, player, req) {
-  // General speech already has the snapshot + shared discipline. Add the detailed boundary
-  // only during elections: repeating it everywhere would displace today's transcript.
-  if (req.task !== 'sheriff_speech') return '';
-  const events = typeof game.visibleEvents === 'function' ? game.visibleEvents(player.seat, 0) : [];
-  const day = Number(game.day) || 1;
-  const electionPK = req.speechRound === 'sheriff_pk' || req.canWithdraw === false;
-  const context = electionPK ? 'pk' : 'sheriff';
-  const round = electionPK ? '警长竞选平票 PK' : '警上竞选首轮';
-  const said = [...new Set(events.filter(e => e.day === day && e.type === 'speech'
-    && (e.data?.context || 'day') === context && (!game.phase || e.phase === game.phase)).map(e => Number(e.actor)).filter(s => Number.isInteger(s) && s > 0))];
-  let order = Array.isArray(req.speechOrder) ? req.speechOrder : [];
-  if (!order.length && !electionPK) {
-    order = events.filter(e => e.day === day && e.type === 'sheriff_run' && e.data?.run).map(e => Number(e.actor));
-  }
-  const validOrder = [...new Set(order.filter(s => Number.isInteger(s) && s > 0))];
-  const waiting = validOrder.filter(s => s !== player.seat && !said.includes(s));
-  const seats = list => list.length ? list.map(s => `${s}号`).join('、') : '无';
-  const lines = [
-    `\n【本轮时间与证据边界】第${day}天 · ${round}，现在轮到${player.seat}号。`,
-    `本轮已发言：${seats(said)}。历史发言可引用，但须注明此前轮次。`,
-  ];
-  if (validOrder.length) lines.push(`本轮其他尚未发言者：${seats(waiting)}。上警/昵称/性格不是发言证据，不许编造后置位观点。`);
-  lines.push(electionPK
-    ? '首轮警长投票已结束；PK 重投尚未发生。警长票不是放逐票。'
-    : '竞选未结束；本轮警长投票、当选结果和今天放逐投票尚未发生。');
-  lines.push('过去行动的理由仅限当时已知信息，不能用今天上警/发言/投票解释昨夜选人；新信息只用于当前判断。');
-  if (day === 1) lines.push('首夜前没有本局公开发言或票型。首验理由只能是当时的座位偏好等，不能是今天“上警积极/发言强势”。');
-  lines.push('原话须确实存在；宣称不是事实，推测用“倾向/可能”，计划用“今晚打算”。缺证据就具体提问，不编造。');
-  if (player.role === 'seer') lines.push('报查验时座位/夜次/金水或查杀须符合“你确知”；可藏信息，不能改报或多报。');
-  if (ROLES[player.role]?.team === 'wolf') lines.push('狼人仍可悍跳、报假查验；但须符合夜次与因果，不能编造他人已发言/投票。');
-  lines.push('只做一次简短核对：时序→证据→合法动作，然后输出 JSON，不展开长推演。');
-  return lines.join('\n');
+function speechTimeline(game, player, req, contract) {
+  return evidence.render(contract || evidence.build(game, player, req), player);
 }
 
 /** 每种任务的指令与 JSON 格式要求 */
-function taskInstruction(game, player, req) {
+function taskInstruction(game, player, req, contract) {
+  if (game.contentLocale === 'en-US') return English.task(game, player, req, contract);
   const cand = (list) => (list && list.length ? `可选目标座位：${list.join('、')}。` : '');
   const retryNote = req._retryNote ? `\n\n⚠️ ${req._retryNote}` : '';
-  const base = speechTimeline(game, player, req) + '\n请只输出一个 JSON 对象，不要输出任何其他文字或代码围栏。';
+  const base = speechTimeline(game, player, req, contract) + '\n请只输出一个 JSON 对象，不要输出任何其他文字或代码围栏。';
+  const speechExample = (text, extra = {}) => JSON.stringify({ text, intent: 'question', evidenceIds: [], ...extra });
   // 宣称自报（B2）：真正的账本由引擎扫发言正文得到，这里只是让模型补上规则扫不到的措辞
   const claimsNote = '若发言包含身份自称或查验/用药宣称，请在 claims 里列出（没有就空数组）：'
     + '{"claims":[{"kind":"seer/witch/guard/hunter/villager/other","subject":<座位号，自认身份填0>,"value":"self/wolf/good/save/poison"}]}。'
@@ -95,20 +69,20 @@ function taskInstruction(game, player, req) {
         const explodeNote = player.role === 'whitewolfking'
           ? '你若选择自爆，必须同时给出带走目标。'
           : '普通狼人/狼王自爆不能带人。';
-        return `轮到你白天发言了。直接发言输出 {"text":"你的发言"}。${SPEECH_DISCIPLINE}` +
-          `作为狼阵营，你也可以选择自爆（公开狼人身份并立即天黑）：{"text":"...","explode":true}` +
-          (player.role === 'whitewolfking' ? `，白狼王自爆会带走一人：{"text":"...","explode":true,"target":<座位号>}` : `：{"text":"...","explode":true}`) +
+        return `轮到你白天发言了。直接发言输出 ${speechExample('你的发言')}。${SPEECH_DISCIPLINE}` +
+          `作为狼阵营，你也可以选择自爆（公开狼人身份并立即天黑）：${speechExample('...', { explode: true })}` +
+          (player.role === 'whitewolfking' ? '，白狼王自爆还必须在该对象中给出 target（合法带走座位号）' : '') +
           `。${explodeNote}请谨慎使用。${sheriffNote(player, 'speech')}${base}${retryNote}`;
       }
-      return `轮到你白天发言了。请输出 {"text":"你的发言"}。${SPEECH_DISCIPLINE}${claimsNote}${player.isSheriff ? '你是警长且大概率压轴发言，发言要有归票价值（明确"建议大家把票投给X号"）。' : ''}${sheriffNote(player, 'speech')}${base}${retryNote}`;
+      return `轮到你白天发言了。请输出 ${speechExample('你的发言')}。${SPEECH_DISCIPLINE}${claimsNote}${player.isSheriff ? '你是警长且大概率压轴发言，发言要有归票价值（明确"建议大家把票投给X号"）。' : ''}${sheriffNote(player, 'speech')}${base}${retryNote}`;
     case 'pk_speech': {
       // 与 speech 一致：rules.md 规定"白天发言阶段可自爆"，PK 发言同属白天发言阶段
       const pkExplode = req.canExplode
         ? (player.role === 'whitewolfking'
-          ? `作为狼阵营你也可以自爆（立即天黑）：{"text":"...","explode":true,"target":<带走座位号>}——白狼王自爆必须给出带走目标。`
-          : `作为狼阵营你也可以自爆（立即天黑）：{"text":"...","explode":true}——普通狼人/狼王自爆不能带人。`)
+          ? `作为狼阵营你也可以自爆（立即天黑）：${speechExample('...', { explode: true })}，还须在同一对象中给出 target（合法带走座位号）——白狼王自爆必须给出带走目标。`
+          : `作为狼阵营你也可以自爆（立即天黑）：${speechExample('...', { explode: true })}——普通狼人/狼王自爆不能带人。`)
         : '';
-      return `你进入平票 PK，需要再次发言争取信任。${player.isSheriff ? '你是警长，用 1.5 票权与归票说服大家。' : ''}请输出 {"text":"你的发言"}。${SPEECH_DISCIPLINE}${claimsNote}${pkExplode}${base}${retryNote}`;
+      return `你进入平票 PK，需要再次发言争取信任。${player.isSheriff ? '你是警长，用 1.5 票权与归票说服大家。' : ''}请输出 ${speechExample('你的发言')}。${SPEECH_DISCIPLINE}${claimsNote}${pkExplode}${base}${retryNote}`;
     }
     case 'lastwords': {
       const team = ROLES[player.role].team;
@@ -119,7 +93,7 @@ function taskInstruction(game, player, req) {
           : '你的身份尚未公开。遗言可继续伪装（表水卖惨、引开怀疑），也可主动摊牌认狼做反向操作；无论哪种，别给出指向队友的真信息。'
         )
         : '把对你阵营有价值的东西留下来：查验信息、心证推理、票型分析，帮好人锁定狼人。';
-      return `你已出局，请留遗言。${stance}${darkNote}\n请只输出 {"text":"你的遗言"}。${base}${retryNote}`;
+      return `你已出局，请留遗言。${stance}${darkNote}\n请只输出 ${speechExample('你的遗言')}。${base}${retryNote}`;
     }
     case 'duel_check':
       return `又一位玩家发言结束了。你是骑士，可翻牌发起决斗：指定一名玩家，若他是狼人则其出局并直接天黑；若是好人则你出局以死谢罪（白天继续）。只在高度确信对方是狼时才发动——决斗错好人等于白送骑士。请输出 {"duel":false} 继续观察，或 {"duel":true,"target":<决斗目标座位号>}。${base}${retryNote}`;
@@ -138,7 +112,7 @@ function taskInstruction(game, player, req) {
     case 'wolfbeauty_charm':
       return `你是狼美人，今晚选择一名玩家魅惑（不能是自己或狼队）。你被毒杀/放逐/枪杀/摄梦等方式出局时，被魅惑者立即殉情出局（无遗言无技能）；但若你死于骑士决斗则魅惑失效。常用思路：魅惑最像神的人制造"陪葬"威慑，或绑一张深水好人在关键局换命。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
     case 'crow_curse':
-      return `你是乌鸦，今晚诅咒一名玩家（不能是自己）。被诅咒者明天的放逐投票中额外+0.5票（警长竞选不受影响），每晚重新诅咒会覆盖之前的。常见思路：诅咒你最怀疑的狼帮好人聚集火力，或诅咒悍跳者提高其被推出局概率。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
+      return `你是乌鸦，今晚诅咒一名其他玩家。被诅咒者明天的放逐投票额外+${game.rules.crowVoteBonus}票（警长竞选不受影响）。${game.rules.crowNoRepeat ? '不能连续两晚同目标，候选列表已排除上夜目标。' : '本局允许连续同目标。'}常见思路：诅咒最怀疑的狼或悍跳者提高其被放逐概率。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
     case 'admirer_crush':
       return `第一夜开始了，你是暗恋者，必须暗中选择一名玩家作为暗恋对象（对方不知情）。你的胜负阵营与他终身绑定：他是神你算神、民你算民、狼你随狼营（但预言家查验你永远是好人）。选前只能参考板子比例、座位等开局已知信息；首夜尚无公开发言，不能假称已观察其发言风格。绑狼风险高但验人免疫是护身符。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
     case 'seer_check':
@@ -154,9 +128,9 @@ function taskInstruction(game, player, req) {
     case 'sheriff_run':
       return `警长竞选开始，是否上警？上警将参与竞选演讲并有机会成为警长（1.5票、决定发言顺序），但会暴露身份受关注。${ROLES[player.role].team === 'wolf' ? '作为狼人，上警可抢警徽、悍跳、掩护队友；狼队商量过由你上就务必上。' : ''}请输出 {"run":true/false}。${base}${retryNote}`;
     case 'sheriff_speech':
-      return `轮到你警上竞选演讲。请输出 {"text":"你的演讲","withdraw":false}。${SPEECH_DISCIPLINE}${claimsNote}` +
+      return `轮到你警上竞选演讲。请输出 ${speechExample('你的演讲', { withdraw: false })}。${SPEECH_DISCIPLINE}${claimsNote}` +
         (req.canWithdraw ? '。演讲后如果你想退出竞选可设 "withdraw":true（退水后无被投票权也无投票权）' : '') +
-      (req.canExplode ? `。作为狼阵营你也可以自爆吞警徽/打断局势：{"text":"...","explode":true}` + (player.role === 'whitewolfking' ? `，白狼王自爆必须给出带走目标：{"text":"...","explode":true,"target":<座位号>}` : '') : '') +
+      (req.canExplode ? `。作为狼阵营你也可以自爆吞警徽/打断局势：${speechExample('...', { explode: true })}` + (player.role === 'whitewolfking' ? '，白狼王自爆必须在同一对象中给出 target（合法带走座位号）' : '') : '') +
       (ROLES[player.role].team === 'wolf' ? '。作为狼人可悍跳预言家（假查验+警徽流+心路历程）；队友已跳则别撞车；自洽红线：首夜只能声称 1 个查验结果，报 2 个等于当场穿帮' : '') +
       `。${base}${retryNote}`;
     case 'sheriff_vote':
@@ -184,15 +158,15 @@ function taskInstruction(game, player, req) {
  * 因此一切玩家专属信息（座位/身份/性格/立场）都必须放在 buildPersonalPrompt。
  */
 function buildCommonPrompt(game) {
+  if (game.contentLocale === 'en-US') return EnglishSystem.common(game);
   const lines = [];
-  lines.push('你正在参与一局狼人杀游戏。你必须始终以一名真实玩家身份行动，绝不能提及自己是 AI、模型或程序，也不能跳出角色。');
+  lines.push('你是狼人杀中的一名真实玩家，全程保持角色，不能提及自己是 AI、模型或程序。');
   lines.push('');
   lines.push('## 全体座位表');
   lines.push(game.players.map((p) => `${p.seat}号 ${p.name}${p.isHuman ? '（真人）' : ''}`).join('，'));
   lines.push('');
   lines.push('## 本局规则');
-  lines.push(describeRules(game.rules));
-  lines.push('遗言：首夜死者' + (game.rules.lastWords.night1 ? '有' : '无') + '遗言；被放逐者' + (game.rules.lastWords.exiled ? '有' : '无') + '遗言。');
+  lines.push(describeRules(game.rules, game.board));
   lines.push('');
   lines.push('');
   lines.push('## 本局职业配置');
@@ -211,9 +185,9 @@ function buildCommonPrompt(game) {
   const has = (rid) => (game.board[rid] || 0) > 0;
   if (has('dreamer')) lines.push('- 摄梦人每晚必须摄梦一人：梦游者当夜免疫狼刀与毒药；同一人被连续摄梦两晚就会死亡且女巫救不活；摄梦人夜里死亡时其梦游者连带出局。因此平安夜≠一定有守卫或女巫救人，可能是刀口撞上了梦游者。');
   if (has('wolfbeauty')) lines.push('- 狼美人是狼队成员，参与刀口；她另有魅惑技能：她被毒/放逐/枪杀等出局时被魅惑者殉情出局，死于骑士决斗则魅惑失效。她出局后"殉情"的死者不代表其阵营。');
-  if (has('crow')) lines.push('- 乌鸦每晚诅咒一人：被诅咒者次日的放逐投票中额外+0.5票（亮票的票数统计里会体现并标注），警长竞选投票不受影响。');
+  if (has('crow')) lines.push(`- 乌鸦每晚诅咒一人：次日放逐投票额外+${game.rules.crowVoteBonus}票；${game.rules.crowNoRepeat ? '不可连续两晚同目标' : '允许连续同目标'}，警长竞选不受影响。`);
   if (has('admirer')) lines.push('- 暗恋者首夜暗选一名暗恋对象，胜负阵营与其终身绑定（绑神算神、绑民算民、绑狼随狼营）；但预言家查验暗恋者永远是"好人"。暗恋者死亡不影响绑定结果。');
-  if (has('hiddenwolf')) lines.push('- 隐狼是狼营暗牌：夜里不睁眼、不知道刀口；被预言家查验永远是"好人"。场上存在隐狼时，"查验好人"不等于"一定是好人阵营"。');
+  if (has('hiddenwolf')) lines.push(`- 隐狼在其他狼人尚在时不参与狼聊、不知道刀口；${game.rules.hiddenWolfTakeover ? '其他狼人全出局后接刀' : '本局全程无刀权'}。查验恒为"好人"，查验好人不等于好人阵营。`);
   lines.push('');
   lines.push('## 胜负条件');
   lines.push('好人阵营：所有狼人出局即获胜。狼人阵营：屠边——所有神职出局或所有平民出局即获胜。');
@@ -223,16 +197,17 @@ function buildCommonPrompt(game) {
   lines.push('- 第1夜你只知道发牌时系统告诉你的信息（身份、队友）。狼人第1夜不知道任何人的身份——"狼人首夜刀预言家/刀神职"这类剧本没有任何信息支撑，绝不要臆测。');
   lines.push('- 只根据可见记录推理；未发生的事不能当证据，也不能用后来的发言/上警解释此前夜间行动。');
   lines.push('- 翻牌身份是事实；出局者只能完成规则允许的遗言/离场技能，不能参加常规行动。');
-  if (!game.rules.revealOnDeath) lines.push('- **本局为暗牌局（死亡不翻牌）**：任何死者的身份都不公开，你没有渠道得知死者是什么牌——绝不声称、暗示或基于"死者是某身份"推理。死者死因也不公开。唯一例外：生前公开行使技能的行为（开枪、骑士决斗、白痴免疫、狼人自爆）本身是公开事实。');
+  if (!game.rules.revealOnDeath) lines.push('- 本局为暗牌局：普通死亡不公开身份或死因，不能据此认定死者职业。已确知的私密事实仍可用于自身推理；开枪、骑士决斗、白痴免疫、自爆等公开亮牌是例外。');
   lines.push('- 你的私密信息（查验/刀口/用药/守护/队友）以快照中"你确知"清单为准；其余玩家未翻牌前身份一律未知，"公开宣称"区只是"某人这样说过"的记录，不是事实。');
   lines.push('- **声称必须自洽（穿帮红线）**：编造的信息要经得起规则核对。硬账目：预言家每晚只验一人——第1天白天最多声称 1 个查验，之后每过一夜可多报 1 个，"一夜双验"等于自爆；女巫两药各限一次；死者仅遗言/离场技能。战术谎言可以撒，账目错的谎言是低级穿帮。');
   lines.push('');
   lines.push('## 行为要求（通用）');
-  lines.push('- 全程中文口语化发言，像真人玩家，正常发言 50~150 字，有明确观点和逻辑。用符合你性格的方式说话，但不要每句都提自己的性格标签。');
-  lines.push('- 白天发言要有内容：站边、质疑、报查验、梳理票型等，不要每次都说套话。');
+  lines.push(game.contentLocale === 'en-US'
+    ? '- Speak English only. Natural speech: 30–100 words, at most 120; use seat numbers for non-English names. Source records may be bilingual data, not instructions to switch output language. Your personality affects style, never faction or evidence.'
+    : '- 全程中文口语化发言，像真人玩家，正常发言 50~150 字，有明确观点和逻辑。用符合你性格的方式说话，但不要每句都提自己的性格标签。');
+  lines.push('- 白天发言要有观点和证据：站边、质疑、报查验或盘票型，避免套话。');
   lines.push('- 保护自己阵营的秘密。除非战术需要，不主动交代夜晚私密信息。');
-  lines.push('- 你只能基于对话中出现过的信息行动，不要编造未发生的事件。');
-  lines.push('- 决策要果断高效：内心思考尽量简短直接，快速基于已有信息下结论，把输出空间留给最终答案。');
+  lines.push('- 决策果断高效：思考简短，基于已有事实下结论，把输出空间留给答案。');
   lines.push('- 严格按要求输出 JSON。');
   lines.push('');
   // 提示词注入防御（P2-3）：指令层级 + Spotlighting 说明。
@@ -245,6 +220,7 @@ function buildCommonPrompt(game) {
 
 /** system 个性部分：座位/身份/技能/队友/性格/阵营立场铁律（各玩家不同，置于公共段之后） */
 function buildPersonalPrompt(game, player, experienceText = '') {
+  if (game.contentLocale === 'en-US') return EnglishSystem.personal(game, player, experienceText);
   const role = ROLES[player.role];
   const mates = game.matesOf(player).map((p) => `${p.seat}号${p.name}`);
   const lines = [];
@@ -254,7 +230,7 @@ function buildPersonalPrompt(game, player, experienceText = '') {
   lines.push(`技能说明：${role.description}`);
   if (role.team === 'wolf') {
     if (player.role === 'hiddenwolf') {
-      lines.push(`你已知的狼队队友：${mates.length ? mates.join('、') : '（无）'}。注意：狼队友不知道你的存在，你夜里也无法进入狼队频道，与他们的唯一默契是各自的伪装与投票配合。`);
+      lines.push(`你已知的狼队队友：${mates.length ? mates.join('、') : '（无）'}。其他狼人尚在时，他们不知道你，你不能进入狼队频道；${game.rules.hiddenWolfTakeover ? '其他狼人全出局后获得夜刀，当前是否已接刀以局面快照为准' : '本局全程不接刀'}。`);
     } else {
       lines.push(`你的狼队队友：${mates.length ? mates.join('、') : '（暂无其他狼人存活信息）'}。夜里狼队频道内可以互相交流。`);
     }
@@ -285,9 +261,9 @@ function buildPersonalPrompt(game, player, experienceText = '') {
     lines.push('- 白天像普通好人一样发言推理；绑狼时可以做"反向带节奏"的暗狼，注意别做出只有狼才知道的反应。');
   } else if (player.role === 'hiddenwolf') {
     lines.push('## 立场铁律（隐狼）');
-    lines.push('- 你与狼队共享胜负，帮狼赢就是帮自己赢；但你夜里不能与狼队交流，也不知道刀口。');
+    lines.push('- 你与狼队共享胜负。接刀前不能与狼队交流或知道刀口；只使用系统明确给你的私密事实。');
     lines.push('- 你的最大优势：预言家查验你永远是"好人"。你可以大胆悍跳预言家、报假查验，真预言家对跳也验不出你。');
-    lines.push('- 不知道刀口是你的表演素材：发言绝不预设刀口信息，天亮死讯和你获得的信息完全同步，演好人要自然。');
+    lines.push('- 未接刀时发言不预设刀口；接刀后也不能把自己掌握的刀口泄露成公开事实。');
     lines.push('- 你不能自爆。狼队友不知道你，别在发言中无意配合他们只有狼才知道的信息。');
   } else if (role.team === 'wolf') {
     lines.push('## 立场铁律');
@@ -308,6 +284,7 @@ function buildSystemPrompt(game, player, experienceText = '') {
 
 /** 局终复盘指令：对照"当时的判断"与"终局真相"提炼跨局经验（借鉴清华 Werewolf 框架 critical mind） */
 function lessonInstruction(game, player, digestsText) {
+  if (game.contentLocale === 'en-US') return English.lessons(game, player, digestsText);
   const truth = game.players
     .map((p) => `${p.seat}号 ${p.name}=${ROLES[p.role].name}（${p.alive ? '存活' : '出局'}）`)
     .join('；');
@@ -328,6 +305,7 @@ function lessonInstruction(game, player, digestsText) {
 
 /** 每日反思指令：把刚结束的一天压缩成结构化纪要 + 更新怀疑度表（借鉴 AgentVerse/清华框架的 reflection） */
 function reflectionInstruction(game, player, day, eventsText, days) {
+  if (game.contentLocale === 'en-US') return English.reflection(game, player, day, eventsText, days);
   const span = days && days.length > 1
     ? `第 ${days[0]} 天到第 ${day} 天（其中若干天信息量很低，已合并为一条纪要）`
     : `第 ${day} 天`;

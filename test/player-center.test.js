@@ -102,7 +102,7 @@ test('手机端「我的」是**独立页面**：与 #m-boards/#m-codex/#m-rules
   // 契约变更（M3 第一批 C1b）：**M3 把「对局」升级为独立页** #m-games，插在玩家中心之后、
   // 规则确认之前 —— 屏清单多了这一屏是**有意的结构变更**，不是放宽判据（新屏同样按 id 逐字钉住）。
   assert.deepStrictEqual(
-    screens, ['m-boards', 'm-setup', 'm-settings', 'm-codex', 'm-player', 'm-games', 'm-rules', 'm-game'],
+    screens, ['m-boards', 'm-setup', 'm-settings', 'm-codex', 'm-player', 'm-games', 'm-rules', 'm-cast', 'm-game'],
     `屏的顺序变了（会把"返回"和 showScreen 的语义一起带偏）：${screens.join(' → ')}`
   );
   const el = elementById(html, 'm-player');
@@ -115,7 +115,8 @@ test('手机端「我的」是**独立页面**：与 #m-boards/#m-codex/#m-rules
   assert.ok(list, 'm.js 的 showScreen 显隐清单写法变了，这条守卫需要同步');
   const ids = [...list[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   // 契约变更（M3 第一批 C1b）：**M3 把「对局」升级为独立页**，屏清单加 'm-games'（见 test/m3-mobile-nav.test.js）
-  assert.deepStrictEqual(ids, ['m-boards', 'm-setup', 'm-settings', 'm-codex', 'm-player', 'm-games', 'm-rules', 'm-game'],
+  // B1l adds a read-only reference screen, returning to the exact participation DOM rather than a new tab.
+  assert.deepStrictEqual(ids, ['m-boards', 'm-setup', 'm-settings', 'm-codex', 'm-player', 'm-games', 'm-rules', 'm-cast', 'm-game'],
     `showScreen 的屏清单与页面里的屏不一致：${ids.join(' → ')}`);
 });
 
@@ -125,7 +126,7 @@ test('「我的」页签：点它是进独立页面（退回"只开弹层"即判
 
   assert.strictEqual(tabMeHandler(mjs), 'openPlayerCenter',
     `#m-tab-me 的 click 没有接到 openPlayerCenter（实际 ${JSON.stringify(tabMeHandler(mjs))}）—— 一旦改回 openSheet(...) 就是"退回成弹层"`);
-  const body = /function openPlayerCenter\(\) \{([\s\S]*?)\n\}/.exec(mjs);
+  const body = /function openPlayerCenter\(section\) \{([\s\S]*?)\n\}/.exec(mjs);
   assert.ok(body, 'm.js 里找不到 openPlayerCenter()');
   assert.ok(/showScreen\('m-player'\)/.test(body[1]), 'openPlayerCenter() 没有切到独立的 m-player 屏');
   assert.ok(/trackOverlay\('screen-player'/.test(body[1]), 'openPlayerCenter() 没有进返回栈（安卓返回键会直接退出应用）');
@@ -248,11 +249,13 @@ test('对局与战绩 / 数据管理接的是**真实接口**（无示例数据�
   //   所以桌面端那条请求改由 historyPager 统一发出（url 里是 `limit=${PAGE}` 与 `&after=${cursor}`）。
   //   这里**不是放宽**：原判据只说"接了历史接口"，现在把分页四件（游标 / 去重 / 迟到丢弃 / 可点入口）
   //   一起要求 —— 恰好是指导文档 §R04「不得把提高一次性 limit 或删除还有更多当修复」的正面判据。
-  assert.ok(/\/history\?limit=\$\{PAGE\}/.test(app), '桌面端没有接只读历史接口（已结束对局没有"历史"可看）');
-  assert.ok(app.includes('&after=${cursor}'), 'R04：桌面端历史没有按服务端游标（after=）续读');
-  assert.ok(app.includes('seen.has(seq)'), 'R04：桌面端历史没有按 seq 去重');
-  assert.ok(app.includes('state.profileId !== pid'), 'R04：桌面端历史没有"切档后丢弃迟到响应"的保护');
-  assert.ok(app.includes('加载更多'), 'R04：桌面端历史没有可点的「加载更多」（只留"还有更多"提示不算修复）');
+  const historyUi = fs.readFileSync(path.join(__dirname, '../web/shared/public-history-ui.js'), 'utf8');
+  assert.ok(app.includes("WWPublicHistoryUI.paginate({ ...options, moreId: 'pc-history-more' }"), '桌面端必须接共享分页实现');
+  assert.ok(/\/history\?limit=\$\{PAGE\}/.test(historyUi), '桌面端没有接只读历史接口');
+  assert.ok(historyUi.includes('&after=${cursor}'), 'R04：没有按服务端游标续读');
+  assert.ok(historyUi.includes('seen.has(seq)'), 'R04：没有按 seq 去重');
+  assert.ok(historyUi.includes('state.profileId !== pid') && historyUi.includes('isCurrent(ticket)'), 'R04：切档及 A→B→A 迟到保护必须同时存在');
+  assert.ok(historyUi.includes("err ? 'offline.retry' : 'history.more'"), 'R04：缺少可点的本地化加载更多入口');
   assert.ok(app.includes('/api/profiles/${cur.id}/export'), '桌面端没有接导出接口');
   assert.ok(app.includes("id = 'pm-trash-entry'"), '回收站入口 id（#pm-trash-entry）丢了 —— scripts/ui-check.js 的整段回收区真路会断');
 

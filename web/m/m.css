@@ -182,7 +182,7 @@ html, body { height: 100%; overscroll-behavior: none; }
   display: flex; flex-direction: column; justify-content: safe center; gap: 14px;
   padding: 2px 0; overflow: auto; overscroll-behavior: contain;
 }
-.m-flow-wrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.m-flow-wrap { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .m-flow {
   flex: 1 1 auto; min-width: 0; min-height: 0;
   display: flex; flex-direction: column; gap: 8px; /* 气泡之间必须有间隔，否则挤成一片 */
@@ -207,13 +207,16 @@ html, body { height: 100%; overscroll-behavior: none; }
 }
 .m-flow .msg.mine .meta .who { color: var(--gold-bright); }
 .m-flow .msg.mine .meta .who::after { content: '（我）'; color: var(--muted); font-weight: 400; }
+html[lang="en-US"] .m-flow .msg.mine .meta .who::after { content: ' (you)'; }
+.m-flow .event-reference { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-xs); }
 .m-flow .msg.event { max-width: 100%; align-self: stretch; text-align: left; }
 .m-flow .banner { font-size: var(--fs-md); padding: 5px var(--sp-2); }
 .m-flow .sysline { max-width: 100%; font-size: var(--fs-sm); }
-/* 「↓ 最新」：往上翻看历史时出现，避免"信息跑出视野后回不去" */
+/* History navigation owns a row outside the scrollport; never cover speech or recovered drafts. */
 .m-to-bottom {
-  position: absolute; right: 8px; bottom: 8px; z-index: 3;
-  min-height: var(--h-touch-min); padding: 0 var(--sp-3); cursor: pointer;
+  position: static; flex: 0 0 auto; align-self: flex-end; margin: 4px 0 0;
+  min-width: 48px; min-height: var(--h-touch-min); max-width: calc(100% - 16px);
+  padding: 0 var(--sp-3); cursor: pointer; white-space: normal; overflow-wrap: anywhere;
   border-radius: var(--r-pill); border: 1px solid var(--gold-dim);
   background: rgba(24,17,36,.94); color: var(--gold-bright); font-size: var(--fs-sm);
   box-shadow: 0 4px 14px rgba(0,0,0,.6);
@@ -273,7 +276,7 @@ html, body { height: 100%; overscroll-behavior: none; }
    现在整个右侧都归对话框，所有技能键（含发送/确认）统一排在输入框下方的动作行里。 */
 .m-dock {
   flex: none; display: flex; align-items: stretch; gap: var(--sp-2);
-  margin-top: var(--sp-2); min-height: 142px;
+  margin-top: 0; min-height: 0;
   padding: var(--sp-2) var(--sp-3) calc(env(safe-area-inset-bottom, 0px) + var(--sp-2));
   border-top: 1px solid var(--gold-dim);
   background: linear-gradient(180deg, var(--ink-800), #060a14);
@@ -321,9 +324,19 @@ html, body { height: 100%; overscroll-behavior: none; }
   text-align: center;
 }
 .m-dialog .pick-hint { color: var(--muted); }
-/* 已选目标：单独一行、金色加粗，一眼能确认选的是谁 */
-.m-dialog .pick-sel { font-size: var(--fs-sm); color: var(--text-dim); }
-.m-dialog .pick-sel b { font-family: var(--font-goth); font-size: 18px; color: var(--gold-bright); }
+/* Selection and the picker share one row. The label/value never run together. */
+.m-dialog .pick-tip {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, 46%);
+  align-items: center; gap: 8px; padding: 8px; text-align: start;
+  border-style: solid;
+}
+.pick-tip .pick-hint { grid-column: 1 / -1; font-size: 12px; line-height: 1.5; }
+.m-dialog .pick-sel {
+  min-width: 0; display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; line-height: 1.4; color: var(--text-dim);
+}
+.m-dialog .pick-sel b { font: 600 16px/1.4 var(--font-body); color: var(--muted); overflow-wrap: anywhere; }
+.m-dialog .pick-sel[data-selected="true"] b { color: var(--gold-bright); }
 
 /* ---------- 技能键：可用=红，不可用=灰红（用户明确要求的语义） ---------- */
 .key {
@@ -385,7 +398,7 @@ html, body { height: 100%; overscroll-behavior: none; }
 .m-keys .btn { min-height: var(--h-touch-min); }
 .m-keys .btnrow { display: flex; gap: 5px; }
 .m-keys .btnrow .btn { flex: 1 1 0; }
-.m-modal .modal { width: min(560px, 96vw); }
+.m-modal .modal { width: min(560px, calc(100vw - 32px)); }
 /* 移动端弹窗遮罩（桌面样式作用域为 #modal-root，移动端容器是 #m-modal）。z-index 97：
    必须高于底部弹层（96）与全屏阶段横幅（95）—— 横幅压上来会把弹窗内容盖住（同 13b/13c 那个缺陷）。 */
 #m-modal .modal-mask {
@@ -401,9 +414,30 @@ html, body { height: 100%; overscroll-behavior: none; }
   flex: 0 1 auto; min-height: 96px; max-height: 62vh;
   overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
-#m-modal .modal > h3 { flex: none; }
-#m-modal .modal > .btnrow { flex: none; }
+#m-modal .modal > h3 { flex: none; display: flex; align-items: center; gap: 12px; margin: 0; padding: 16px 24px; border-bottom: 1px solid var(--line-dim); font-size: 20px; line-height: 1.35; }
+#m-modal .modal > .btnrow { flex: none; margin: 0; padding: 12px 24px; border-top: 1px solid var(--line-dim); }
 #m-modal .modal .setinfo, #m-modal .modal .gear-list { flex: none; }
+/* Match decisions retain the Nocturne palette; only the irreversible choice uses red. */
+#m-modal .modal:has(.m-decision-prompt) {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+#m-modal .m-decision-prompt { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.m-decision-head { flex: none; padding: 20px 24px 16px; border-bottom: 1px solid var(--line-dim); }
+.m-decision-head .mtitle { display: flex; align-items: center; gap: 12px; margin: 0; font: 600 22px/1.35 var(--font-cn-title); letter-spacing: .02em; }
+.m-decision-head .ww-icon { box-sizing: border-box; width: 36px; height: 36px; padding: 7px; flex: none; color: var(--gold); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.m-decision-prompt[data-tone="danger"] .m-decision-head .ww-icon { color: var(--err); border-color: var(--accent); }
+.m-decision-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 20px 24px; }
+.m-decision-body > p { margin: 0; line-height: 1.65; overflow-wrap: anywhere; }
+#m-modal .m-decision-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; margin: 0; padding: 16px 24px; border-top: 1px solid var(--line-dim); background: var(--bg); }
+#m-modal .m-decision-actions > .btn { width: 100%; min-width: 0; min-height: 52px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; justify-content: center; padding: 8px 12px; }
+#m-modal .modal > .m-menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+#m-modal .m-menu-actions > .btn { min-width: 0; width: 100%; min-height: 52px; padding: 8px 12px; justify-content: center; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+#m-modal .m-menu-actions > .m-menu-close { grid-column: 1 / -1; }
+@media (max-width: 360px) {
+  #m-modal .m-decision-actions { grid-template-columns: minmax(0, 1fr); }
+  .m-decision-head, .m-decision-body, .m-decision-actions { padding-inline: 16px; }
+}
 /* FIX-08：本文件里的浮层骨架（.modal-mask / .m-sheet / .m-sheet-mask）都写了 display:flex，
    会盖掉 UA 的 [hidden]{display:none}。凡是"用 hidden 隐藏整层"的路径（pwa.js 在页面没有统一
    关闭入口时的兜底）必须真的隐藏，否则 Esc 之后会留下一个挡满全屏、点不动的遮罩。 */
@@ -418,6 +452,11 @@ html, body { height: 100%; overscroll-behavior: none; }
 
 /* 暂停横幅（配额耗尽 / 套餐受限：不是结束，可恢复） */
 #m-paused-banner {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: min(42dvh, 380px);
+  overflow: hidden;
   margin: var(--sp-2) 10px 0;
   padding: 10px var(--sp-3);
   border: 1px solid #8a6a24;
@@ -430,9 +469,16 @@ html, body { height: 100%; overscroll-behavior: none; }
 }
 #m-paused-banner .pb-title { font-size: var(--fs-base); font-weight: 700; color: #ffd479; margin-bottom: var(--sp-1); }
 #m-paused-banner .pb-msg { word-break: break-word; }
-#m-paused-banner .pb-hint { color: #9a8f7c; margin-top: var(--sp-1); }
-#m-paused-banner .pb-actions { margin-top: 9px; display: flex; gap: var(--sp-2); }
-#m-paused-banner .pb-actions .btn { flex: 1; }
+#m-paused-banner .pb-hint { color: var(--muted); margin-top: var(--sp-1); }
+#m-paused-banner .pb-details summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; color: var(--gold); }
+#m-paused-banner .pb-details summary::before { content: '›'; margin-inline-end: 8px; }
+#m-paused-banner .pb-details[open] summary::before { content: '⌄'; }
+#m-paused-banner .pb-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+#m-paused-banner .pb-details summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#m-paused-banner .pb-details p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#m-paused-banner .pb-actions { margin-top: 8px; display: flex; flex-shrink: 0; gap: var(--sp-2); }
+#m-paused-banner .pb-actions .btn { flex: 1; min-width: 0; min-height: 52px; white-space: normal; }
+#m-dialog[hidden], #m-keys[hidden] { display: none; }
 
 /* 流式"打字中"（占用发言舞台） */
 .typing-live { white-space: pre-wrap; word-break: break-word; }
@@ -559,6 +605,56 @@ html, body { height: 100%; overscroll-behavior: none; }
 .setinfo .set-row span { flex: none; color: var(--muted); }
 .setinfo .set-row b { color: var(--gold-bright); font-weight: 600; text-align: right; word-break: break-all; }
 
+/* Summary ranking is not inside .setinfo: keep names and scores in real columns. */
+#m-modal .m-summary-title { padding-inline: var(--sp-4); }
+#m-modal .m-summary-body h4 { margin: var(--sp-4) 0 var(--sp-2); color: var(--ng-gold, var(--gold)); }
+.m-review-body { margin: var(--sp-3) 0; font-size: var(--fs-base); line-height: 1.7; color: var(--ng-ivory, var(--text)); white-space: pre-line; overflow-wrap: anywhere; }
+#m-modal .m-summary-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); margin: 0; border-top: 1px solid var(--line); }
+#m-modal .m-summary-actions > .btn { min-width: 0; min-height: 52px; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
+.m-summary-actions > .btn[hidden] { display: none; }
+#m-modal .m-summary-actions:has([data-review-action="generate"][hidden]):has([data-review-action="check"][hidden]):has([data-review-action="retry-save"][hidden]) { grid-template-columns: minmax(0, 1fr); }
+#m-modal .note-conflict-title { padding-inline: var(--sp-4); }
+#m-modal .note-conflict-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+.note-conflict-actions > .btn { width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+#m-modal .note-legacy-head { align-items: flex-start; gap: var(--sp-3); }
+#m-modal .note-legacy-head h2 { min-width: 0; font-family: var(--font-body); font-size: var(--fs-lg); line-height: 1.35; letter-spacing: 0; }
+.note-legacy-head > .btn { flex: none; }
+.note-legacy-list .pm-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.note-legacy-list .pm-name { white-space: normal; overflow-wrap: anywhere; }
+.note-legacy-list .pm-ops { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.note-legacy-list .pm-ops > .btn { min-width: 0; width: 100%; min-height: var(--h-touch-min); white-space: normal; }
+#m-modal .note-translation-head { align-items: flex-start; gap: var(--sp-3); }
+#m-modal .note-translation-head h2 { min-width: 0; font: 600 var(--fs-lg)/1.35 var(--font-body); letter-spacing: 0; }
+.note-translation-head > .btn { flex: none; }
+.note-translation-body { overflow-wrap: anywhere; }
+.note-translation-body textarea { min-height: 120px; resize: vertical; }
+.history-translation-body label { display: grid; gap: var(--sp-2); }
+.history-translation-body label > span { font-size: var(--fs-sm); line-height: 1.5; }
+.history-translation-reference { border-top: 1px solid var(--line); margin-top: var(--sp-3); }
+.history-translation-reference > summary { min-height: 48px; padding: var(--sp-3) 0; color: var(--gold); cursor: pointer; }
+.history-translation-reference > summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (max-height: 600px) {
+  .history-translation-body textarea { min-height: 96px; height: 96px; }
+}
+.note-translation-source, .note-translation-saved { padding: var(--sp-3); background: var(--bg); border-inline-start: 2px solid var(--gold-dim); border-radius: var(--r-sm); }
+.note-translation-saved:empty { display: none; }
+.note-translation-ops, #m-modal .note-translation-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+#m-modal .note-translation-actions { padding: var(--sp-3) var(--sp-4); }
+.note-translation-ops > .btn, .note-translation-actions > .btn { min-width: 0; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-height: 500px) and (min-width: 600px) {
+  #m-modal .history-translation-actions, #m-modal .note-translation-actions,
+  #m-modal .note-conflict-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #m-modal .note-conflict-actions > .primary { grid-column: 1 / -1; }
+}
+.m-note-entry .m-note-translation-link { width: 100%; margin-top: var(--sp-1); white-space: normal; }
+.m-score-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1);
+  padding-block: var(--sp-2); border-bottom: 1px solid var(--line);
+}
+.m-score-row > span { min-width: 0; overflow-wrap: anywhere; }
+.m-score-row > b { color: var(--gold-bright); text-align: right; white-space: nowrap; }
+
 /* ============================================================
    玩家档案（PROF-01）+ 私人标注 V2（NOTE-04）：底部弹层与配套
    ============================================================ */
@@ -606,6 +702,13 @@ html, body { height: 100%; overscroll-behavior: none; }
 .m-sheet-foot .btnrow { margin: 0; flex-wrap: nowrap; }
 /* §3 行81：这里的 min-height 已被上面 #m-sheet .btn（同容器、同值 48）取代，故只留排布声明 */
 .m-sheet-foot .btn { flex: 1 1 0; justify-content: center; }
+.m-sheet-foot .btnrow.note-editor-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.note-editor-actions > .btn { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.note-editor-actions > .primary { grid-column: 1 / -1; grid-row: 1; min-height: var(--h-touch-main); }
+.note-editor-actions > .ghost { grid-column: 1 / -1; grid-row: 2; }
+.note-editor-actions.with-clear > .ghost { grid-column: 1; }
+.note-editor-actions > .danger { grid-column: 2; grid-row: 2; }
+.m-sheet .chip[aria-pressed] { min-height: var(--h-touch-min); height: auto; white-space: normal; }
 .m-sheet h4 { margin: var(--sp-2) 0 var(--sp-1); color: var(--gold); font-size: var(--fs-md); letter-spacing: 1px; }
 
 /* 弹层内表单：镜像 style.css 的 .modal .mbody 控件样式（style.css 不许动，控件皮肤在本文件统一维护）。
@@ -620,47 +723,48 @@ html, body { height: 100%; overscroll-behavior: none; }
    「减少动态效果」的可点 label 仅约 22.39px。根因就是这套皮肤此前**只写在 .m-sheet 下**，
    独立页拿不到，退回浏览器原生小下拉框。故这里抽成一份共享选择器组，而不是给 .m-sheet 追加补丁。
    触区按 §3 约定取 48px（原生 select 保留，键盘与无障碍能力不变）。 */
-:is(.m-sheet, #m-app .pc-field) input:not([type=checkbox]):not([type=radio]),
-:is(.m-sheet, #m-app .pc-field) select,
-:is(.m-sheet, #m-app .pc-field) textarea {
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) input:not([type=checkbox]):not([type=radio]),
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) select,
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) textarea {
   width: 100%; margin: 0; padding: 0 var(--sp-3); min-height: 48px; min-width: 0;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: linear-gradient(180deg, rgba(5, 8, 16, .92), rgba(9, 14, 26, .78));
   color: var(--text); font-size: var(--fs-base); font-family: inherit;
   box-shadow: var(--inset-field);
 }
-.m-sheet textarea { height: auto; min-height: 84px; padding: var(--sp-2) var(--sp-3); line-height: 1.6; resize: vertical; }
-:is(.m-sheet, #m-app .pc-field) input:focus,
-:is(.m-sheet, #m-app .pc-field) select:focus,
-:is(.m-sheet, #m-app .pc-field) textarea:focus {
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) textarea { height: auto; min-height: 84px; padding: var(--sp-2) var(--sp-3); line-height: 1.6; resize: vertical; }
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) input:focus,
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) select:focus,
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) textarea:focus {
   outline: none; border-color: var(--gold); background-color: rgba(13, 20, 38, .95);
   box-shadow: var(--inset-field), var(--ring-soft);
 }
-:is(.m-sheet, #m-app .pc-field) input::placeholder,
-:is(.m-sheet, #m-app .pc-field) textarea::placeholder { color: #616a89; }
-:is(.m-sheet, #m-app .pc-field) select {
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) input::placeholder,
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) textarea::placeholder { color: var(--muted); }
+:is(.m-sheet, #m-app .pc-field, #m-settings .ng-model-field) select {
   appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 34px;
   background-image: var(--ico-chevron-gold);
   background-repeat: no-repeat; background-position: right 12px center;
 }
 
-/* 独立页的 .pc-field 是「文字 | 控件」的 flex 行（定义在 style.css，两端共用）：
-   控件允许收缩（min-width: 0），长昵称 / 长选项不会把整行撑出视口（R03 要求无横向溢出）；
-   文字侧同样允许收缩换行，不挤占控件。 */
-#m-app .pc-field { min-height: 48px; }
-/* 文字侧不再允许收缩换行：390×844 实测「界面字号」被挤成「界面字 / 号」、「阅读布局」被挤成「阅读布 / 局」，
-   一个词被劈成两行，看着像排版事故。这里的标签都是短词，改成不收缩、不换行，让控件让它；
-   控件仍然 flex:1 1 auto + min-width:0，长昵称/长选项不会撑出视口（R03 无横向溢出依旧成立）。 */
-#m-app .pc-field > span { flex: 0 0 auto; min-width: 0; white-space: nowrap; }
+/* Mobile fields stack labels above controls. English explanations are not short Chinese labels:
+   forcing nowrap overflowed the appearance group and introduced an inner horizontal scrollbar. */
+#m-app .pc-field { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 48px; }
+#m-app .pc-field > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 #m-app .pc-field > select,
-#m-app .pc-field > input:not([type=checkbox]) { flex: 1 1 auto; min-width: 0; }
+#m-app .pc-field > input:not([type=checkbox]) { flex: none; min-width: 0; width: 100%; }
+#m-app .pc-field.pc-check { flex-direction: row; align-items: center; }
+#m-app .pc-field.pc-check > span { flex: 1; }
+#m-app .pc-field.pc-check > input { flex: none; }
 
 /* 弹层里的档案列表复用 style.css 的 .pm-*；高度交给 .m-sheet-body 滚动 */
 #m-sheet .pm-list { max-height: none; }
 /* 触区（审核 P2-7，方案 §5）：复用的 .btn.small 只有 30px 高，达不到 48px 触区约定。
    手机上档案管理按钮（选用/编辑/归档/导出/删除）是高频误触点，弹层内一律抬到 48px。 */
 #m-sheet .pm-ops .btn { min-height: 48px; padding: 0 14px; }
-#m-sheet .pm-row { align-items: center; }
+#m-sheet .pm-row { flex-direction: column; align-items: stretch; gap: 12px; }
+#m-sheet .pm-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; gap: 8px; }
+#m-sheet .pm-ops .btn { min-width: 0; white-space: normal; justify-content: center; }
 /* 回收区入口（FIX-04）：与上面那条同一触区约定（≥48px）。注意 #m-sheet 在 #m-app **之外**，
    `#m-app .btn{min-height:48px}` 够不到它 —— 不在这里兜住，弹层里的按钮就只有 40px。 */
 #m-sheet .pm-trash-entry { min-height: 48px; padding: 0 14px; }
@@ -789,6 +893,11 @@ html, body { height: 100%; overscroll-behavior: none; }
   background: linear-gradient(180deg, #1d2440, #101728);
   box-shadow: inset 0 0 0 1px rgba(201, 162, 39, .25), 0 0 12px rgba(201, 162, 39, .14);
 }
+/* Keep the full English reference label inside a 320px four-item bar, without clipping or abbreviating it. */
+html:lang(en-US) .m-tabbar .m-tab-btn {
+  flex-direction: column; min-width: 0; min-height: 56px; gap: 2px; padding: 4px;
+  font-size: var(--fs-xs); line-height: 1.25; letter-spacing: 0;
+}
 
 /* 首页旧 m-foot 改为行内（下一步按钮跟在板子网格后） */
 .m-foot-inline { border-top: none; background: none; padding: 0; justify-content: flex-end; }
@@ -859,13 +968,15 @@ html, body { height: 100%; overscroll-behavior: none; }
 .m-note-row.dead .n-num { opacity: .5; }
 .m-note-row .n-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-note-row .n-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-note-row .n-sum { font-size: var(--fs-sm); color: var(--gold-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-note-row .n-sum { font-size: var(--fs-sm); color: var(--gold-bright); overflow-wrap: anywhere; }
+.m-note-row .anno-layer-system { color: var(--text-dim); }
+.m-note-row .anno-layer-claim { color: var(--muted); }
 .m-note-row .n-note { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-note-row .n-edit { flex: none; color: var(--gold-bright); font-size: var(--fs-sm); }
 .m-note-row.empty .n-sum { color: var(--muted); }
 
 /* 「去玩家页选人」：目标任务的可见入口（不依赖长按/hover） */
-.m-goto-players { align-self: flex-start; min-height: var(--h-touch-min); margin-top: 4px; }
+.m-goto-players { align-self: center; width: 100%; min-width: 48px; min-height: var(--h-touch-min); margin-top: 0; padding-inline: 8px; white-space: normal; overflow-wrap: anywhere; }
 
 /* 「↓ N 条新发言」：上翻时新增条数可见（FIN-10 §13.1.3） */
 .m-to-bottom .newcnt { color: #ffd7dd; font-weight: 700; }
@@ -873,9 +984,14 @@ html, body { height: 100%; overscroll-behavior: none; }
 /* 主操作键（发送/确认/投票/技能确认）：≥52px 且优先占主宽（FIN-03）；其余技能键按 §3 行75 抬到 48 */
 .m-keys .key[data-confirm] { min-height: var(--h-touch-main); flex: 1 1 auto; } /* AC-10：特异性高于 .m-keys .key，52px 不再被 44px 覆盖 */
 .m-keys .key { min-height: var(--h-touch-min); }
+/* Terminal actions are not a pending input: equal touch targets, no reversed/wrapped row. */
+.m-keys[data-terminal="true"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.m-keys[data-terminal="true"] .key { width: 100%; min-width: 0; min-height: var(--h-touch-main); white-space: normal; }
 
 /* 笔记页顶部「最近一次撤销」行（§11 行11） */
-.m-note-undo { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); background: rgba(var(--sem-gold-rgb),.08); border: 1px solid rgba(var(--sem-gold-rgb),.35); border-radius: var(--r-md); }
+.m-note-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-2); background: rgba(var(--sem-gold-rgb),.08); border: 1px solid rgba(var(--sem-gold-rgb),.35); border-radius: var(--r-md); }
+.m-note-undo > .hint { flex: 1 1 160px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.m-note-undo > .btn { flex: 1 1 200px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 
 /* AC-11/§4：模式单选卡（替代形似扣费按钮的红开关） */
 .m-mode-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-bottom: var(--sp-3); }
@@ -893,6 +1009,26 @@ html, body { height: 100%; overscroll-behavior: none; }
    行样式（.pc-field/.pc-row/.pc-main/.pc-hist*）在 style.css 里定义一次、两端共用；
    本文件只覆盖手机端的**密度**（卡片式分组 + 头像尺寸），不重复定义同一批属性。
    触区不用在这里写：页内控件都是 .btn，已由 #m-app .btn(≥48) / .btn.primary(≥52) 兜住。 */
+#m-player[data-section] .pc-group > .m-h3 { display: none; }
+
+/* Device connection: quiet labels, one-column fields and a full-width status separate from actions. */
+#m-settings .ng-model-form { border: 0; padding: 0; margin: 0; min-width: 0; }
+#m-settings .ng-model-field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; min-width: 0; }
+#m-settings .ng-model-field > span { color: var(--text); font-size: var(--fs-md); }
+#m-settings .ng-model-field .hint { margin: 0; font-size: var(--fs-xs); line-height: 1.6; }
+#m-settings .ng-model-field :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 48px; flex-shrink: 0; }
+#m-settings .ng-model-field textarea { min-height: 96px; }
+#m-settings .ng-model-status { padding: 12px 16px; border-left: 2px solid var(--gold-dim); background: var(--ink-800); overflow-wrap: anywhere; }
+#m-settings .ng-model-status[data-status="tested"] { border-color: var(--sem-moon); }
+#m-settings .ng-form-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#m-settings .ng-form-actions .btn { width: 100%; height: 100%; white-space: normal; }
+#m-settings #ms-save-return { grid-column: 1 / -1; }
+#m-settings .ng-settings-list .btn { min-width: 0; white-space: normal; }
+#m-settings .ng-settings-list .btn :is(b, span) { min-width: 0; overflow-wrap: anywhere; }
+html[lang="en-US"] #m-settings .m-head h2 { font-size: clamp(20px, 5.8vw, 28px); letter-spacing: 0; }
+#m-settings .m-head h2 { flex: 1; }
+#m-settings-lang { width: 48px; padding: 0; }
+
 .pc-group {
   border: 1px solid var(--line-dim); border-radius: var(--r-sm);
   background: linear-gradient(180deg, #131b2e, var(--ink-800));
@@ -903,4 +1039,9 @@ html, body { height: 100%; overscroll-behavior: none; }
 .pc-av { flex: none; font-size: 34px; line-height: 1; }
 .pc-who { min-width: 0; }
 .pc-who .hint { overflow-wrap: anywhere; }
-.pc-nick { color: var(--gold-bright); font-size: var(--fs-lg); }
+.pc-nick { display: block; color: var(--gold-bright); font-size: var(--fs-lg); overflow-wrap: anywhere; }
+#m-pc-data .btnrow .btn { height: 100%; }
+@media (max-width: 360px) {
+  #m-pc-profile .btnrow .btn { width: 100%; }
+  #m-pc-data .btnrow { grid-template-columns: minmax(0, 1fr); }
+}

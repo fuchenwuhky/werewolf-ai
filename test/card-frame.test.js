@@ -337,7 +337,7 @@ test('卡框只有一份实现：双端共用 mount，页面不内联旧框', ()
     const src = read(f);
     assert.match(src, /function ensureCardBacks\(\)/, `${f} 缺少 ensureCardBacks（牌背挂载）`);
     assert.match(src, /^ensureCardBacks\(\);$/m, `${f} 没有在启动时调用 ensureCardBacks()`);
-    assert.match(src, /window\.CardFrame\.mount\(host,\s*\{\s*revealed:\s*false\s*\}\)/, `${f} 的牌背必须挂统一 neutral 视图`);
+    assert.match(src, /window\.CardFrame\.mount\(host,\s*\{\s*revealed:\s*false(?:, locale: I18N\.getLocale\(\))?\s*\}\)/, `${f} 的牌背必须挂统一 neutral 视图，允许显式传入界面语言`);
   }
   assert.match(css, /\.flip-back-frame\s*\{[^}]*position:\s*absolute/, 'CSS 缺少新版牌背的定位规则');
   assert.ok(!/\.flip-back\s*\{[^}]*outline:\s*1px/.test(css), '.flip-back 还留着自己画的 outline（已由 SVG 框层接管）');

@@ -48,7 +48,13 @@
     return Math.max(0, Math.floor((now - state.liveSince.at) / 1000));
   }
 
-  function liveStatus(live, canSeeText) {
+  function liveStatus(live, canSeeText, locale) {
+    if (String(locale || '').startsWith('en')) {
+      if (live?.status === 'queued') return 'Waiting for a model slot…';
+      if (live?.status === 'retrying') return `Retrying the model response · attempt ${Math.max(2, Math.min(3, Number(live.attempt) || 2))}…`;
+      if (canSeeText && live?.text) return 'Speaking';
+      return live?.text ? 'Deciding' : 'Thinking…';
+    }
     if (live?.status === 'queued') return '等待模型通道…';
     if (live?.status === 'retrying') return `模型响应异常，正在重试（第 ${Math.max(2, Math.min(3, Number(live.attempt) || 2))} 次）…`;
     if (canSeeText && live?.text) return '✍ 正在发言';
@@ -61,8 +67,8 @@
   }
 
   /** 推送地址（SSE）：与 view 共用同一套 after 游标语义 */
-  function streamUrl(gameId, token, after) {
-    return `/api/games/${gameId}/stream?token=${token}&after=${after}`;
+  function streamUrl(gameId, token, after, { displayDelta = false } = {}) {
+    return `/api/games/${gameId}/stream?token=${token}&after=${after}${displayDelta ? '&displayDelta=1' : ''}`;
   }
 
   /** SSE 帧解析：坏帧丢一帧、不中断整条流（两端原本各自 try/catch 一遍） */
@@ -96,16 +102,20 @@
     const ES = cfg.EventSource || (typeof EventSource !== 'undefined' ? EventSource : null);
     if (!ES) throw new Error('EventSource 不可用');
     const es = new ES(cfg.url);
+    const stream = { kind: cfg.kind, es, closed: false };
+    const current = () => !stream.closed && (!cfg.isCurrent || cfg.isCurrent());
     es.addEventListener('view', (ev) => {
+      if (!current()) return;
       cfg.onActivity();
       const frame = parseFrame(ev.data);
       if (!frame) return;
-      cfg.onFrame(cfg.kind, frame);
+      try { cfg.onFrame(cfg.kind, frame); }
+      catch (_) { cfg.onError(cfg.kind); } // A render-invalid frame must fall back, not strand a live-looking stream.
     });
-    es.addEventListener('ping', () => { cfg.onActivity(); });
-    es.addEventListener('end', () => { cfg.onEnd(); });
-    es.addEventListener('error', () => { if (es.readyState === 2) cfg.onError(cfg.kind); });
-    return { kind: cfg.kind, es };
+    es.addEventListener('ping', () => { if (current()) cfg.onActivity(); });
+    es.addEventListener('end', () => { if (current()) cfg.onEnd(); });
+    es.addEventListener('error', () => { if (current() && es.readyState === 2) cfg.onError(cfg.kind); });
+    return stream;
   }
 
   /**
@@ -116,6 +126,7 @@
   function stopStreams(state, keys) {
     for (const key of keys) {
       const st = state[key];
+      if (st) st.closed = true;
       if (st && st.es) { try { st.es.close(); } catch (_) { /* 已关闭/被回收：忽略 */ } }
       state[key] = null;
     }

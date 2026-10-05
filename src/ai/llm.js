@@ -11,6 +11,9 @@ const { scheduler: defaultScheduler, PRIORITY } = require('./scheduler');
 const { LlmFatalError } = require('../errors');
 const { parseApiKeys, perKeyChannels } = require('../config');
 const { requestScope, abortReason, deadlineError, withSignal, wait } = require('../request-scope');
+const { ProviderCapabilities } = require('./provider-capabilities');
+const requestWindow = require('./request-budget');
+const { estimateTokens } = require('./tokens');
 
 function buildEndpoint(baseUrl) {
   let u = String(baseUrl || '').trim().replace(/\/+$/, '');
@@ -44,22 +47,40 @@ function applyEffort(payload, model, effort) {
 // 思考模型的 reasoning 计入输出上限：截断时预算 ×4 连续放大，直到此硬上限
 const HARD_OUTPUT_CAP = 32768;
 
-// ---------- 流式支持级别（进程级自适应，避免整局失去流式能力） ----------
+// ---------- 支持级别按 endpoint + 实际模型 + 配置版本隔离，永不全局降级 ----------
 // 'usage'：stream + stream_options.include_usage（拿得到 token 用量）
 // 'plain'：stream 但不带 stream_options（用量改为估算）
 // 'off'  ：服务商不支持流式 → 退回非流式
-let streamMode = 'usage';
+const capabilities = new ProviderCapabilities();
 /** 测试用：重置自适应级别 */
-function resetStreamMode() { streamMode = 'usage'; }
-function currentStreamMode() { return streamMode; }
+function resetStreamMode() { capabilities.reset('stream'); }
+function currentStreamMode(cfg = {}, model = cfg.model) { return capabilities.current('stream', cfg, buildEndpoint(cfg.baseUrl), model); }
 
 // ---------- 结构化输出级别（同样自适应） ----------
 // 'json_schema'：服务商支持严格 Schema（target 用 enum 约束，非法目标在结构上就不可能）
 // 'json_object'：只保证是合法 JSON，语义约束仍靠提示词 + 事后校验
 // 'off'        ：服务商不支持 response_format → 纯提示词模式
-let structuredMode = 'json_schema';
-function resetStructuredMode() { structuredMode = 'json_schema'; }
-function currentStructuredMode() { return structuredMode; }
+function resetStructuredMode() { capabilities.reset('structured'); }
+function currentStructuredMode(cfg = {}, model = cfg.model) { return capabilities.current('structured', cfg, buildEndpoint(cfg.baseUrl), model); }
+
+/** Only parameter-specific evidence may disable a capability; invalid prompts/auth do not. */
+function rejectedFeature(text, useStream, rf) {
+  const business = parseBusinessError(text);
+  let parameter = '';
+  try { parameter = String(JSON.parse(text)?.error?.param || '').toLowerCase(); } catch (_) { /* Plain-text gateways. */ }
+  if (parameter) {
+    if (rf && /^(?:response_format|json_schema|json_object)(?:\.|$)/.test(parameter)) return 'structured';
+    if (useStream && /^stream(?:_options)?(?:\.|$)/.test(parameter)) return 'stream';
+    return null; // A message containing an echoed schema is not a schema rejection.
+  }
+  const message = String(business.message || text).toLowerCase();
+  if (rf && /response_format|json_schema|json_object/.test(message)) return 'structured';
+  if (useStream && /stream_options|\bstream\b|streaming/.test(message)) return 'stream';
+  // Legacy gateways report ONLY 1214 for an invalid parameter. With one optional feature,
+  // adaptation is unambiguous; with both features or any other message, fail closed.
+  if (business.code === '1214' && !business.message && !useStream && rf) return 'structured';
+  return null;
+}
 
 // ---------- 服务商错误分类：区分"等两秒重试"与"重试也没用" ----------
 // 瞬时限流 → 退避重试（1302 已达速率限制 / 1305 模型访问量过大）
@@ -183,32 +204,27 @@ function classifyFailure(status, text, headers) {
 }
 
 // ---------- 用量归一化 ----------
-function normalizeUsage(u) {
+function normalizeUsage(u, fallback = null, incomplete = false) {
   const usage = u || {};
-  return {
-    promptTokens: usage.prompt_tokens || 0,
-    cachedTokens: (usage.prompt_tokens_details && usage.prompt_tokens_details.cached_tokens) || 0,
-    completionTokens: usage.completion_tokens || 0,
-    estimated: false,
-  };
-}
-
-/** 中文为主文本的 token 估算（服务商未回流 usage 时兜底，标记 estimated 以便统计时甄别） */
-function estimateTokensOf(text) {
-  if (typeof text !== 'string') return 0;
-  return Math.ceil(text.length / 1.5);
-}
-function estimateUsage(messages, content, reasoning) {
-  let pt = 0;
-  for (const m of messages || []) {
-    const c = m && m.content;
-    if (typeof c === 'string') pt += estimateTokensOf(c);
-    else if (Array.isArray(c)) for (const part of c) pt += estimateTokensOf(part && part.text);
+  const raw = { promptTokens: usage.prompt_tokens, cachedTokens: usage.prompt_tokens_details?.cached_tokens, completionTokens: usage.completion_tokens };
+  const out = { sources: {}, estimated: false, incomplete };
+  for (const field of Object.keys(raw)) {
+    const value = raw[field];
+    const reported = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    out[field] = reported ? value : fallback?.[field] || 0;
+    out.sources[field] = reported ? 'provider' : fallback?.sources[field] || 'unknown';
+    if (out.sources[field] === 'estimated') out.estimated = true;
   }
+  // A failed/interrupted response is not a complete billing receipt, even if it
+  // reported partial tokens. Keep those tokens, and mark its remaining usage unknown.
+  return out;
+}
+function estimateUsage(messages, content, reasoning, responseFormat) {
   return {
-    promptTokens: pt,
+    promptTokens: requestWindow.messageTokens(messages) + requestWindow.schemaTokens(responseFormat),
     cachedTokens: 0,
-    completionTokens: estimateTokensOf(content) + estimateTokensOf(reasoning),
+    completionTokens: estimateTokens(content) + estimateTokens(reasoning),
+    sources: { promptTokens: 'estimated', cachedTokens: 'unknown', completionTokens: 'estimated' },
     estimated: true,
   };
 }
@@ -224,7 +240,7 @@ function finalizeReasoning(raw) {
  *   （服务端可能延迟冲刷响应头，那样会把首字延迟算成 0）
  * 返回 {content, reasoning, usage, finishReason, ttftMs, error}
  */
-async function consumeSse(res, onDelta, startedAt, signal) {
+async function consumeSse(res, onDelta, startedAt, signal, onUsage) {
   const reader = res.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buf = '';
@@ -253,8 +269,8 @@ async function consumeSse(res, onDelta, startedAt, signal) {
       if (!data) continue;
       let j;
       try { j = JSON.parse(data); } catch (_) { continue; }
+      if (j.usage) { usage = j.usage; if (onUsage) onUsage(usage); }
       if (j.error) { errorPayload = j.error; continue; }
-      if (j.usage) usage = j.usage;
       const ch = j.choices && j.choices[0];
       if (!ch) continue;
       if (ch.finish_reason) finishReason = ch.finish_reason;
@@ -288,20 +304,21 @@ async function consumeSse(res, onDelta, startedAt, signal) {
  *   - stream：强制开关流式（缺省 cfg.stream !== false）
  *   - hardCap：思考耗尽时"预算翻倍"的上限（缺省 32768）；不设它则 maxTokens 形同虚设
  *   - responseFormat：结构化输出约束（schemas.schemaFor 产出）；是否真正下发由
- *     cfg.structuredOutput 与进程级自适应级别决定
+ *     cfg.structuredOutput 与本 endpoint/model/config 的自适应级别决定
  * @returns {content, reasoning, usage, latencyMs, ttftMs, attempts, streamed}
  */
-async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTokens, model, timeoutMs: callTimeoutMs, signal, deadlineAt, requestBudget, retries, priority, scheduler: sched, onDelta, onStart, onStatus, stream, hardCap, responseFormat } = {}) {
+async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTokens, model, timeoutMs: callTimeoutMs, signal, deadlineAt, requestBudget, contextBudget, retries, priority, scheduler: sched, onDelta, onStart, onStatus, stream, hardCap, responseFormat, accounting } = {}) {
   const endpoint = buildEndpoint(cfg.baseUrl);
   // 分层模型（A2）：调用方可为快速任务指定更小的模型，缺省回落 cfg.model
   const useModel = model || cfg.model;
+  const capability = capabilities.acquire(cfg, endpoint, useModel);
   const maxRetries = retries != null ? retries : cfg.retries != null ? cfg.retries : 3;
   // 分任务软超时（A3）：调用方可按任务压死上限。360s 的 cfg.timeoutMs 只作兜底 ——
   // 过去的用法是"所有任务都可能等 6 分钟"，一次卡住的发言就能让整局看起来死掉。
   const timeoutMs = Number(callTimeoutMs) > 0 ? Number(callTimeoutMs) : (cfg.timeoutMs || 120000);
   const baseMaxTokens = maxTokens || cfg.maxTokens || 16000;
   // 预算翻倍的硬上限：调用方可按任务档位压低（结构化决策不需要 32k 的思考空间）
-  const escalationCap = Number(hardCap) > 0 ? Math.max(Number(hardCap), baseMaxTokens) : HARD_OUTPUT_CAP;
+  let escalationCap = Number(hardCap) > 0 ? Math.max(Number(hardCap), baseMaxTokens) : HARD_OUTPUT_CAP;
   if (signal && signal.aborted) {
     const err = new Error('对局已终止，请求未发出');
     err.aborted = true;
@@ -331,6 +348,16 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
   const structPolicy = cfg.structuredOutput || 'auto';
   const structForced = structPolicy === 'json_schema';
   const structEnabled = structPolicy !== 'off' && !!responseFormat;
+  // A call-level limit may tighten the device limit, never enlarge it. Guard ALL call
+  // types, including reflection/lessons/diagnostics, before queueing or sending anything.
+  const windows = [cfg.contextBudget, contextBudget].map(Number).filter(value => Number.isFinite(value) && value > 0);
+  const window = windows.length ? Math.min(...windows) : Infinity;
+  if (Number.isFinite(window)) {
+    const input = requestWindow.messageTokens(messages) + requestWindow.schemaTokens(structEnabled ? responseFormat : null);
+    const room = Math.floor(window - input - requestWindow.safetyTokens(window));
+    if (baseMaxTokens > room) throw requestWindow.contextBudgetError();
+    escalationCap = Math.min(escalationCap, room);
+  }
   const lane = sched || defaultScheduler;
   const label = meta.label || 'chat';
   // Key 池（keypool）：调度器给每个在途任务分配一把 Key（slot = Key 序号），
@@ -378,6 +405,8 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
     // 那是协议适配而非失败重试，否则 retries:0 的用户会直接失败而不是优雅降级。
     let streamDown = 0;
     let structDown = 0;
+    let physicalAttempts = 0;
+    let fallbackNext = false;
     while (attempts <= maxRetries) {
       scope.check();
       if (requestBudget && requestBudget.remaining <= 0) {
@@ -388,23 +417,45 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
       const attemptDeadline = Math.min(Date.now() + timeoutMs, Number(deadlineAt) || Infinity);
       const attemptScope = requestScope({signal:scope.signal, deadlineAt:attemptDeadline});
       const t0 = Date.now();
-      let useStream = wantStream && streamMode !== 'off';
+      const sentStreamMode = capability.stream;
+      // Forced schema really is forced, even after an earlier auto-mode downgrade.
+      const sentStructuredMode = structForced ? 'json_schema' : capability.structured;
+      let useStream = wantStream && sentStreamMode !== 'off';
+      let requestId = null, httpStatus = null, rawUsage = null, rf = null;
+      let observedContent = '', observedReasoning = '', resultUsage = null, succeeded = false, failureCode = 'LLM_REQUEST_FAILED';
+      let settled = false;
+      const settle = () => {
+        if (requestId === null || settled) return;
+        const partial = observedContent || observedReasoning ? estimateUsage(messages, observedContent, observedReasoning, rf) : null;
+        accounting.settle(requestId, {
+          status: succeeded ? 'success' : attemptScope.signal.aborted || scope.signal.aborted ? 'cancelled' : 'failed',
+          usage: resultUsage || normalizeUsage(rawUsage, partial, true), httpStatus,
+          errorCode: succeeded ? null : failureCode,
+        });
+        settled = true;
+      };
       try {
         const payload = { ...body, max_tokens: tokenBudget };
         // 降档后按调用级覆盖 effort（body 里的 reasoning_effort 是初始档位）
         applyEffort(payload, useModel, curEffort);
         if (useStream) {
           payload.stream = true;
-          if (streamMode === 'usage') payload.stream_options = { include_usage: true };
+          if (sentStreamMode === 'usage') payload.stream_options = { include_usage: true };
         }
         // 结构化输出：按当前自适应级别下发（json_object 级别只保证"是合法 JSON"）
-        let rf = null;
-        if (structEnabled && structuredMode !== 'off') {
-          rf = structuredMode === 'json_object' ? { type: 'json_object' } : responseFormat;
+        if (structEnabled && sentStructuredMode !== 'off') {
+          rf = sentStructuredMode === 'json_object' ? { type: 'json_object' } : responseFormat;
           payload.response_format = rf;
         }
-        if (requestBudget) requestBudget.remaining--;
-        const res = await attemptScope.run(fetch(endpoint, {
+        const serialized = JSON.stringify(payload);
+        const res = await attemptScope.run(() => {
+          requestId = accounting?.begin({ seat: meta.seat, retry: physicalAttempts > 0 || !!meta.retry, protocolFallback: fallbackNext }) ?? null;
+          // A durable reservation may involve slow IO. Recheck BEFORE creating fetch.
+          attemptScope.check();
+          if (requestId !== null) accounting.sent(requestId);
+          if (requestBudget) requestBudget.remaining--;
+          physicalAttempts++; fallbackNext = false;
+          return fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -415,35 +466,39 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
             //   ② 复用连接已死（ECONNRESET/EPIPE）时**不退避、立刻重试**，并把次数记进遥测。
             ...(cfg.keepAlive === false ? { Connection: 'close' } : {}),
           },
-          body: JSON.stringify(payload),
+          body: serialized,
           signal: attemptScope.signal,
-        }));
+          });
+        });
+        httpStatus = res.status;
         if (!res.ok) {
           const text = await attemptScope.run(res.text());
+          try { rawUsage = completionBody(JSON.parse(text))?.usage || null; } catch (_) { /* No billing receipt in a non-JSON error. */ }
+          const rejection = (res.status === 400 || res.status === 422) ? rejectedFeature(text, useStream, rf) : null;
           // 服务商不支持流式参数：自适应降级后重试一次，避免整局失去流式能力
-          if (useStream && (res.status === 400 || res.status === 422) && streamMode !== 'off' && streamDown < 2) {
+          if (rejection === 'stream' && useStream && streamDown < 2) {
             streamDown++;
             attempts--; // 降级不消耗重试预算
-            const next = streamMode === 'usage' ? 'plain' : 'off';
-            streamMode = next;
+            const next = capabilities.downgrade(capability, 'stream', sentStreamMode);
             if (logger) {
               logger.warn('llm', `${label} 流式请求被拒（HTTP ${res.status}）→ 降级为${next === 'off' ? '非流式' : '不带 stream_options 的流式'}并重试`, { task: meta.task, seat: meta.seat });
             }
             const derr = new Error(`流式不可用，降级重试（HTTP ${res.status}）`);
+            derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
             derr.retryable = true;
             derr.noBackoff = true;
             throw derr;
           }
           // 服务商不支持该结构化输出级别：json_schema → json_object → off 逐级降级
-          if (rf && (res.status === 400 || res.status === 422) && !structForced && structuredMode !== 'off' && structDown < 2) {
+          if (rejection === 'structured' && rf && !structForced && structDown < 2) {
             structDown++;
             attempts--; // 降级不消耗重试预算
-            const next = structuredMode === 'json_schema' ? 'json_object' : 'off';
-            structuredMode = next;
+            const next = capabilities.downgrade(capability, 'structured', sentStructuredMode);
             if (logger) {
-              logger.warn('llm', `${label} 结构化输出被拒（HTTP ${res.status}）→ 全局降级为 ${next === 'off' ? '纯提示词模式' : 'json_object'}并重试`, { task: meta.task, seat: meta.seat });
+              logger.warn('llm', `${label} 结构化输出被拒（HTTP ${res.status}）→ 此模型降级为 ${next === 'off' ? '纯提示词模式' : 'json_object'}并重试`, { task: meta.task, seat: meta.seat });
             }
             const derr = new Error(`结构化输出级别不可用，降级重试（HTTP ${res.status}）`);
+            derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
             derr.retryable = true;
             derr.noBackoff = true;
             throw derr;
@@ -474,6 +529,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           const ctype = String(res.headers.get('content-type') || '').toLowerCase();
           if (ctype.includes('application/json')) {
             const data = completionBody(await attemptScope.run(res.json()));
+            rawUsage = data?.usage || null;
             const cls = classifyFailure(res.status, JSON.stringify(data || {}), res.headers);
             if (data && (data.error || data.code)) {
               if (cls.fatal) {
@@ -488,7 +544,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
               berr.rateLimited = !!cls.rateLimited;
               throw berr;
             }
-            streamMode = 'off';
+            capabilities.downgrade(capability, 'stream', 'plain');
             useStream = false;
             jsonData = data;
             if (logger) logger.warn('llm', `${label} 流式请求收到 JSON 而非 SSE → 直接读取已有回复，后续使用非流式`);
@@ -497,11 +553,12 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
 
         // ---- 流式 / 非流式两条路径，统一产出 content / reasoning / usage / finishReason ----
         if (useStream && (!res.body || typeof res.body.getReader !== 'function')) {
-          // 网关/代理把响应体改造过，读不到流：全局退回非流式（只发生一次）
-          streamMode = 'off';
+          // 网关/代理把响应体改造过，读不到流：仅此模型退回非流式。
+          capabilities.downgrade(capability, 'stream', 'plain');
           attempts--; // 协议降级不消耗重试预算
-          if (logger) logger.warn('llm', `${label} 响应无可读流（可能被网关改造）→ 全局退回非流式`);
+          if (logger) logger.warn('llm', `${label} 响应无可读流（可能被网关改造）→ 此模型退回非流式`);
           const derr = new Error('响应不支持流式读取，退回非流式重试');
+          derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
           derr.retryable = true;
           derr.noBackoff = true;
           throw derr;
@@ -512,7 +569,10 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
         let finishReason = null;
         let ttftMs = null;
         if (useStream) {
-          const s = await consumeSse(res, onDelta, t0, attemptScope.signal);
+          const s = await consumeSse(res, delta => {
+            observedContent += delta.content; observedReasoning += delta.reasoning;
+            if (onDelta) onDelta(delta);
+          }, t0, attemptScope.signal, value => { rawUsage = value; });
           if (s.error) {
             const cls = classifyFailure(res.status, JSON.stringify({ error: s.error }), res.headers);
             if (cls.fatal) throw new LlmFatalError(cls);
@@ -529,6 +589,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           ttftMs = s.ttftMs;
         } else {
           const data = jsonData !== undefined ? jsonData : completionBody(await attemptScope.run(res.json()));
+          rawUsage = data?.usage || null;
           // 有的服务商把限流/配额错误放在 HTTP 200 的响应体里：同样按业务码处置
           if (data && data.error) {
             const cls = classifyFailure(res.status, JSON.stringify(data), res.headers);
@@ -549,6 +610,8 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           finishReason = choice && choice.finish_reason;
           usage = data.usage;
         }
+        observedContent = typeof content === 'string' ? content : '';
+        observedReasoning = reasoning; rawUsage = usage || rawUsage;
 
         // 服务商返回成功但没有可用回复 → 明确报错并记录可诊断信息
         if (typeof content !== 'string' || !content.trim()) {
@@ -578,6 +641,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           }
           if (finishReason === 'length') {
             const err = new Error(`已达最大输出预算 ${tokenBudget} 仍被思考耗尽（模型无法收敛到答案），请调大 max_tokens 或更换模型`);
+            err.code = 'LLM_OUTPUT_LIMIT';
             err.retryable = false;
             throw err;
           }
@@ -588,25 +652,27 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
 
         // 用量：流式且服务商未回流 usage 时估算兜底（只告警一次，避免刷屏）
         if (!usage) {
-          usage = estimateUsage(messages, content, reasoning);
           if (!usageEstimatedWarned && logger) {
             usageEstimatedWarned = true;
             logger.warn('llm', `${label} 流式响应未返回 token 用量 → 本局改用估算值（统计仅供参考）`);
           }
-        } else {
-          usage = normalizeUsage(usage);
         }
+        usage = normalizeUsage(usage, estimateUsage(messages, content, reasoning, rf));
+        resultUsage = usage;
 
         // 调用总耗时：从请求发出到本次回复完整拿到（流式 = 流读完），
         // 这样上帝面板的耗时统计里流式与非流式口径一致。
         const latencyMs = Date.now() - t0;
         const out = {
           content,
+          finishReason,
           reasoning: finalizeReasoning(reasoning),
           usage,
           latencyMs,
           ttftMs,
           attempts,
+          physicalAttempts,
+          structuredLevel: rf?.type || 'off',
           streamed: useStream,
           downgraded, // A3：这次调用是否发生过"降档重试"（上帝面板/遥测用）
         };
@@ -617,8 +683,12 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
         }
         // 成功反馈给调度器：只有"该 Key 泳道跑满时连续成功"才会加档（见 scheduler.noteSuccess）
         lane.noteSuccess(slot);
+        succeeded = true;
         return out;
       } catch (err) {
+        const code = scope.signal.reason?.code || attemptScope.signal.reason?.code || err.code;
+        failureCode = /^LLM_[A-Z_0-9]{1,40}$/.test(code || '') ? code : 'LLM_REQUEST_FAILED';
+        settle(); // Settle before backoff: cancelling the wait must not rewrite an HTTP failure.
         if (scope.signal.aborted) throw abortReason(scope.signal);
         // 同一截止时间的两个 timer 触发顺序不保证；不能把总截止误认成可再试的单次软超时。
         if (Number.isFinite(deadlineAt) && (Date.now() >= deadlineAt || (attemptScope.signal.aborted && attemptDeadline === deadlineAt))) throw deadlineError();
@@ -667,6 +737,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           if (waitMs > 0) await wait(waitMs, scope.signal);
         }
       } finally {
+        settle();
         attemptScope.close();
       }
     }
@@ -678,17 +749,23 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
 }
 
 /** 测试连通性（设置页"测试连接"）：要求模型真实返回非空内容才算成功 */
-async function testConnection(cfg, logger) {
+async function testConnection(cfg, logger, { signal, deadlineAt, scheduler } = {}) {
   const t0 = Date.now();
   try {
-    const out = await chatCompletion({ ...cfg, maxTokens: Math.max(cfg.maxTokens || 8000, 1000), temperature: 0, retries: 0 },
-      [{ role: 'user', content: '请原样回复四个字：连接成功' }], { logger, meta: { label: '连接测试' }, stream: false });
+    const out = await chatCompletion({ ...cfg, temperature: 0, retries: 0 },
+      [{ role: 'user', content: 'Reply exactly: Connected.' }], { logger, meta: { label: '连接测试' }, stream: false,
+        signal, deadlineAt, scheduler, effort: 'low', maxTokens: 1024, hardCap: 1024, requestBudget: { remaining: 1 } });
     const reply = (out.content || '').trim();
     if (!reply) {
       return { ok: false, latencyMs: Date.now() - t0, error: '接口返回了空内容：base_url/model/apiKey 很可能配置不对' };
     }
     return { ok: true, latencyMs: Date.now() - t0, reply: reply.slice(0, 50), usage: out.usage };
   } catch (err) {
+    if (signal?.aborted || err.code === 'LLM_DEADLINE') throw err;
+    if (err.code === 'LLM_OUTPUT_LIMIT') return { ok: false, latencyMs: Date.now() - t0,
+      errorCode: 'MODEL_TEST_OUTPUT_LIMIT', error: 'The provider responded, but the bounded diagnostic produced no usable reply.' };
+    if (err.code === 'LLM_CONTEXT_BUDGET') return { ok: false, latencyMs: Date.now() - t0,
+      errorCode: 'MODEL_CONTEXT_BUDGET', error: 'The local context budget is too small. No provider request was sent.' };
     return { ok: false, latencyMs: Date.now() - t0, error: String(err.message || err).slice(0, 500) };
   }
 }

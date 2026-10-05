@@ -1,10 +1,10 @@
 /**
- * m3-wizard.test.js —— 三步开局的**状态机**（M3；计划书 §8.2 `:245`-`:268`、§11 U02/U03/U04）
+ * m3-wizard.test.js —— 四步开局的**状态机**（复用 M3 的模式、草稿与锁护栏）
  *
  * 本文件只测 `web/shared/setup-wizard.js` 这一层（双端复用的纯逻辑），真页面由
  * `scripts/ui-check.js` 的 M3 段验收。覆盖施工任务书 §2.2 的 B1～B9：
  *   B1 新草稿默认试玩 / B2 恢复保持原模式不静默切换 / B3 草稿不含密钥
- *   B4 切档不继承 / B5 后退保留内容 / B6 第三步之前零建局
+ *   B4 切档不继承 / B5 后退保留内容 / B6 确认之前零建局
  *   B7 提交冻结档案与全部参数 + 单次提交锁（连点只建一局）
  *   B8 建局结果不明时**先查询**已有对局，禁止盲目重建
  *   B9 缺 Key / 绑定失效 / 板子非法 ⇒ 具体原因 + 修复入口，**不得静默降级为试玩**
@@ -15,6 +15,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const W = require('../web/shared/setup-wizard');
+const receipt = (p, gameId) => ({ gameId, godToken: 'fixture-god', ownerProfileId: p.profileId, mock: p.mode === 'mock', contentLocale: p.contentLocale });
 
 /** 内存版会话存储（只实现共享模块用到的三个方法） */
 function store(init) {
@@ -71,7 +72,7 @@ test('§0 陷阱防线：两轴取值域不许互相串（混用要响亮报错�
   assert.strictEqual(W.assertAxes({ mode: 'watch', participation: 'play' }).ok, false);
 });
 
-test('B6：前两步零建局 —— set/next/back 期间 create 一次都不能被调用；第三步之前 commit 也必须拒绝', async () => {
+test('B6：确认前零建局 —— set/next/back 期间 create 一次都不能被调用；第四步之前 commit 也必须拒绝', async () => {
   let created = 0;
   const w = mk();
   const deps = {
@@ -84,14 +85,18 @@ test('B6：前两步零建局 —— set/next/back 期间 create 一次都不能
   assert.strictEqual(created, 0, '第 1→2 步之间绝不建局');
   const early = await w.commit(deps);
   assert.strictEqual(early.allowed, false, '第 2 步提交必须被拦住');
-  assert.match(early.reason, /三步|第 ?2 ?步/);
+  assert.match(early.reason, /第 ?2 ?步/);
   assert.strictEqual(created, 0, '被拦的提交不得产生任何建局请求');
   w.next();                       // → 第 3 步
   assert.strictEqual(w.step, 3);
   assert.strictEqual(created, 0, '走到第 3 步本身也不建局（要等用户按确认）');
+  assert.strictEqual((await w.commit(deps)).errorCode, 'STEP_REQUIRED', '参与页仍不能创建对局');
+  w.next();
+  assert.strictEqual(w.step, 4);
+  assert.strictEqual(w.stepId, 'confirm');
 });
 
-test('B5：后退保留内容（三步间前后移动都不丢输入），且草案按档案落会话存储', () => {
+test('B5：后退保留内容（四步间前后移动都不丢输入），且草案按档案落存储', () => {
   const ss = store();
   const w = W.createWizard({ storage: ss, profileId: 'profile-A', board: BOARD, ownerNickname: '甲' });
   w.set({ mySeat: 7, seatStrategy: 'random' });
@@ -124,14 +129,14 @@ test('B3/B4：草稿按档案隔离、切档不继承；序列化结果里没有
 test('B7：提交冻结档案与全部参数 —— 冻结后"当前档案"再变也不影响这次建局的 owner；参数取冻结快照', async () => {
   let seen = null;
   const w = mk({ profileId: 'frozen-id', ownerNickname: '冻结时的昵称' });
-  w.set({ mySeat: 5 }).next().set({ participation: 'watch' }).next();
+  w.set({ mySeat: 5 }).next().set({ participation: 'watch' }).next().next();
   // 模拟"提交那一刻之后，用户切了档 / 改了昵称"：内部快照必须不受影响
   const mutable = { profileId: 'frozen-id', nickname: '冻结时的昵称' };
   const frozen = w.freeze({ ownerNickname: mutable.nickname });
   mutable.profileId = 'someone-else';
   mutable.nickname = '换了的昵称';
   const res = await w.commit({
-    create: async (payload) => { seen = payload; return { gameId: 'g-1' }; },
+    create: async (payload) => { seen = payload; return receipt(payload, 'g-1'); },
     queryExisting: async () => ({ rows: [] }),
     hasApiKey: true, bindingValid: true, boardValid: true,
   });
@@ -149,39 +154,44 @@ test('B7：提交冻结档案与全部参数 —— 冻结后"当前档案"再�
 test('B7：单次提交锁 —— 连点只建一局（第二次立即失败，不产生第二个请求）', async () => {
   let created = 0;
   const w = mk();
-  w.next().next();
+  w.goTo(4);
   const deps = {
-    create: async () => { created++; await new Promise((r) => setTimeout(r, 20)); return { gameId: 'g-1' }; },
+    create: async p => { created++; await new Promise((r) => setTimeout(r, 20)); return receipt(p, 'g-1'); },
     queryExisting: async () => ({ rows: [] }),
     hasApiKey: true, bindingValid: true, boardValid: true,
   };
   const [r1, r2, r3] = await Promise.all([w.commit(deps), w.commit(deps), w.commit(deps)]);
   assert.strictEqual(created, 1, '连点三次只能有一次建局请求');
   assert.strictEqual([r1, r2, r3].filter((r) => r.allowed).length, 1, '只允许一次提交成功');
-  assert.match([r1, r2, r3].find((r) => !r.allowed).reason, /提交中|已提交|重复/);
+  assert.strictEqual([r1, r2, r3].find((r) => !r.allowed).errorCode, 'CREATE_BUSY');
   assert.strictEqual(w.submitLock.locked, true, '提交成功后锁保持（单次提交）');
 });
 
 test('B8：建局结果不明 ⇒ 先查询已有对局，绝不盲目重建', async () => {
   let created = 0; let queried = 0;
   const w = mk();
-  w.next().next();
+  w.goTo(4);
   const res = await w.commit({
     create: async () => { created++; throw new Error('socket hang up'); },
-    queryExisting: async () => { queried++; return { rows: [{ id: 'g-exists', ownerProfileId: 'profile-A' }] }; },
+    queryExisting: async p => { queried++; return { requestId: p.requestId, ownerProfileId: p.profileId, state: 'created', receipt: receipt(p, 'g-exists') }; },
     hasApiKey: true, bindingValid: true, boardValid: true,
   });
   assert.strictEqual(created, 1, '只发一次建局请求');
   assert.strictEqual(queried, 1, '结果不明时必须去查一次已有对局');
   assert.strictEqual(res.allowed, false);
   assert.strictEqual(res.unknown, true, '要如实标记"结果不明"');
-  assert.strictEqual(res.existing.rows[0].id, 'g-exists', '查到的已有对局要交回上层（由用户确认继续）');
-  assert.strictEqual(w.submitLock.locked, false, '结果不明要放开锁，允许用户确认后重试');
+  assert.strictEqual(res.existing.receipt.gameId, 'g-exists', '精确匹配请求的原局要交回上层（由用户确认继续）');
+  assert.strictEqual(w.submitLock.locked, true, '结果不明仍持锁，普通点击不能重建');
+  assert.strictEqual((await w.commit({ create: async () => { created++; return { gameId: 'duplicate' }; } })).unknown, true);
+  assert.strictEqual(created, 1);
+  assert.strictEqual(w.acknowledgeUnknown(), false);
+  assert.strictEqual(w.acknowledgeUnknown({ explicit: true }), false);
+  assert.strictEqual(w.submitLock.locked, true, '找到原局也不能解除锁再造另一局');
 });
 
 test('B9：缺 Key / 绑定失效 / 板子非法 ⇒ 具体原因 + 修复入口，且 mode 永远是请求的那个', async () => {
   const w = mk({ existingMode: 'real' });
-  w.next().next();
+  w.goTo(4);
   const noKey = await w.commit({ create: async () => ({ gameId: 'x' }), queryExisting: async () => ({}), hasApiKey: false, bindingValid: true, boardValid: true });
   assert.strictEqual(noKey.allowed, false);
   assert.strictEqual(noKey.fix, 'settings', '缺 Key 要指向设置里的修复入口');
@@ -189,20 +199,20 @@ test('B9：缺 Key / 绑定失效 / 板子非法 ⇒ 具体原因 + 修复入口
   assert.match(noKey.reason, /Key/);
 
   const w2 = mk({ existingMode: 'real' });
-  w2.next().next();
+  w2.goTo(4);
   const badBind = await w2.commit({ create: async () => ({ gameId: 'x' }), queryExisting: async () => ({}), hasApiKey: true, bindingValid: false, boardValid: true });
   assert.strictEqual(badBind.fix, 'settings');
   assert.strictEqual(badBind.mode, 'real');
 
   const w3 = mk();
-  w3.next().next();
+  w3.goTo(4);
   const badBoard = await w3.commit({ create: async () => ({ gameId: 'x' }), queryExisting: async () => ({}), hasApiKey: true, bindingValid: true, boardValid: false, boardReason: '狼人 4 人超过 12 人板的上限' });
   assert.strictEqual(badBoard.allowed, false);
   assert.strictEqual(badBoard.fix, 'board');
   assert.match(badBoard.reason, /狼人 4 人/);
 });
 
-test('第三步汇总：档案 / 板子 / 人数 / 座位策略 / 试玩或真实 / 模型配置状态 六项都要在', () => {
+test('第四步汇总：档案 / 板子 / 人数 / 座位策略 / 试玩或真实 / 模型配置状态 六项都要在', () => {
   const w = mk({ existingMode: 'real' });
   w.set({ playerCount: 12, seatStrategy: 'random', mySeat: 3 });
   const rows = W.summarize(w.snapshot(), { hasApiKey: true, bindingValid: false });

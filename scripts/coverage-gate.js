@@ -62,6 +62,9 @@ const main = () => {
   const fail = /^# fail (\d+)/m.exec(out) || /^ℹ fail (\d+)/m.exec(out);
   if (fail && Number(fail[1]) > 0) {
     console.error(`✖ 有 ${fail[1]} 项测试失败，门禁不通过`);
+    // Report test names only, not assertion payloads (which can include user/model data).
+    const names = out.split(/\r?\n/).filter(line => /^✖ .*\(\d|^not ok \d+ - /.test(line));
+    console.error(names.join('\n').slice(0, 5000));
     process.exit(1);
   }
 

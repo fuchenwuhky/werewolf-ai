@@ -36,10 +36,10 @@
     if (source === OTHER_WINDOW) {
       return {
         action: 'defer',
-        reason: '另一个窗口切换了当前档案：本窗口未保存的草稿已保留，仍归原档案。',
+        reason: global.I18N ? global.I18N.t('switch.defer') : '另一个窗口切换了当前档案：本窗口未保存的草稿已保留，仍归原档案。',
       };
     }
-    return { action: 'confirm', reason: '本窗口还有未保存的资料或笔记，切换档案前需要确认。' };
+    return { action: 'confirm', reason: global.I18N ? global.I18N.t('switch.confirm') : '本窗口还有未保存的资料或笔记，切换档案前需要确认。' };
   }
 
   /**
@@ -54,9 +54,10 @@
     const n = Number((input && input.unfinished) || 0);
     const usable = Number((input && input.usableCount) || 0);
     if (n > 0) {
+      if (global.I18N) return global.I18N.t('switch.unfinished', { n });
       return `该档案还有 ${n} 局未结束的对局，不能归档或删除（不会替你终止它们：请先回到该档案结束或显式终止对局）`;
     }
-    if (usable <= 1) return '最后一个可用档案不能归档（可先新建一个）';
+    if (usable <= 1) return global.I18N ? global.I18N.t('switch.last') : '最后一个可用档案不能归档（可先新建一个）';
     return null;
   }
 

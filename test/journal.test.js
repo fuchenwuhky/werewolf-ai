@@ -47,7 +47,7 @@ test('key：重试（带 _retryNote）必须换 key —— 否则 journal 会把
   assert.strictEqual(keyOf({ ...BASE_KEY, variant: '你上一次的输出不合法（发言内容不能为空）' }), retry, '同一条提示词的重试要稳定');
 });
 
-test('key：PROMPT_VERSION 参与哈希（模板结构性变更后可整体失效）', () => {
+test('key：PROMPT_VERSION 是稳定的旧键家族，不作为整局历史失效开关', () => {
   assert.ok(PROMPT_VERSION && typeof PROMPT_VERSION === 'string');
 });
 
@@ -105,10 +105,10 @@ test('开关：enabled=false 时既不写也不命中（便于对照实验）', 
   assert.strictEqual(fs.existsSync(path.join(dir, 'g1.jsonl')), false, '关闭时不应产生文件');
 });
 
-test('清理：按数量与天数双重上限删除（journal 只是缓存）', (t) => {
+test('清理：仅显式可丢弃候选按数量与天数上限删除', (t) => {
   const dir = tmpdir(t);
   const j = new DecisionJournal(dir, { enabled: true });
-  for (let i = 0; i < 5; i++) j.record('g' + i, 'k', { payload: { text: String(i) } });
+  for (let i = 0; i < 5; i++) j.record('g' + i, 'k', { payload: { text: String(i) }, disposable: true });
   // 把其中两个的 mtime 改老
   const old = Date.now() - 30 * 24 * 3600 * 1000;
   for (const f of ['g3.jsonl', 'g4.jsonl']) fs.utimesSync(path.join(dir, f), old / 1000, old / 1000);
@@ -149,7 +149,7 @@ test('随机源：状态进锚点快照并被恢复（否则重放必然错位�
  * 造一个"真 Agent + 假 LLM"的装置：假 LLM 先让 mock 智能体算出**合法**答案再回给真 Agent，
  * 于是真 Agent 的 journal 生效、引擎校验全部通过、对局能走完，同时调用次数与 token 完全可控。
  */
-function makeHarness(journal, seed) {
+function makeHarness(journal, seed, { reasoning = false } = {}) {
   const board = { wolf: 2, wolfking: 1, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 5 };
   const players = Array.from({ length: 12 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
   const calls = { total: 0, byTask: {}, promptTokens: 0, completionTokens: 0 };
@@ -174,7 +174,8 @@ function makeHarness(journal, seed) {
     if (/反思$/.test(task)) return { content: JSON.stringify({ summary: '纪要', suspicion: {} }), usage };
     const p = pending.get(opts.meta.seat);
     const answer = p ? await p.mockAgent.decide(p.req) : null;
-    return { content: JSON.stringify(answer == null ? {} : answer), usage };
+    if (answer && ['speech', 'sheriff_speech', 'pk_speech', 'lastwords'].includes(task)) Object.assign(answer, { intent: 'question', evidenceIds: [] });
+    return { content: JSON.stringify(answer == null ? {} : answer), usage, reasoning: reasoning ? `PRIVATE_SEAT_${opts.meta.seat}_CALL_${calls.total}` : '' };
   };
   const newGame = (id) => new Game({ id, board, players, seed, stepPauseMs: 1, logger: silentLogger, agentFactory });
   return { calls, agentFactory, newGame, restore: () => { llm.chatCompletion = origFetch; } };
@@ -222,6 +223,26 @@ test('验收：从锚点恢复重放整个阶段，重复 LLM 调用 = 0、token
   } finally {
     h.restore();
   }
+});
+
+test('验收：服务重启并升级提示词后，封存整局行动与诊断重放，零新调用且正文/胜负一致', async t => {
+  const dir = tmpdir(t), journal = new DecisionJournal(dir), h = makeHarness(journal, 1234, { reasoning: true });
+  try {
+    const g = h.newGame('restart-upgrade'); let anchor;
+    const mark = g.markAnchor.bind(g); g.markAnchor = phase => { const a = mark(phase); anchor ||= a; return a; };
+    await runGame(g); const before = h.calls.total;
+    const restarted = new DecisionJournal(dir), agentFactory = (player, game) => {
+      const agent = h.agentFactory(player, game); agent.journal = restarted;
+      agent.messages[0].content += '\nUPGRADED_SYSTEM_PROMPT'; return agent;
+    };
+    const restored = Game.fromJSON(structuredClone(anchor), { logger: silentLogger, stepPauseMs: 1, agentFactory });
+    for (const [seat, state] of Object.entries(anchor.agentStates || {})) restored.restoreAgentState(Number(seat), state);
+    await runGame(restored, { resumeFrom: anchor.nextPhase });
+    const body = game => game.events.map(({ ts, ...event }) => event);
+    assert.strictEqual(h.calls.total, before); assert.deepStrictEqual(body(restored), body(g)); assert.strictEqual(restored.winner, g.winner);
+    assert.ok(restored.events.some(e => e.type === 'ai_reasoning')); assert.ok(restarted.stats.hits > 10);
+    assert.ok(restored.visibleEvents(1, 0).every(e => !JSON.stringify(e).includes('PRIVATE_SEAT_')));
+  } finally { h.restore(); }
 });
 
 // ---------- 回归：本轮查出的三个真实 bug ----------

@@ -29,6 +29,7 @@
   /** 与 `src/profiles/transfer.js:17` 的 MAX_BYTES 同值（20MiB）：浏览器侧只用于**预检提示**，
    *  真正的强制点仍在服务端，这里绝不替代服务端校验。 */
   const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
+  const tr = (key, vars, fallback) => global.I18N ? global.I18N.t(key, vars) : fallback;
 
   /** 任意错误 → 单行、限长的字符串（不留换行，不留超长报文）。 */
   function sanitizeError(err) {
@@ -97,17 +98,22 @@
   function formatOutcome(outcome) {
     const o = normalizeResult(outcome);
     if (o.status === 'started') {
-      return '已发起下载 —— 浏览器无法确认文件是否已保存，请到浏览器的下载目录确认。';
+      return tr('transfer.started', null, '已发起下载 —— 浏览器无法确认文件是否已保存，请到浏览器的下载目录确认。');
     }
-    if (o.status === 'saved') return `已保存到：${o.path}`;
-    if (o.status === 'cancelled') return '已取消导出（没有写入任何文件）。';
-    return `导出失败：${o.error}`;
+    if (o.status === 'saved') {
+      const path = global.I18N?.getLang() === 'en' && /\p{Script=Han}/u.test(o.path)
+        ? global.I18N.t('transfer.selectedLocation') : o.path;
+      return tr('transfer.saved', { path }, `已保存到：${o.path}`);
+    }
+    if (o.status === 'cancelled') return tr('transfer.cancelled', null, '已取消导出（没有写入任何文件）。');
+    const error = global.I18N ? global.I18N.displayText(o.error, 'common.unknownError') : o.error;
+    return tr('transfer.failed', { error }, `导出失败：${o.error}`);
   }
 
   /** 人类可读的字节数（用于预览里的"包大小"）。 */
   function humanBytes(n) {
     const b = Number(n);
-    if (!Number.isFinite(b) || b < 0) return '未知大小';
+    if (!Number.isFinite(b) || b < 0) return tr('transfer.unknownSize', null, '未知大小');
     if (b < 1024) return `${b} B`;
     if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
     return `${(b / 1048576).toFixed(2)} MB`;
@@ -123,17 +129,20 @@
   function describePreview(preview, bytes) {
     const p = preview || {};
     const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+    const name = global.I18N ? (p.nickname ? global.I18N.profileName({ nickname: p.nickname, englishName: p.englishName }) : global.I18N.t('transfer.unnamed')) : (p.nickname || '（未命名）');
     const lines = [
-      '导入预览（尚未写入任何数据）：',
+      tr('transfer.previewTitle', null, '导入预览（尚未写入任何数据）：'),
       '',
-      `档案：${p.nickname || '（未命名）'}`,
-      `已结束对局：${n(p.games)} 局（ID 会重新生成，不覆盖现有对局）`,
-      `笔记：${n(p.notes)} 份`,
-      `包大小：${humanBytes(bytes)}`,
+      tr('transfer.previewPlayer', { name }, `档案：${name}`),
+      tr('transfer.previewGames', { n: n(p.games) }, `已结束对局：${n(p.games)} 局（ID 会重新生成，不覆盖现有对局）`),
+      tr('transfer.previewNotes', { n: n(p.notes) }, `笔记：${n(p.notes)} 份`),
+      tr('transfer.previewSize', { size: humanBytes(bytes) }, `包大小：${humanBytes(bytes)}`),
     ];
+    if (Number.isInteger(p.reviews) && p.reviews >= 0) lines.splice(lines.length - 1, 0,
+      tr('transfer.previewReviews', { n: p.reviews }, `已完成点评：${p.reviews} 份（生成中的任务不会导入）`));
     const over = Number.isFinite(Number(bytes)) && Number(bytes) > MAX_EXPORT_BYTES;
-    if (over) lines.push('', `⚠ 这个包超过 ${humanBytes(MAX_EXPORT_BYTES)} 上限，服务端多半会拒收。`);
-    lines.push('', '进行中的对局不会包含在包内。确认导入？');
+    if (over) lines.push('', tr('transfer.previewLimit', { size: humanBytes(MAX_EXPORT_BYTES) }, `⚠ 这个包超过 ${humanBytes(MAX_EXPORT_BYTES)} 上限，服务端多半会拒收。`));
+    lines.push('', tr('transfer.previewConfirm', null, '进行中的对局不会包含在包内。确认导入？'));
     return lines.join('\n');
   }
 

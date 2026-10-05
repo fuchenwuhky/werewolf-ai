@@ -136,6 +136,39 @@ const GHOST_PROFILE = '00000000-0000-4000-8000-000000000000';
 /** 未配对远端：Host 不在本机白名单 ⇒ auth.isManagement(req) === false（与 test/new-16 同款手法） */
 const UNPAIRED = { Host: 'attacker.example' };
 
+test('B1l real HTTP history renders structured speech/votes and safe locale presentation without model calls or archive writes', async t => {
+  const h = await harness(t, 'b1l-history'); const p = await h.mkProfile('历史玩家');
+  const other = await h.mkProfile('其他玩家'); const id = 'b1l-history';
+  const e = (seq, type, data, extra = {}) => ({ seq, day: 1, phase: 'sheriff', type, actor: 2, text: '', data, visibleTo: 'all', ts: seq, ...extra });
+  const doc = mkDoc({ id, owner: p.id, players: [{ seat: 2, name: '赤绒', role: SECRETS[5] }], events: [
+    e(1, 'phase', { title: '警长竞选', code: 'sheriff', journal: SECRETS[2] }),
+    e(2, 'speech', { text: 'I checked Seat 5: good.', context: 'sheriff', reasoning: SECRETS[2] }),
+    e(3, 'vote_reveal', { votes: [{ seat: 2, target: 5, weight: 1, private: SECRETS[3] }], tally: { 5: 1 } }),
+    e(4, 'speech', { text: '我昨晚查验了5号，好人。', context: 'sheriff' }),
+    e(5, 'seer_check', { target: 5 }, { text: SECRETS[8] }), // Damaged visibility does not override the engine's private type.
+    e(6, 'ai_reasoning', { text: SECRETS[8] }), e(7, 'deal', { role: SECRETS[5] }),
+  ] });
+  writeDoc(h.saves, id, doc); const file = path.join(h.saves, id + '.json'), bytes = fs.readFileSync(file);
+  const previous = globalThis.fetch; let modelCalls = 0;
+  globalThis.fetch = () => { modelCalls++; throw Error('History must not call a model'); };
+  t.after(() => { globalThis.fetch = previous; });
+  const route = `/api/profiles/${p.id}/games/${id}/history`;
+  const legacy = await h.request('GET', route); assert.equal(legacy.status, 200);
+  assert.equal(legacy.body.rows.length, 4); assert.equal(legacy.body.rows[1].text, 'I checked Seat 5: good.');
+  assert.ok(legacy.body.rows[2].text.includes('2号→5号'));
+  legacy.body.rows.forEach(row => assert.deepEqual(Object.keys(row), ['seq', 'day', 'phase', 'type', 'actor', 'text', 'ts']));
+  const en = await h.request('GET', route + '?displayLocale=en-US&limit=3'); assert.equal(en.status, 200);
+  assert.equal(en.body.nextAfter, 3); assert.equal(en.body.hasMore, true);
+  assert.equal(/\p{Script=Han}/u.test(en.body.rows.map(row => row.presentation.englishText).join('')), false);
+  assert.equal(en.body.rows[1].presentation.englishLabel, 'Seat 2 · Sheriff speech');
+  const tail = await h.request('GET', route + '?displayLocale=en-US&after=3');
+  assert.equal(tail.body.rows[0].presentation.needsTranslation, true); assert.equal(tail.body.rows[0].text, doc.game.events[3].data.text);
+  for (const r of [legacy, en, tail]) for (const secret of SECRETS) assert.ok(!r.text.includes(secret), secret);
+  assert.equal((await h.request('GET', route + '?displayLocale=fr-FR')).status, 400);
+  assert.equal((await h.request('GET', `/api/profiles/${other.id}/games/${id}/history?displayLocale=en-US`)).status, 404);
+  assert.deepEqual(fs.readFileSync(file), bytes); assert.equal(modelCalls, 0); assert.equal(h.api.games.size, 0);
+});
+
 test('M2-b 列表①：分页边界 0/1/刚好一页/跨页/offset 超界；无参数调用与旧版同形', async (t) => {
   const h = await harness(t, 'm2b-page');
   const p = await h.mkProfile('M2B-分页');
@@ -150,8 +183,9 @@ test('M2-b 列表①：分页边界 0/1/刚好一页/跨页/offset 超界；无�
   assert.strictEqual(plain.body.hasMore, false);
   // 行的字段集 = 公开摘要白名单（多一个字段都算漂移：这是"只返回公开摘要"的可复核判据）
   assert.deepStrictEqual(Object.keys(plain.body.rows[0]).sort(),
-    ['day', 'finished', 'id', 'inMemory', 'mock', 'ownerNickname', 'ownerProfileId', 'phase', 'resumable', 'savedAt', 'started', 'winner'],
+    ['contentLocale', 'day', 'finished', 'id', 'inMemory', 'mock', 'ownerNickname', 'ownerProfileId', 'phase', 'resumable', 'savedAt', 'started', 'terminated', 'terminationReason', 'winner'],
     `列表行字段集必须是公开摘要白名单：${plain.text}`);
+  assert.strictEqual(plain.body.rows[0].contentLocale, 'zh-CN', '旧存档缺失局语言时应明确标为中文，不继承界面语言');
 
   // limit=0：0 条，但仍如实告知还有更多（不是"看起来没有数据"）
   const zero = await h.request('GET', `/api/profiles/${p.id}/games?limit=0`);

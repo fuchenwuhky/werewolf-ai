@@ -119,7 +119,7 @@ test('流式：服务商不支持 stream_options（400）→ 自动降级为不�
     assert.deepStrictEqual(bodies[0].stream_options, { include_usage: true });
     assert.strictEqual(bodies[1].stream, true, '降级后仍是流式');
     assert.strictEqual(bodies[1].stream_options, undefined, '降级后不再带 stream_options');
-    assert.strictEqual(currentStreamMode(), 'plain');
+    assert.strictEqual(currentStreamMode(cfg()), 'plain');
     assert.strictEqual(out.content, '{"text":"你好"}');
   } finally { global.fetch = origFetch; resetStreamMode(); }
 });
@@ -138,7 +138,7 @@ test('流式：响应无可读流（网关改造）→ 退回非流式，不影�
   };
   try {
     const out = await chatCompletion(cfg(), [{ role: 'user', content: 'hi' }], { scheduler: new LlmScheduler(), onDelta: () => {}, meta: {} });
-    assert.strictEqual(currentStreamMode(), 'off');
+    assert.strictEqual(currentStreamMode(cfg()), 'off');
     assert.strictEqual(out.content, '{"target":2}');
     assert.strictEqual(out.streamed, false);
   } finally { global.fetch = origFetch; resetStreamMode(); }
@@ -176,7 +176,7 @@ function makeGame() {
   const board = { wolf: 3, wolfking: 1, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 };
   const players = [];
   for (let i = 0; i < 12; i++) players.push({ name: `P${i + 1}`, isHuman: false });
-  return new Game({ id: 'live-test', board, players, stepPauseMs: 1, logger: silentLogger });
+  return new Game({ id: 'live-test', seed: 7, board, players, stepPauseMs: 1, logger: silentLogger });
 }
 
 test('直播缓冲：公开发言全员可见；私密决策仅本人与上帝；独白仅上帝', () => {
@@ -212,13 +212,13 @@ test('直播缓冲：绝不进入事件流（否则污染存档 / AI 上下文 /
 });
 
 // ---------- 端到端：Agent 决策期间直播、结束即清空 ----------
-test('Agent 决策：生成中可观测到直播文本，结束后清空并记录 TTFT/流式计数', async () => {
+test('Agent 决策：公开文本待证据校验，生成中仅上帝可见推理，结束后清空并记录 TTFT/流式计数', async () => {
   resetStreamMode();
   const origFetch = global.fetch;
   global.fetch = async () => sseResponse([
     'data: {"choices":[{"delta":{"reasoning_content":"想"}}]}\n\n',
     'data: {"choices":[{"delta":{"content":"{\\"text\\":"}}]}\n\n',
-    'data: {"choices":[{"delta":{"content":"\\"我过。\\"}"}}]}\n\n',
+    'data: {"choices":[{"delta":{"content":"\\"我过。\\",\\"intent\\":\\"question\\",\\"evidenceIds\\":[]}"}}]}\n\n',
     'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":50,"completion_tokens":10}}\n\n',
     'data: [DONE]\n\n',
   ], { chunkDelay: 15 });
@@ -226,21 +226,24 @@ test('Agent 决策：生成中可观测到直播文本，结束后清空并记�
     const g = makeGame();
     g.deal();
     g.day = 1;
-    const agent = new Agent(g.player(4), g, { baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, contextBudget: 4000 }, silentLogger);
+    // This tests streaming, not small-window rejection. Use the normal window;
+    // the frozen evidence contract and required private facts must never be dropped to fit.
+    const agent = new Agent(g.player(4), g, { baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, contextBudget: 12000 }, silentLogger);
     const eventsBefore = g.events.length;
     const p = agent.decide({ task: 'speech' });
 
-    // 生成中：轮询等待首个正文增量（避免依赖精确时序）
+    // 生成中：等待上帝专属推理，不能用未经校验的正文冒充可见首字。
     let waited = 0;
-    while (waited < 500 && (!g.live || !g.live.text)) { await sleep(5); waited += 5; }
+    while (waited < 500 && (!g.live || !g.live.reasoning)) { await sleep(5); waited += 5; }
     assert.ok(g.live, '生成期间应有直播缓冲');
     assert.strictEqual(g.live.seat, 4);
     assert.strictEqual(g.live.public, true, '发言属于可公开任务');
-    assert.ok(g.live.text.length > 0, '生成期间应已收到增量文本');
+    assert.strictEqual(g.live.text, '', '证据未校验前不得公开半成品');
     assert.ok(g.live.reasoning.length > 0, '上帝视角应有内心独白增量');
 
     const payload = await p;
     assert.strictEqual(payload.text, '我过。', '最终仍解析出合法 JSON');
+    assert.strictEqual(payload._evidenceError, undefined);
     assert.strictEqual(g.live, null, '决策结束必须清空直播缓冲');
     assert.strictEqual(g.llmStats.streamedCalls, 1);
     assert.strictEqual(g.llmStats.ttftCount, 1);
@@ -263,13 +266,15 @@ test('Agent 决策：生成中可观测到直播文本，结束后清空并记�
 test('Agent 决策：LLM 失败时也必须清空直播缓冲（不留残影）', async () => {
   resetStreamMode();
   const origFetch = global.fetch;
-  global.fetch = async () => { throw new TypeError('fetch failed'); };
+  let networkAttempts = 0;
+  global.fetch = async () => { networkAttempts++; throw new TypeError('fetch failed'); };
   try {
     const g = makeGame();
     g.deal();
     g.day = 1;
-    const agent = new Agent(g.player(6), g, { baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, contextBudget: 4000 }, silentLogger);
+    const agent = new Agent(g.player(6), g, { baseUrl: 'http://x', apiKey: 'k', model: 'm', retries: 0, contextBudget: 12000 }, silentLogger);
     await assert.rejects(() => agent.decide({ task: 'speech' }));
+    assert.equal(networkAttempts, 1, '必须确实进入网络失败路径，不能用本地预算拒绝冒充传输失败');
     assert.strictEqual(g.live, null, '失败路径也要清空（finally 保证）');
   } finally { global.fetch = origFetch; resetStreamMode(); }
 });

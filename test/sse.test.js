@@ -221,6 +221,50 @@ test('SSE：推送负载与轮询 /view 逐字段一致（前端回退轮询时�
     assert.strictEqual(pushed.gameId, poll.gameId);
     assert.strictEqual(pushed.phase, poll.phase);
     assert.deepStrictEqual(pushed.players, poll.players);
+    assert.match(pushed.observation.epoch, /^[0-9a-f-]{36}$/);
+    assert.equal(pushed.observation.epoch, poll.observation.epoch);
+    assert.equal(poll.observation.epoch, poll2.observation.epoch);
+    assert.ok(pushed.observation.revision < poll.observation.revision && poll.observation.revision < poll2.observation.revision);
+    assert.equal(entry.game.toJSON().observation, undefined, 'transport ordering is not persisted in game saves');
+  } finally { await s.close(); }
+});
+
+test('view ordering advances when only pending/live state changes; a recreated entry gets a new epoch', async t => {
+  const s = await startServer(t);
+  try {
+    const entry = makeEntry(s.api);
+    const read = async () => (await fetch(`${s.url}/api/games/sse-test/view?token=ptok&after=0`)).json();
+    const first = await read(); const cursor = entry.game.seq;
+    entry.game.pending = { id: 'new-task', seat: 1, request: { task: 'speech' } };
+    const second = await read(); assert.equal(entry.game.seq, cursor);
+    assert.equal(first.pending, null); assert.equal(second.pending.pendingId, 'new-task');
+    assert.equal(second.observation.epoch, first.observation.epoch); assert.ok(second.observation.revision > first.observation.revision);
+    makeEntry(s.api); const third = await read(); assert.notEqual(third.observation.epoch, first.observation.epoch);
+    assert.equal(third.observation.revision, 1);
+  } finally { await s.close(); }
+});
+
+test('a recreated entry recovers through authenticated full HTTP views without a cross-view leak or model call', async t => {
+  const s = await startServer(t), Sync = require('../web/shared/view-sync');
+  try {
+    const old = makeEntry(s.api);
+    old.game.emit('speech', { actor: 2, data: { text: 'Old public line' } });
+    const read = async (after, token = 'ptok') => {
+      const response = await fetch(`${s.url}/api/games/sse-test/view?token=${token}&after=${after}`);
+      assert.equal(response.status, 200); return response.json();
+    };
+    const initial = await read(0), sync = Sync.create({ getContext: () => ({ gameId: 'sse-test', playerToken: 'ptok' }) });
+    sync.accept(sync.capture(), 'player', initial, () => {});
+    const entry = makeEntry(s.api);
+    entry.game.emit('speech', { actor: 2, data: { text: 'Recovered public line' } });
+    entry.game.emit('seer_check', { actor: 5, visibleTo: [5], data: { target: 2, isWolf: true } });
+    const cursor = Math.max(...initial.events.map(e => e.seq)); let view, loads = 0;
+    const result = await sync.read({ load: async (_signal, _current, { full }) => { loads++; return { player: await read(full ? 0 : cursor) }; }, apply: (_kind, next) => { view = next; } });
+    assert.equal(result.ok, true); assert.equal(loads, 2); assert.equal(view.observation.fullHistory, true);
+    assert.notEqual(view.observation.epoch, initial.observation.epoch);
+    assert.ok(view.events.some(e => e.data.text === 'Recovered public line')); assert.ok(!view.events.some(e => e.type === 'seer_check'));
+    assert.equal((await read(cursor)).observation.fullHistory, false);
+    assert.equal((await fetch(`${s.url}/api/games/sse-test/view?token=wrong&after=0`)).status, 403);
   } finally { await s.close(); }
 });
 

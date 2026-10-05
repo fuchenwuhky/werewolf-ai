@@ -8,19 +8,19 @@ const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => { const d = document.createElement(tag); if (cls) d.className = cls; if (html != null) d.innerHTML = html; return d; };
 // 整改（计划 §2.1 / 审核 P1-5）：不可信内容（模型输出、昵称、服务端消息）专用 —— 永远 textContent
 const elText = (tag, cls, text) => { const d = document.createElement(tag); if (cls) d.className = cls; if (text != null) d.textContent = String(text); return d; };
+const ln = (tag, cls, key, vars) => I18N.bind(elText(tag, cls, ''), key, vars);
+function lb(cls, key, icon, vars) {
+  const button = ln('button', cls, key, vars);
+  I18N.bind(button, key, vars, 'aria-label');
+  if (icon) { button.setAttribute('data-ww-icon', icon); window.WWIcons.mount(button); }
+  return button;
+}
 
 /**
  * 推送看门狗阈值：服务端心跳约 16s（src/api.js 的 STREAM_TICK_MS × STREAM_PING_TICKS），
  * 这里取 36s = 2 个心跳周期 + 余量，容忍丢一次心跳。绝不能小于心跳周期，否则正常空闲会误杀连接。
  */
 const STREAM_DEAD_MS = 36000;
-
-/**
- * 产品版本（「关于」分组展示用）。
- * TODO(FIN-04)：版本单一来源是 release-version.json（FIN-11）；/api/meta 目前不下发版本字段，
- * 前端先展示与 package.json / release-version.json 一致的常量，待轻量版本接口就绪后改为读取。
- */
-const APP_VERSION = '1.5.2';
 
 const state = {
   meta: null,            // {roles, boards, ruleMeta, defaultRules}
@@ -35,8 +35,10 @@ const state = {
   coachSig: null, // 教练面板的重绘签名（内容没变就不重建 DOM）
   ready: false,   // 初始化（拉取 meta/config 并绑定事件）是否完成：没完成时点击要明说，不能毫无反应
   godMode: false,
+  godToolsOpen: false,
   godLogAfter: 0,
-  roleShown: false,
+  roleShown: false, roleRevealed: false,
+  displayedEvents: new Map(), // Only events delivered to the currently selected viewer and already broadcast.
   seatNames: {},
   tags: {},              // 身份标记（仅玩家自己的笔记）：{seat: roleId}（旧格式，仅迁移期兼容读取）
   profileId: null,       // 当前选中的玩家档案 UUID（PROF-01）；null = 尚未加载完成
@@ -61,6 +63,7 @@ const state = {
   profileFormOpen: false, // 资料编辑弹层是否还开着
   profileFormDirty: null, // 资料编辑弹层的 dirty()（同上）
   setupDraftProfileId: null, // 当前 state.setup 的**归属档案**（切档不继承上一档案草稿的判定依据）
+  setupAiRoster: null, // Setup-only source text and English copies; replaced before another profile is painted.
 };
 
 /**
@@ -74,6 +77,54 @@ const state = {
  */
 let requestGuard = null;
 let prefsQueue = null;
+const launchLocale = I18N.getLocale();
+let profileLocaleController = null;
+let audioUI = null;
+function getAudioUI() {
+  if (!audioUI) audioUI = window.WWAudioUI.create({
+    I18N,
+    profile: () => state.profiles.find(p => p.id === state.profileId),
+    context: () => !$('#screen-game').classList.contains('hidden') && state.game?.gameId
+      ? { gameId: state.game.gameId, viewer: `${state.godMode ? 'god' : 'player'}:${state.view?.me?.seat || 0}` } : { gameId: 'preview', viewer: 'preview' },
+    save: async patch => {
+      const pid = state.profileId, guard = getRequestGuard(), ticket = guard.begin(pid);
+      if (!pid) return { status: 'error' };
+      const out = await getPrefsQueue().submit(pid, patch);
+      const p = state.profiles.find(item => item.id === pid);
+      if (p && out.profile && out.profile.revision >= p.revision) {
+        p.preferences = out.profile.preferences; p.revision = out.profile.revision;
+      }
+      if (out.status === 'saved' && out.profile) document.dispatchEvent(new CustomEvent('ww:profilepreferencesaved', { detail: { profile: out.profile } }));
+      return { ...out, current: guard.isCurrent(ticket) };
+    },
+  });
+  return audioUI;
+}
+
+function getProfileLocaleController() {
+  if (!profileLocaleController) profileLocaleController = window.WWLocaleState.createProfileLocaleController({
+    legacyLocale: launchLocale,
+    getProfile: () => state.profiles.find(p => p.id === state.profileId),
+    setLocale: (locale, source) => {
+      I18N.setLang(locale, undefined, { source });
+      window.WWIcons.mount(document);
+    },
+    save: async (pid, patch) => {
+      const out = await getPrefsQueue().submit(pid, patch);
+      const p = state.profiles.find(item => item.id === pid);
+      if (p && out.profile && out.profile.revision >= p.revision) {
+        p.preferences = out.profile.preferences; p.revision = out.profile.revision;
+      }
+      if (out.status === 'saved' && out.profile) document.dispatchEvent(new CustomEvent('ww:profilepreferencesaved', { detail: { profile: out.profile } }));
+      return out;
+    },
+    onFailure: out => {
+      const status = $('#pref-status');
+      if (status) status.textContent = I18N.t(out?.status === 'conflict' ? 'preferences.conflict' : 'preferences.failed');
+    },
+  });
+  return profileLocaleController;
+}
 
 /** §5.2 请求代际：每次档案**真的变化**时换代，迟到的响应据此丢弃 */
 function getRequestGuard() {
@@ -101,6 +152,7 @@ function getPrefsQueue() {
 
 /** §5.2 本窗口是否有未保存的**资料或笔记**（切档先确认；别的窗口切档只提示、不销毁） */
 function hasUnsavedDraft() {
+  if (typeof state.reviewDisplayDirty === 'function' && state.reviewDisplayDirty()) return true;
   try {
     if (typeof state.noteDirty === 'function' && state.noteDirty()) return true;
     if (state.profileFormOpen && typeof state.profileFormDirty === 'function' && state.profileFormDirty()) return true;
@@ -108,25 +160,11 @@ function hasUnsavedDraft() {
   return false;
 }
 
-// ---------------- §8.2 开局草稿：按档案保存到**会话存储**，切档不继承 ----------------
-/** 当前设置屏的值（只收开局参数；**不收**任何 Key/令牌 —— 写入前还会再过一道 sanitizeDraft） */
-function setupDraftOf() {
-  const s = state.setup || {};
-  return {
-    boardId: s.boardId,
-    mode: $('#use-mock') && !$('#use-mock').checked ? 'real' : 'mock',
-    participation: s.mode,
-    mySeat: s.mySeat,
-    boardCounts: s.boardCounts,
-    rules: s.rules,
-  };
-}
-
+// ---------------- B1c 开局草稿：按档案持久化，切档不继承 ----------------
 /** 把设置屏当前的值落到"它所属档案"的草稿键上（事件委托统一调它，见 init） */
 function persistSetupDraft() {
   if (!state.setupDraftProfileId || !state.meta) return;
-  const prior = window.WWDraftStore.readSetupDraft(sessionStorage, state.setupDraftProfileId) || {};
-  window.WWDraftStore.writeSetupDraft(sessionStorage, state.setupDraftProfileId, { ...prior, ...setupDraftOf() });
+  syncWizardFromSetup();
 }
 
 /**
@@ -136,41 +174,29 @@ function persistSetupDraft() {
  */
 function applySetupDraft(draft) {
   if (!state.meta) return;
-  // ⚠ M2-d 修复（ui:check 实测抓到的真缺陷）：**没有草稿时绝不能碰设置屏状态**。
-  //   下面这些行会把 state.setup 整体重放一遍（rules 回默认；mode 走
-  //   resolveMode({existingMode:undefined}) ⇒ 'mock'；mySeat 回 savedSeatChoice() 并写回 <select>）。
-  //   而 startGame() 是**直接读 DOM** 的（`$('#my-seat').value`、`input[name=mode]:checked`），
-  //   所以这次重放会把玩家刚刚做出的选择（例如"我参战"）悄悄改掉，开局落到试玩/随机座位 ⇒
-  //   **身份翻牌遮罩不再出现**；又因为全程没有任何异常，只看控制台是查不出来的
-  //   （ui-check 的 7b 段就是这样红的：遮罩三连红，而"无 console.error/warning"却通过）。
-  //   默认值本来就由 init 落好（见下面 `state.setup.mySeat = savedSeatChoice()`），重放纯属多余。
-  //   有草稿时仍照常恢复 —— §8.2 :263「切档不继承上一档案草稿」的契约不变。
+  // Only called at initial load or a profile change, never while editing the current form.
   const d = draft || {};
-  state.setup.rules = JSON.parse(JSON.stringify(state.meta.defaultRules));
-  state.setup.mySeat = savedSeatChoice();
-  // ⚠ M2-d 修复（ui:check 的 `--full 7b` 实测抓到的真缺陷）：
-  //   草稿里的 `mode` 是**开局模式**（'play' 我当玩家 / 'watch' 纯观战），
-  //   与 `WWDraftStore.resolveMode` 管的是**模型轴**（'mock' 试玩 / 'real' 真实）**完全是两回事**。
-  //   之前把它送进 resolveMode ⇒ 'play' 不在 MODES(['mock','real']) 里 ⇒ 被判非法 ⇒ 回落 'mock'
-  //   ⇒ `state.setup.mode` 被改成 'mock'，而 startGame() 是直接读 DOM/设置屏状态的
-  //   ⇒ 开局落到"试玩"（纯流程脚本、无真人身份牌）⇒ **身份翻牌遮罩不再出现**。
-  //   症状是静默的（无异常、无 console 报错），只能靠运行时门禁的 7b 段照出来。
-  //   契约不变：§8.2 :262「恢复既有草稿/对局时保持它原来的模式，不能静默切换」。
+  $('#ai-names').replaceChildren(); $('#ai-personas').replaceChildren();
+  state.setupAiRoster = window.AICast.createSetupRoster(state.meta, d.aiRoster || d.players);
+  const restored = window.WWSetupWizard.restoreBoardRules(d, state.meta);
+  state.setup.rules = restored.rules;
+  state.setup.mySeat = 'random';
+  // ⚠ Participation (play/watch) and billing/model mode (mock/real) are separate axes.
   state.setup.mode = (d.participation === 'play' || d.participation === 'watch') ? d.participation
-    : ((d.mode === 'play' || d.mode === 'watch') ? d.mode : state.setup.mode);
+    : ((d.mode === 'play' || d.mode === 'watch') ? d.mode : 'play');
+  const owner = state.profiles.find(p => p.id === state.profileId);
+  $('#my-name').value = typeof d.nickname === 'string' ? d.nickname : owner?.nickname || '';
+  $('#my-name').dataset.touched = typeof d.nickname === 'string' ? '1' : '';
   const mockChoice = $('#use-mock');
+  if ($('#content-locale')) $('#content-locale').value = window.WWLocaleState.normalizeLocale(d.contentLocale, I18N.getLocale());
   if (mockChoice) mockChoice.checked = d.mode === 'real' ? false : (d.mode === 'mock' || !draft ? true : mockChoice.checked);
-  applyBoardTemplate(d.boardId && state.meta.boards[d.boardId] ? d.boardId : 'adv12');
-  if (d.boardId === 'custom' && d.boardCounts) {
-    state.setup.boardId = 'custom';
-    state.setup.boardCounts = Object.assign({}, d.boardCounts);
-  }
-  if (d.rules && typeof d.rules === 'object') Object.assign(state.setup.rules, JSON.parse(JSON.stringify(d.rules)));
-  if (d.mySeat) state.setup.mySeat = d.mySeat;
+  state.setup.boardId = restored.boardId; state.setup.boardCounts = restored.boardCounts;
+  const restoredSeat = d.mySeat || 'random';
+  state.setup.mySeat = restoredSeat;
   renderBoardTemplateSelect();
   renderBoardEditor();
   renderRulesEditor();
-  renderSeatsSelect();
+  renderSeatsSelect(restoredSeat);
   const radio = document.querySelector(`input[name=mode][value="${state.setup.mode}"]`);
   if (radio) radio.checked = true;
   const playOptions = $('#play-options');
@@ -180,12 +206,14 @@ function applySetupDraft(draft) {
   renderAiNames(true);
   renderPersonas(false);
   renderSetupDigest();
+  if (restored.repaired) setSetupError(I18N.t('setup.draftRepaired'));
 }
 
 /** 切档/首次加载统一入口：换草稿归属 + 画该档案自己的草稿（没有则回默认值） */
 function loadSetupDraftFor(profileId) {
   state.setupDraftProfileId = profileId || null;
-  applySetupDraft(window.WWDraftStore.readSetupDraft(sessionStorage, profileId));
+  setupWiz = newWizard();
+  applySetupDraft(setupWiz.snapshot());
 }
 
 /**
@@ -195,24 +223,6 @@ function loadSetupDraftFor(profileId) {
  * 这里只保留这个名字，是为了不动下面 4 处使用点（`PHASE_LABEL[phase] || phase` 的兜底语义不变）。
  */
 const PHASE_LABEL = window.WWPhaseLabel.PHASE_LABEL;
-const BOARD_LABEL_EN = Object.freeze({
-  adv12: '12-player advanced · Guard (default)',
-  guard12: '12-player Guard · standard wolves',
-  std12: '12-player standard · Idiot',
-  quick10: '10-player quick match',
-  wwknight12: '12-player White Wolf King · Knight',
-  wwkguard12: '12-player White Wolf King · Guard',
-  dreamer12: '12-player Wolf King · Dreamer',
-  wolfbeautyknight12: '12-player Wolf Beauty · Knight',
-  crowhidden12: '12-player Crow · Hidden Wolf',
-  admirer12: '12-player Admirer',
-});
-const ROLE_LABEL_EN = Object.freeze({
-  villager: 'Villager', wolf: 'Werewolf', wolfking: 'Wolf King', whitewolfking: 'White Wolf King',
-  seer: 'Seer', witch: 'Witch', hunter: 'Hunter', guard: 'Guard', idiot: 'Idiot',
-  knight: 'Knight', dreamer: 'Dreamer', wolfbeauty: 'Wolf Beauty', crow: 'Crow',
-  hiddenwolf: 'Hidden Wolf', admirer: 'Admirer',
-});
 
 // 座位视图偏好（FIN-05）：圆桌 / 列表记住上一次选择
 // AC-10：左栏 240px 塞 12 人圆桌（座位 56px/姓名 10px）不可读——默认用列表视图；
@@ -222,17 +232,19 @@ try {
   state.seatView = savedSeatView === 'ring' ? 'ring' : 'list';
 } catch (_) { state.seatView = 'list'; }
 
-async function api(method, url, body) {
-  const res = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
+async function api(method, url, body, options = {}) {
+  let answer;
+  try { answer = await window.WWHttpRequest.request(method, url, body, options); }
+  catch (error) {
+    if (error.errorCode) error.message = I18N.errorMessage(error, 0);
+    throw error;
+  }
+  const { response: res, data } = answer;
   if (!res.ok) {
     if (res.status === 401 && data.auth === 'pairing') showPairingGate(); // LAN 模式未配对（SEC-01）
-    const err = new Error(data.error || `HTTP ${res.status}`);
+    const err = new Error(I18N.errorMessage(data, res.status));
     err.status = res.status; // 409 并发冲突等按状态码精确判定（错误文案不可靠）
+    err.errorCode = data.errorCode; err.params = data.params || {}; err.response = data;
     throw err;
   }
   return data;
@@ -319,6 +331,10 @@ function rememberLobbyRoute(view, step) {
 window.addEventListener('popstate', (event) => {
   const route = event.state;
   if (!route?.wwPage) return;
+  if (!desktopConfigBeforeLeave()) {
+    history.pushState({ wwPage: $('#screen-setup').dataset.view, wwStep: Number($('#setup-section').dataset.step || 0) }, '');
+    return;
+  }
   if (!$('#screen-game').classList.contains('hidden') && state.game) {
     if (confirm('返回大厅？对局会保留，可稍后继续。')) backHome();
     else history.pushState({ wwPage: 'game' }, '');
@@ -347,6 +363,11 @@ function setLobbyView(view) {
   const scroll = $('#screen-setup .setup-scroll');
   if (screen.dataset.view && screen.dataset.view !== view) lobbyScrollPositions.set(screen.dataset.view, scroll.scrollTop);
   const changed = screen.dataset.view !== view;
+  if (changed && !desktopConfigBeforeLeave()) return false;
+  if (changed) state.pageEpoch = (state.pageEpoch || 0) + 1;
+  if (view !== 'settings') {
+    desktopSettingsReturn = null; $('#settings-return').hidden = true; $('#btn-save-return').hidden = true;
+  }
   screen.dataset.view = view;
   if (view !== 'wizard') rememberLobbyRoute(view);
   setup.hidden = view !== 'settings' && view !== 'wizard';
@@ -360,32 +381,65 @@ function setLobbyView(view) {
   } else if (view === 'wizard') {
     setup.dataset.page = 'wizard';
   }
-  const active = { lobby: 'entry-lobby', history: 'entry-history', rulebook: 'entry-rulebook', settings: 'entry-settings', wizard: 'entry-settings' }[view];
+  const active = { lobby: 'entry-lobby', history: 'entry-history', rulebook: 'entry-rulebook', settings: 'entry-settings', wizard: 'entry-lobby' }[view];
   for (const id of ['entry-lobby', 'entry-history', 'entry-rulebook', 'entry-settings']) {
     const node = $(`#${id}`);
     if (node) { if (id === active) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current'); }
   }
-  const titleKey = { lobby: 'app.title', history: 'home.history', rulebook: 'home.rulebook', settings: 'home.settingsPage', wizard: 'home.wizardPage' }[view];
+  const titleKey = { lobby: 'app.title', player: 'home.playerCenter', history: 'home.history', rulebook: 'home.rulebook', settings: 'home.settingsPage', wizard: 'home.wizardPage' }[view];
   const title = $('#app-title');
-  if (title && titleKey) title.textContent = I18N.t(titleKey) || title.textContent;
-  if (title && view === 'player') title.textContent = '玩家中心';
+  if (title && titleKey) I18N.bind(title, titleKey);
+  if (view === 'player') {
+    I18N.bind($('#player-page-title'), 'home.playerCenter');
+    I18N.bind($('#player-page .setup-page-head > p:not(.ng-inscription)'), 'profile.pageHint');
+    I18N.bind($('#player-page-back'), 'm.back');
+  }
   if (scroll) scroll.scrollTop = lobbyScrollPositions.get(view) || 0;
   const heading = view === 'lobby' ? $('#app-title') : view === 'player' ? $('#player-page-title') : view === 'history' ? $('#history-page-title') : view === 'rulebook' ? $('#rulebook-page-title') : $('#setup-page-title');
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   if (changed) window.WWPresentation.enter(view === 'lobby' ? $('.home-main') : view === 'player' ? $('#player-page') : setup.hidden ? heading?.parentElement : setup);
+  return true;
 }
 
-function openSettingsPage(target) {
-  setLobbyView('settings');
+function openSettingsPage(target, returnContext) {
+  if (setLobbyView('settings') === false) return false;
+  desktopSettingsReturn = returnContext || null;
+  $('#settings-return').hidden = !desktopSettingsReturn;
+  $('#btn-save-return').hidden = !desktopSettingsReturn;
+  void ensureDesktopConfigSession();
   $('#setup-page-kicker').textContent = 'SETTINGS';
   $('#setup-page-title').textContent = I18N.t('home.settingsPage') || '设置';
   $('#setup-page-description').textContent = I18N.t('home.settingsDescription') || '';
   window.WWPresentation.selectSettings(target === '#card-appearance' ? 'appearance' : 'model');
   if (target) requestAnimationFrame(() => { const node = $(target); if (node) node.scrollIntoView({ block: 'start' }); });
+  return true;
+}
+
+function openDesktopModelRepair() {
+  syncWizardFromSetup();
+  const context = { wizard: wizardOf(), step: Number($('#setup-section').dataset.step || 0),
+    profileId: state.profileId, ticket: getRequestGuard().begin(state.profileId) };
+  return openSettingsPage('#card-api', context);
+}
+
+function returnDesktopSettings() {
+  const context = desktopSettingsReturn;
+  if (!context || !desktopConfigBeforeLeave()) return false;
+  desktopSettingsReturn = null; $('#settings-return').hidden = true; $('#btn-save-return').hidden = true;
+  if (context.profileId !== state.profileId || !getRequestGuard().isCurrent(context.ticket) || context.wizard !== wizardOf()) {
+    setLobbyView('lobby'); alert(I18N.t('settings.returnExpired')); return false;
+  }
+  openSetupWizard(context.step); return true;
+}
+
+async function saveDesktopAndReturn() {
+  const context = desktopSettingsReturn;
+  if (!context || !await saveConfig() || desktopSettingsReturn !== context) return false;
+  return returnDesktopSettings();
 }
 
 async function openHistoryPage() {
-  setLobbyView('history');
+  if (setLobbyView('history') === false) return;
   const box = $('#history-page-body');
   const pid = state.profileId;
   const ticket = getRequestGuard().begin(pid);
@@ -401,11 +455,11 @@ async function openHistoryPage() {
 }
 
 function openRulebookPage() {
-  setLobbyView('rulebook');
+  if (setLobbyView('rulebook') === false) return;
   const box = $('#rulebook-page-body');
   box.innerHTML = '';
   if (window.Rulebook && window.Rulebook.render) window.Rulebook.render(box);
-  else box.textContent = '规则书资源未加载。';
+  else I18N.bind(box, 'reference.missing');
 }
 
 async function initSetup() {
@@ -471,14 +525,14 @@ async function initSetup() {
     renderAiNames(true); renderPersonas();
   });
   // 模型 / Mock / 节奏 任一变化都要刷新顶部的"这一局是什么"信息条（它存在的意义就是给人做最后确认）
-  ['#cfg-model', '#cfg-pace'].forEach((sel) => {
+  ['#cfg-model', '#cfg-pace', '#content-locale'].forEach((sel) => {
     const node = $(sel);
     if (!node) return;
     node.addEventListener('change', renderSetupDigest);
     if (node.tagName === 'INPUT') node.addEventListener('input', renderSetupDigest);
   });
   renderSetupDigest();
-  $('#btn-rand-names').addEventListener('click', () => { renderAiNames(true); renderPersonas(); });
+  $('#btn-rand-names').addEventListener('click', randomizeAiNames);
   // 角色图鉴：这一屏的渲染在 web/codex.js（桌面与手机同一份），这里只接开关与返回。
   // 搜索框、筛选项、牌面点击、细节栏里的检视/规则书按钮，都由 Codex.mount() 自己接线。
   const codexBtn = $('#btn-codex');
@@ -524,76 +578,47 @@ async function initSetup() {
   renderPersonas(false);
 
   $('#btn-save-config').addEventListener('click', saveConfig);
+  $('#btn-save-return').addEventListener('click', saveDesktopAndReturn);
+  $('#settings-return').addEventListener('click', returnDesktopSettings);
   $('#btn-test-config').addEventListener('click', testConfig);
   // 清空额外 Key 必须是显式动作：输入框留空的语义是"不修改"（否则改个温度就把多 Key 清空了）
   const clearKeys = $('#btn-clear-keys');
-  if (clearKeys) clearKeys.addEventListener('click', async () => {
-    if (!confirm('确定清空所有额外 API Key？清空后会退回单通道（这些 Key 不会出现在任何日志里）。')) return;
-    try {
-      const r = await api('PUT', '/api/config', { apiKeys: [] });
-      $('#cfg-test-result').textContent = `✓ 已清空额外 Key（当前 ${r.channels || 1} 条并发通道）`;
-      const after = await api('GET', '/api/config').catch(() => null);
-      if (after) { state.cfg = after; renderKeyChannels(after); }
-    } catch (e) { $('#cfg-test-result').textContent = `✗ ${e.message}`; }
-  });
+  if (clearKeys) clearKeys.addEventListener('click', clearDesktopExtraKeys);
   const keysBox = $('#cfg-keys');
   if (keysBox) keysBox.addEventListener('input', () => renderKeyChannels(state.cfg || {}));
   // 主动探测每把 Key 的实际并发额度（会花几次极短请求，所以必须是用户点出来的）
   const probeBtn = $('#btn-probe');
   if (probeBtn) probeBtn.addEventListener('click', probeChannels);
+  $('#btn-reload-config').addEventListener('click', reloadDesktopConfig);
+  for (const type of ['input', 'change']) $('#card-api').addEventListener(type, (event) => {
+    if (!event.target.matches('input, textarea, select')) return;
+    if (['cfg-effort', 'cfg-fasteffort', 'cfg-budget'].includes(event.target.id)) { $('#cfg-pace').value = 'custom'; renderPaceHint('custom'); }
+    desktopModelSession?.edit();
+  });
   $('#btn-god-close').addEventListener('click', toggleGod);
   $('#board-template').addEventListener('change', (e) => {
     state.setup.boardId = e.target.value;
     if (e.target.value !== 'custom') { applyBoardTemplate(e.target.value); renderRulesEditor(); }
     renderBoardEditor();
   });
-  $('#btn-start').addEventListener('click', () => openSetupWizard(0));
+  $('#btn-start').addEventListener('click', () => openSetupWizard());
   // 玩家档案（PROF-01）：加载列表 + 绑定选择/管理入口；失败不阻塞开局（服务端会归默认档案）
   $('#profile-select').addEventListener('change', (e) => onSelectProfile(e.target.value));
   $('#btn-profile-manage').addEventListener('click', openProfileManager);
   // 外观与操作（档案级偏好）：即时生效 + 落档案（失败回退）
   // AC-08：待清理恢复记录的可见入口（列出 / 重试，不泄露绝对路径）
   const rcBtn = document.querySelector('#btn-recovery-check');
-  if (rcBtn) rcBtn.addEventListener('click', async () => {
-    const list = document.querySelector('#recovery-list');
-    const status = document.querySelector('#recovery-status');
-    try {
-      const r = await api('GET', '/api/import/recoveries');
-      if (!r.items.length) { status.textContent = '没有待清理的恢复记录 ✓'; if (list) list.style.display = 'none'; return; }
-      status.textContent = `有 ${r.items.length} 条待清理恢复记录：`;
-      if (list) {
-        list.style.display = '';
-        list.innerHTML = '';
-        for (const it of r.items) {
-          const row = el('div', 'pm-row');
-          const main = el('div', 'pm-main');
-          main.appendChild(elText('div', 'pm-name', it.file));
-          main.appendChild(elText('div', 'hint', `残留 ${(it.residue || []).length} 项 · ${it.error || it.reason || ''}`));
-          row.appendChild(main);
-          const ops = el('div', 'pm-ops');
-          const retry = el('button', 'btn ghost small', '重试清理');
-          retry.addEventListener('click', async () => {
-            retry.disabled = true;
-            try {
-              const rr = await api('POST', '/api/import/recoveries/retry');
-              status.textContent = `已清理 ${rr.cleaned} 条，剩余 ${rr.remaining} 条`;
-              if (!rr.remaining) { status.textContent = '没有待清理的恢复记录 ✓'; list.style.display = 'none'; }
-              else rcBtn.click(); // 重新读真实剩余清单，失败项不能从界面消失。
-              retry.disabled = false;
-            } catch (e) { retry.disabled = false; status.textContent = `重试失败：${e.message}`; }
-          });
-          ops.appendChild(retry);
-          row.appendChild(ops);
-          list.appendChild(row);
-        }
-      }
-    } catch (e) { if (status) status.textContent = `检查失败：${e.message}`; }
+  if (rcBtn) rcBtn.addEventListener('click', () => {
+    const list = $('#recovery-list'), status = $('#recovery-status');
+    I18N.clear(status); list.style.display = '';
+    list.replaceChildren(getProfileDataUI().recoveryBlock());
   });
   ['#pref-font', '#pref-layout', '#pref-motion'].forEach((sel) => {
     const c = document.querySelector(sel);
     if (c) c.addEventListener('change', onPrefControlChange);
   });
-  // M2-d §8.2 :263：开局草稿按档案落到**会话存储**（不是 localStorage —— 关掉标签页就该消失）。
+  getAudioUI().mount($('#card-appearance'));
+  // B1c：开局草稿按档案持久化到 localStorage，刷新或重新打开时保留；不含密钥。
   // 用**事件委托**挂在设置屏上，而不是给几十个控件逐个挂：逐个挂必然漏一个，
   // 漏掉的那个字段在切档时就会串到下一个档案的草稿上。各控件自己的监听器先跑（冒泡到屏上时
   // state.setup 已经改完），所以这里直接读 state.setup 就拿到最新值。
@@ -647,7 +672,7 @@ function renderBoardTemplateSelect() {
   const sel = $('#board-template');
   sel.innerHTML = '';
   for (const b of Object.values(state.meta.boards)) {
-    sel.appendChild(el('option', null, I18N.getLang() === 'en' ? (BOARD_LABEL_EN[b.id] || b.name) : b.name)).value = b.id;
+    sel.appendChild(elText('option', null, window.WWContentLocale.board(b.id, b, I18N.getLocale()).name)).value = b.id;
   }
   sel.appendChild(el('option', null, I18N.getLang() === 'en' ? 'Custom board' : '自定义')).value = 'custom';
   sel.value = state.setup.boardId;
@@ -658,12 +683,12 @@ function renderBoardEditor() {
   box.hidden = state.setup.boardId !== 'custom';
   const summary = $('#board-summary');
   summary.hidden = !box.hidden;
-  summary.textContent = Object.entries(state.setup.boardCounts || {}).filter(([, n]) => n > 0).map(([id, n]) => `${state.meta.roles[id].name} × ${n}`).join(' · ');
+  summary.textContent = window.WWContentLocale.composition(state.setup.boardCounts, state.meta.roles, I18N.getLocale());
   box.innerHTML = '';
   const roles = state.meta.roles;
   for (const [rid, meta] of Object.entries(roles)) {
     const row = el('div', 'role-row');
-    row.appendChild(el('span', 'rname', `${meta.emoji} ${I18N.getLang() === 'en' ? (ROLE_LABEL_EN[rid] || meta.name) : meta.name}`));
+    row.appendChild(elText('span', 'rname', `${meta.emoji} ${window.WWContentLocale.roleName(rid, meta, I18N.getLocale())}`));
     const cnt = el('span', 'cnt');
     const minus = el('button', null, '−');
     const num = el('b', null, String(state.setup.boardCounts[rid] || 0));
@@ -725,10 +750,7 @@ function renderSetupDigest() {
   const model = ($('#cfg-model') && $('#cfg-model').value.trim()) || T('digest.noModel');
   const mock = $('#use-mock') && $('#use-mock').checked;
     // 整改：开头的「12人」剥干净（人数已单列「12 人局」），否则留下孤字「人」读不通。
-  const cleanBoard = escapeHtml(String(boardName || T('digest.unknownBoard'))
-    .replace(/^[0-9]+\s*人*/, '')
-    .replace(/^[\s·—\-]+/, '')
-    .slice(0, 16));
+  const cleanBoard = escapeHtml(window.WWContentLocale.boardCaption(boardName || T('digest.unknownBoard')));
   const facts = [
     `<li>${T('digest.board')} <b>${cleanBoard}</b></li>`,
     `<li><b>${T('digest.players', { n: total })}</b> · ${T('digest.wolves', { w: wolves })} / ${T('digest.good', { g: total - wolves })}</li>`,
@@ -739,7 +761,7 @@ function renderSetupDigest() {
   // 本局归属档案（M3 §8.2 :247「当前档案」是第一屏四件事之一）：上方档案卡说的是"现在选中的是谁"，
   // 这里说的是"这一局会归到谁名下" —— 两句话不同，不是把同一份内容渲染两遍。
   const profile = (state.profiles || []).find((p) => p.id === state.profileId);
-  if (profile) $('#home-nick').title = profile.nickname;
+  if (profile) $('#home-nick').title = I18N.profileName(profile);
   syncWizardFromSetup();
   const box = $('#hero-facts');
   if (box) box.innerHTML = [facts[0], `<li>${T('digest.players', { n: total })}</li>`, facts[3]].join('');
@@ -760,10 +782,10 @@ function renderSetupDigest() {
  * "随机"的取值是字符串 'random'，由**服务端**抽签（见 api.js createGame）：手机端/桌面端/直连 API
  * 三条路径行为一致，且显式 seed 时座位也能一起复现。这里只负责把选择记下来。
  */
-function renderSeatsSelect() {
+function renderSeatsSelect(restoredSeat) {
   const sel = $('#my-seat');
   const total = boardTotal();
-  const cur = sel.value || state.setup.mySeat; // 'random' 或数字
+  const cur = restoredSeat === undefined ? sel.value || state.setup.mySeat : restoredSeat;
   sel.innerHTML = '';
   const en = I18N.getLang() === 'en';
   sel.appendChild(el('option', null, en ? '🎲 Random (recommended)' : '🎲 随机（推荐）')).value = 'random';
@@ -791,31 +813,34 @@ function renderRulesEditor() {
   const box = $('#rules-editor');
   box.innerHTML = '';
   for (const m of state.meta.ruleMeta) {
+    const copy = window.WWContentLocale.rule(m, I18N.getLocale());
     const item = el('div', 'rule-item');
-    item.appendChild(el('span', 'rlabel', `<b>${m.label}</b> <span class="hint">${m.desc || ''}</span>`));
+    const label = el('span', 'rlabel'); label.append(elText('b', null, copy.label), elText('span', 'hint', copy.desc || ''));
+    item.appendChild(label);
     if (m.type === 'bool') {
       const path = m.path || m.key;
       const cb = el('input'); cb.type = 'checkbox';
+      cb.setAttribute('aria-label', copy.label);
       cb.checked = getPath(state.setup.rules, path);
       cb.addEventListener('change', () => setPath(state.setup.rules, path, cb.checked));
       item.appendChild(cb);
     } else if (m.type === 'enum') {
       const sel = el('select');
-      for (const o of m.options) sel.appendChild(el('option', null, o.label)).value = o.value;
+      sel.setAttribute('aria-label', copy.label);
+      for (const o of copy.options) sel.appendChild(elText('option', null, o.label)).value = o.value;
       sel.value = String(getPath(state.setup.rules, m.key));
       sel.addEventListener('change', () => {
-        const v = m.parse ? m.parse(sel.value) : sel.value;
+        const v = typeof getPath(state.meta.defaultRules, m.key) === 'number' ? Number(sel.value) : sel.value;
         setPath(state.setup.rules, m.key, v);
       });
       item.appendChild(sel);
     } else if (m.type === 'nightOrder') {
       const wrap = el('div', 'rule-order');
-      const labels = { admirer: '暗恋者', guard: '守卫', dreamer: '摄梦人', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
       const render = () => {
         wrap.innerHTML = '';
         state.setup.rules.nightOrder.forEach((step, i) => {
           const rowEl = el('div', 'ord');
-          rowEl.appendChild(el('span', null, `${i + 1}. ${labels[step] || step}`));
+          rowEl.appendChild(elText('span', null, `${i + 1}. ${window.WWContentLocale.roleName(step, state.meta.roles[step], I18N.getLocale())}`));
           const up = el('button', 'btn small ghost', '↑');
           const down = el('button', 'btn small ghost', '↓');
           up.disabled = i === 0; down.disabled = i === state.setup.rules.nightOrder.length - 1;
@@ -829,7 +854,7 @@ function renderRulesEditor() {
       /* 夜晚行动顺序：8 行编辑器，占 ~390px，把规则卡撑得很高（设置页 2×2 布局里右下会空出一大块）。
          收进默认折叠的 details：改它的人本来就少，展开后仍占整行宽度。 */
       const det = el('details', 'rule-order-details');
-      det.innerHTML = `<summary class="rlabel"><b>${tr('rules.nightOrder', '夜晚行动顺序')}</b><span class="hint">${tr('rules.nightOrderHint', '（默认按官方流程，通常不用改；展开可调整先后）')}</span></summary>`;
+      det.innerHTML = `<summary class="rlabel"><b>${tr('rules.nightOrder', '夜晚行动顺序')}</b><span class="hint">${tr('rules.nightOrderHint', '（使用本项目默认顺序；可展开调整，未在场的身份自动跳过）')}</span></summary>`;
       det.appendChild(wrap);
       item.innerHTML = '';
       item.appendChild(det);
@@ -853,55 +878,88 @@ function aiSeats() {
   return seats;
 }
 
-function shuffle(arr) {
-  const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+function setupAiRoster() {
+  if (!state.setupAiRoster) state.setupAiRoster = window.AICast.createSetupRoster(state.meta);
+  return state.setupAiRoster;
 }
 
-function renderAiNames(random) {
-  const box = $('#ai-names');
-  const existing = {};
-  box.querySelectorAll('input').forEach((i) => { existing[i.dataset.seat] = i.value; });
-  box.innerHTML = '';
-  const pool = shuffle(state.meta.names || []);
-  let pi = 0;
-  for (const seat of aiSeats()) {
-    const input = el('input');
-    input.dataset.seat = seat;
-    input.maxLength = 12;
-    const cur = existing[seat];
-    const isDefault = cur == null || cur === '' || cur === `${seat}号`;
-    input.value = !isDefault ? cur : (random ? pool[pi++ % pool.length] : `${seat}号`);
-    box.appendChild(input);
+/** Capture edits in their painted language, not the new global language during a repaint. */
+function captureSetupAiInputs() {
+  const roster = setupAiRoster();
+  for (const [selector, field] of [['#ai-names', 'name'], ['#ai-personas', 'personality']]) {
+    $(selector).querySelectorAll('input').forEach(input => {
+      if (input.dataset.paintValue !== input.value) {
+        roster.edit(Number(input.dataset.seat), field, input.value, input.dataset.locale || I18N.getLocale());
+        input.dataset.paintValue = input.value;
+      }
+    });
   }
+  return roster;
 }
+
+function renderSetupAiFields(selector, field) {
+  const roster = captureSetupAiInputs(), locale = I18N.getLocale(), box = $(selector);
+  const seats = aiSeats();
+  if (field === 'name') roster.ensure(seats);
+  box.replaceChildren();
+  const locked = setupWiz && setupWiz.submissionPhase !== 'editing';
+  for (const seat of seats) {
+    const copy = roster.display(seat, field, locale), wrap = el('div', 'ai-config-field');
+    const id = `setup-ai-${field}-${seat}`, hintId = `${id}-hint`;
+    const label = ln('label', 'ai-config-label', field === 'name' ? 'players.aiNameLabel' : 'players.aiPersonaLabel', { seat });
+    label.htmlFor = id; wrap.appendChild(label);
+    const input = el('input'); input.id = id; input.dataset.seat = seat; input.dataset.locale = locale;
+    input.dataset.paintValue = copy.value; input.value = copy.value; input.maxLength = field === 'name' ? 40 : 400;
+    input.disabled = !!locked;
+    I18N.bind(input, field === 'name' ? 'players.aiNameLabel' : 'players.aiPersonaLabel', { seat }, 'aria-label');
+    I18N.bind(input, copy.originalKept && !copy.hasEnglish
+      ? (field === 'name' ? 'players.keptNamePlaceholder' : 'players.keptPersonaPlaceholder')
+      : (field === 'name' ? 'players.aiNamePlaceholder' : 'players.aiPersonaPlaceholder'), { seat }, 'placeholder');
+    if (field === 'personality') input.setAttribute('list', 'persona-list');
+    input.addEventListener('input', () => {
+      const next = [...input.value].slice(0, field === 'name' ? 20 : 200).join('');
+      if (next !== input.value) input.value = next;
+      roster.edit(seat, field, next, locale); input.dataset.paintValue = input.value;
+    });
+    wrap.appendChild(input);
+    if (copy.originalKept) {
+      const note = ln('span', 'hint ai-original-hint', 'players.aiOriginalKept'); note.id = hintId;
+      input.setAttribute('aria-describedby', hintId); wrap.appendChild(note);
+      const clear = lb('btn ghost small', 'players.clearAiOriginal', null, { seat }); clear.disabled = !!locked;
+      clear.addEventListener('click', () => {
+        if (locked || state.setupAiRoster !== roster) return;
+        captureSetupAiInputs(); roster.clear(seat, field);
+        // Clearing a source is explicit. Do not re-import the old input before repainting.
+        input.dataset.paintValue = input.value;
+        renderSetupAiFields(selector, field); persistSetupDraft();
+        $(`#${id}`)?.focus();
+      });
+      wrap.appendChild(clear);
+    }
+    box.appendChild(wrap);
+  }
+  const random = $('#btn-rand-names'); if (random) random.disabled = !!locked;
+}
+
+function renderAiNames() { renderSetupAiFields('#ai-names', 'name'); }
 
 function renderPersonas() {
-  const box = $('#ai-personas');
-  const existing = {};
-  box.querySelectorAll('input').forEach((i) => { existing[i.dataset.seat] = i.value; });
-  box.innerHTML = '';
-  for (const seat of aiSeats()) {
-    const input = el('input');
-    input.dataset.seat = seat;
-    input.setAttribute('list', 'persona-list');
-    input.placeholder = `留空＝名册默认／随机性格（也可选择或自定义）`;
-    input.maxLength = 60;
-    if (existing[seat]) input.value = existing[seat];
-    box.appendChild(input);
-  }
-  // 性格下拉选项（允许自由输入自定义文本）
+  renderSetupAiFields('#ai-personas', 'personality');
   let dl = $('#persona-list');
-  if (!dl) {
-    dl = el('datalist');
-    dl.id = 'persona-list';
-    document.body.appendChild(dl);
+  if (!dl) { dl = el('datalist'); dl.id = 'persona-list'; document.body.appendChild(dl); }
+  dl.replaceChildren();
+  for (const p of state.meta.personas || []) {
+    const copy = window.AICast.persona(p, I18N.getLocale()), option = elText('option', null, copy.tag);
+    option.value = copy.name; dl.appendChild(option);
   }
-  dl.innerHTML = (state.meta.personas || []).map((p) => `<option value="${p.name}">${p.tag}</option>`).join('');
+}
+
+function randomizeAiNames() {
+  if (wizardOf().submissionPhase !== 'editing') return;
+  const roster = captureSetupAiInputs(), seats = aiSeats();
+  if (roster.hasCustomNames(seats) && !confirm(I18N.t('players.randomizeAiConfirm'))) return;
+  roster.randomize(seats); renderAiNames(); persistSetupDraft();
+  I18N.bind($('#ai-name-status'), 'players.aiNamesRandomized');
 }
 
 /**
@@ -920,7 +978,7 @@ function renderPaceSelect(currentPace) {
   const paces = (state.meta && state.meta.paces) || [];
   const en = I18N.getLang() === 'en';
   const paceNames = { fast: 'Fast', standard: 'Standard', deep: 'Deep' };
-  const options = paces.map((p) => `<option value="${p.id}">${en ? (paceNames[p.id] || p.label) : p.label}</option>`);
+  const options = paces.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(en ? (paceNames[p.id] || p.id) : p.label)}</option>`);
   options.push(`<option value="custom">${en ? 'Custom (current values differ from all presets)' : '自定义（当前参数与任何档位都不完全一致）'}</option>`);
   sel.innerHTML = options.join('');
   sel.value = paces.some((p) => p.id === currentPace) ? currentPace : 'custom';
@@ -944,27 +1002,28 @@ function renderPaceHint(paceId) {
   const box = $('#cfg-pace-hint');
   if (!box) return;
   const p = ((state.meta && state.meta.paces) || []).find((x) => x.id === paceId);
-  const en = I18N.getLang() === 'en';
   if (!p) {
-    box.textContent = en ? 'These values differ from every preset. Select a preset and save to restore its complete settings.' : '当前参数与任何档位都不完全一致（例如你手工调过其中某一项）。再选一个档位并保存，即可回到该档的完整参数。';
+    I18N.bind(box, 'settings.paceCustomHint');
     return;
   }
   const v = p.values;
-  const descriptions = {
-    fast: 'Lowest effort and fewer reflections; uses less context and fewer tokens.',
-    standard: 'Balanced default: moderate speech reasoning and information-aware budget.',
-    deep: 'More reasoning and reflection, including night actions; slowest and most expensive.',
-  };
-  box.textContent = en
-    ? `${descriptions[p.id] || p.desc} Reflection threshold ${v.digestMinEvents} events · summaries ${v.digestKeep} · scheduling ${v.effortPolicy === 'flat' ? 'by task' : 'by information'}.`
-    : `${p.desc}（本档同时设定：反思阈值 ${v.digestMinEvents} 条、纪要保留 ${v.digestKeep} 条、思考调度 ${v.effortPolicy === 'flat' ? '按任务名一刀切' : '按信息含量'}）`;
+  const descriptions = { fast: 'settings.paceFastHint', standard: 'settings.paceStandardHint', deep: 'settings.paceDeepHint' };
+  I18N.bind(box, 'settings.paceLimits', () => ({ description: I18N.t(descriptions[p.id] || 'settings.paceCustomHint'), events: v.digestMinEvents, notes: v.digestKeep }));
 }
 
 async function saveConfig() {
-  const button = $('#btn-save-config');
-  if (button.disabled) return;
-  button.disabled = true; button.setAttribute('aria-busy', 'true');
-  $('#cfg-test-result').textContent = '正在保存配置…';
+  if (!await ensureDesktopConfigSession()) return false;
+  return desktopModelSession.save(readDesktopConfigDraft());
+}
+
+// The static desktop form uses the same serial save/readback/test transaction as mobile.
+// Drafts and credentials stay only in these form nodes / memory, never in web storage.
+let desktopModelSession = null;
+let desktopConfigBaseline = '';
+let desktopConfigRetained = null;
+let desktopConfigLoading = null;
+let desktopSettingsReturn = null;
+function readDesktopConfigDraft() {
   const pace = $('#cfg-pace') ? $('#cfg-pace').value : '';
   const body = {
     baseUrl: $('#cfg-baseurl').value.trim(),
@@ -986,17 +1045,103 @@ async function saveConfig() {
   // 想清空请用旁边的「清空额外 Key」按钮 —— 显式操作，不靠猜。
   const extra = ($('#cfg-keys').value || '').split(/[\s,;、]+/).map((s) => s.trim()).filter(Boolean);
   if (extra.length) body.apiKeys = extra;
-  try {
-    const r = await api('PUT', '/api/config', body);
-    $('#cfg-key').value = '';
-    $('#cfg-keys').value = '';
-    $('#cfg-key').placeholder = I18N.getLang() === 'en' ? `Saved (${r.apiKeyMasked}); leave blank to keep` : `已保存（${r.apiKeyMasked}），留空则不修改`;
-    $('#cfg-test-result').textContent = I18N.getLang() === 'en' ? `✓ Saved (${r.channels || 1} concurrent channels)` : `✓ 已保存（${r.channels || 1} 条并发通道）`;
-    // 保存后按服务端反查结果回显档位：不以客户端的想法为准，避免"界面显示 A、磁盘是 B"
-    const after = await api('GET', '/api/config').catch(() => null);
-    if (after) { state.cfg = after; renderPaceSelect(after.pace); renderKeyChannels(after); updateWizardMode(); }
-  } catch (e) { $('#cfg-test-result').textContent = `✗ ${e.message}`; }
-  finally { button.disabled = false; button.removeAttribute('aria-busy'); }
+  return body;
+}
+
+function paintDesktopConfig(cfg) {
+  for (const [suffix, key] of [['baseurl', 'baseUrl'], ['model', 'model'], ['modelfast', 'modelFast'], ['temp', 'temperature'], ['maxtokens', 'maxTokens'], ['effort', 'reasoningEffort'], ['fasteffort', 'fastEffort'], ['budget', 'contextBudget']]) {
+    $(`#cfg-${suffix}`).value = cfg[key] ?? '';
+  }
+  $('#cfg-cachecontrol').checked = !!cfg.cacheControl;
+  $('#cfg-keepalive').checked = cfg.keepAlive !== false;
+  renderPaceSelect(cfg.pace);
+  I18N.bind($('#cfg-key'), cfg.hasKey ? 'settings.keySaved' : 'settings.keyPlaceholder', { mask: cfg.apiKeyMasked || '…' }, 'placeholder');
+  state.cfg = cfg;
+  renderKeyChannels(cfg);
+  updateWizardMode(); renderSetupDigest();
+}
+
+function desktopConfigBeforeLeave() {
+  if (!desktopModelSession?.snapshot().busy) {
+    const cfg = desktopModelSession?.snapshot().config;
+    if (cfg && $('#screen-setup')?.dataset.view === 'settings' && JSON.stringify(readDesktopConfigDraft()) !== desktopConfigBaseline) {
+      if (!confirm(I18N.t('settings.leaveDirty'))) return false;
+      $('#cfg-key').value = ''; $('#cfg-keys').value = ''; paintDesktopConfig(cfg);
+      desktopConfigBaseline = JSON.stringify(readDesktopConfigDraft());
+    }
+    return true;
+  }
+  if (!confirm(I18N.t('settings.leaveBusy'))) return false;
+  desktopConfigRetained = { ...readDesktopConfigDraft(), pace: $('#cfg-pace').value };
+  desktopModelSession.close(); desktopModelSession = null; desktopConfigLoading = null;
+  return true;
+}
+
+async function ensureDesktopConfigSession() {
+  if (desktopConfigLoading) return desktopConfigLoading;
+  if (desktopModelSession) return !!desktopModelSession.snapshot().config;
+  let paintedConfig = null;
+  const session = window.WWModelConfigSession.create({ request: api,
+    onSaved() {
+      $('#cfg-key').value = ''; $('#cfg-keys').value = '';
+    },
+    onChange(view) {
+      const blocked = view.busy || !view.config || ['saveUnknown', 'readbackError'].includes(view.status);
+      for (const control of $('#card-api').querySelectorAll('input, textarea, select, button')) control.disabled = blocked;
+      const cancel = $('#btn-cancel-diagnostic'), diagnosticControls = $('#cfg-diagnostic-controls');
+      const wasDiagnosticHidden = diagnosticControls.hidden;
+      diagnosticControls.hidden = !view.cancellable && view.status !== 'cancelling';
+      cancel.disabled = !view.cancellable;
+      if (view.cancellable && wasDiagnosticHidden) { cancel.focus({ preventScroll: true }); diagnosticControls.scrollIntoView?.({ block: 'nearest' }); }
+      if (diagnosticControls.hidden && document.activeElement === cancel) { $('#cfg-test-result').tabIndex = -1; $('#cfg-test-result').focus({ preventScroll: true }); }
+      $('#btn-reload-config').disabled = view.busy;
+      $('#card-api').setAttribute('aria-busy', String(view.busy));
+      const status = $('#cfg-test-result');
+      const keys = { loading: 'settings.connectionLoading', ready: 'settings.connectionUnchecked', edited: 'settings.edited', saving: 'settings.saving', saved: 'settings.saved', cleared: 'settings.keysCleared', testing: 'settings.testing', tested: 'settings.tested', probing: 'settings.probing', probed: 'settings.probeDone', cancelling: 'settings.cancelling', cancelled: 'settings.cancelled', saveUnknown: 'settings.saveUnknown', readbackError: 'settings.readbackError', loadError: 'settings.connectionLoadFailed' };
+      if (view.config?.connectionStatus?.status === 'verified') {
+        keys.ready = 'settings.connectionVerified'; keys.saved = 'settings.savedVerified';
+      } else if (view.config?.connectionStatus?.status === 'failed') keys.ready = 'settings.connectionFailed';
+      I18N.bind(status, keys[view.status] || 'settings.failed', () => ({
+        error: I18N.errorMessage(view.error?.response || { errorCode: view.error?.errorCode, error: view.error?.message }, view.error?.status),
+        ms: view.result?.latencyMs ?? view.config?.connectionStatus?.latencyMs ?? '?',
+        limits: (view.result?.results || []).map(x => I18N.t('settings.probeLimit', { index: x.index + 1, limit: x.limit })).join('; '),
+        n: view.result?.pool?.channels ?? '?',
+      }));
+      status.dataset.status = view.status;
+      if (view.config && (view.config !== paintedConfig || ['ready', 'saved', 'cleared', 'tested', 'probed'].includes(view.status))) {
+        paintDesktopConfig(view.config); paintedConfig = view.config; desktopConfigBaseline = JSON.stringify(readDesktopConfigDraft());
+      }
+    },
+  });
+  desktopModelSession = session;
+  $('#btn-cancel-diagnostic').onclick = () => session.cancel();
+  const work = (async () => {
+    if (!await session.load() || desktopModelSession !== session) return false;
+    if (desktopConfigRetained) {
+      const draft = desktopConfigRetained; desktopConfigRetained = null;
+      paintDesktopConfig({ ...session.snapshot().config, ...draft });
+      $('#cfg-key').value = draft.apiKey || ''; $('#cfg-keys').value = (draft.apiKeys || []).join('\n');
+      // state.cfg remains the server readback, not the unsaved retained form.
+      state.cfg = session.snapshot().config; session.edit(); renderKeyChannels(state.cfg); updateWizardMode(); renderSetupDigest();
+    }
+    return true;
+  })();
+  desktopConfigLoading = work;
+  try { return await work; } finally { if (desktopConfigLoading === work) desktopConfigLoading = null; }
+}
+
+async function reloadDesktopConfig() {
+  if (desktopModelSession?.snapshot().busy) return false;
+  if (desktopConfigBaseline && JSON.stringify(readDesktopConfigDraft()) !== desktopConfigBaseline && !confirm(I18N.t('settings.reloadDraft'))) return false;
+  desktopModelSession?.close(); desktopModelSession = null; desktopConfigRetained = null;
+  $('#cfg-key').value = ''; $('#cfg-keys').value = '';
+  return ensureDesktopConfigSession();
+}
+
+async function clearDesktopExtraKeys() {
+  if (!await ensureDesktopConfigSession() || desktopModelSession.snapshot().busy) return false;
+  if (!confirm(I18N.t('settings.clearKeysConfirm'))) return false;
+  return desktopModelSession.clearExtraKeys(readDesktopConfigDraft());
 }
 
 /**
@@ -1013,64 +1158,29 @@ function renderKeyChannels(cfg) {
   if (!box || !hint) return;
   const extra = (cfg && cfg.extraKeys) || 0;
   const pool = (cfg && cfg.pool) || null;
-  const keys = (pool && pool.keys) || extra + 1;
   const live = (pool && pool.channels) || (cfg && cfg.channels) || 1;
   const limits = pool && pool.slots ? pool.slots.map((s) => s.limit) : null;
-  const en = I18N.getLang() === 'en';
-  box.placeholder = extra > 0
-    ? (en ? `${extra} extra keys saved; leave blank to keep` : `已保存 ${extra} 把额外 Key（留空则不修改）`)
-    : (en ? 'sk-... (optional: one per line or comma-separated)' : 'sk-...（可选：一行一个，或用逗号分隔）');
-  const local = box.value.split(/[\s,;、]+/).filter((s) => s.trim()).length;
-  const afterKeys = local ? local + 1 : keys;
-  const parts = [];
-  if (local) parts.push(en ? `${afterKeys} ${afterKeys === 1 ? 'key' : 'keys'} after saving` : `保存后共 ${afterKeys} 把 Key`);
-  else parts.push(en ? `${keys} ${keys === 1 ? 'key' : 'keys'}` : `${keys} 把 Key`);
-  parts.push(en ? `current concurrency ${live}${limits && limits.length > 1 ? ` (${limits.join('/')} per key)` : ''}` : `当前并发容量 ${live} 条${limits && limits.length > 1 ? `（每把 ${limits.join('/')} 条）` : ''}`);
-  let detail = '';
-  if (pool && pool.adaptive) {
-    detail = pool.ramps > 0
-      ? (en ? `Automatically increased ${pool.ramps} times${pool.rateLimited ? ` and backed off ${pool.rateLimited} times after rate limits` : ''}.` : `已按实测自动加档 ${pool.ramps} 次${pool.rateLimited ? `、撞限流回退 ${pool.rateLimited} 次` : ''}。`)
-      : (en ? 'Adaptive concurrency is on; capacity grows under load and backs off on rate limits.' : '自适应已开：忙时有排队就加档、撞限流就回退，无需手动调。');
-  } else if (pool) {
-    detail = en ? 'Adaptive concurrency is off.' : '自适应已关：并发固定为上面的值。';
-  }
-  hint.textContent = en
-    ? `${parts.join('; ')}. ${detail} Concurrency does not speed up serial speeches linearly.`
-    : `${parts.join('；')}。${detail}并发不是线性提速 —— 发言必须按顺序听，实测上限约 -23%，不是减半。`;
+  I18N.bind(box, extra ? 'settings.extraKeysSaved' : 'settings.extraKeysEmpty', { n: extra }, 'placeholder');
+  I18N.bind(hint, 'profile.text', () => {
+    const local = box.value.split(/[\s,;、]+/).filter(s => s.trim()).length;
+    const detail = pool?.adaptive === false ? I18N.t('settings.poolOff') : pool?.ramps > 0 ? I18N.t('settings.poolRamps', { n: pool.ramps }) : I18N.t('settings.poolAdaptive');
+    return { text: [local ? I18N.t('settings.keyDraftCount', { n: local }) : '', I18N.t('settings.pool', { n: live, limits: limits?.length > 1 ? I18N.t('settings.poolLimits', { limits: limits.join('/') }) : '', adaptive: detail }), I18N.t('settings.serialSpeech')].filter(Boolean).join(' ') };
+  });
 }
 
 /** 主动探测每把 Key 的实际并发额度，并直接写进运行中的调度器 */
 async function probeChannels() {
-  const btn = $('#btn-probe');
-  const hint = $('#cfg-channels');
-  if (btn) { btn.disabled = true; btn.textContent = '探测中…'; }
-  const was = hint ? hint.textContent : '';
-  if (hint) hint.textContent = '正在逐档试并发（每档几个极短请求）…';
-  try {
-    const r = await api('POST', '/api/config/probe', { max: 4 });
-    const lines = (r.results || []).map((x) => `Key${x.index + 1} → ${x.limit} 并发`).join('，');
-    if (state.cfg) state.cfg.pool = r.pool;
-    renderKeyChannels(state.cfg || {});
-    if (hint) hint.textContent = `✓ 探测完成：${lines}；当前容量 ${r.pool ? r.pool.channels : '?'} 条。${hint.textContent}`;
-  } catch (e) {
-    if (hint) hint.textContent = `✗ 探测失败：${e.message}`;
-    else if (was) hint.textContent = was;
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '探测并发额度'; }
-  }
+  if (!await ensureDesktopConfigSession() || desktopModelSession.snapshot().busy) return false;
+  if (!confirm(I18N.t('settings.probeConfirm'))) return false;
+  return desktopModelSession.probe(readDesktopConfigDraft());
 }
 
 async function testConfig() {
-  const key = $('#cfg-key').value.trim();
-  if (key) await saveConfig();
-  $('#cfg-test-result').textContent = '测试中…';
-  try {
-    const r = await api('POST', '/api/config/test');
-    $('#cfg-test-result').textContent = r.ok ? `✓ 连接成功（${r.latencyMs}ms）` : `✗ ${r.error}`;
-  } catch (e) { $('#cfg-test-result').textContent = `✗ ${e.message}`; }
+  if (!await ensureDesktopConfigSession()) return false;
+  return desktopModelSession.test(readDesktopConfigDraft());
 }
 
-/* ======== M3 三步开局（§8.2 :255-268）—— 桌面端接线 ========
+/* ======== B1c 四步开局 —— 桌面端接线 ========
    闸门（submitGate）、模式解析（resolveMode）、单次提交锁（createSubmitLock）与冻结快照都在
    web/shared/setup-wizard.js + draft-store.js 里，这里只负责：步进、把当前设置喂给向导、
    以及把"最终提交"交给向导的 commit()。**页面里不再有自己的建局判断**。 */
@@ -1081,13 +1191,17 @@ let setupWired = false;
 /** 按当前档案建实例（`profileId` 决定草稿键与冻结快照里的归属） */
 function newWizard() {
   const me = (state.profiles || []).find((p) => p.id === state.profileId);
+  // Copy legacy per-tab drafts once. Delete the old copy only after a successful write.
+  const D = window.WWDraftStore;
+  if (state.profileId && !D.readSetupDraft(localStorage, state.profileId)) {
+    const old = D.readSetupDraft(sessionStorage, state.profileId);
+    if (old && D.writeSetupDraft(localStorage, state.profileId, old)) D.clearSetupDraft(sessionStorage, state.profileId);
+  }
   return window.WWSetupWizard.createWizard({
-    storage: sessionStorage,
+    storage: localStorage,
     profileId: state.profileId || null,
     ownerNickname: me ? me.nickname : null,
-    // 模式轴：桌面端由 #use-mock 表达（试玩/真实）。这里显式给值、不传 existingMode，
-    // 于是后面用户在第二步改模式是允许的；"恢复既有草稿不许静默换档"由草稿里的模式在 C2 后续切片接管。
-    mode: ($('#use-mock') && $('#use-mock').checked) ? 'mock' : 'real',
+    locale: I18N.getLocale(),
   });
 }
 
@@ -1098,16 +1212,12 @@ function newWizard() {
  * （renderSetupDigest 在 init 里就跑，那时 profileId 还是 null），而实例里的 profileId 是**建实例时
  * 固化**的 —— 不重建的话，`commit()` 的冻结快照里归属永远是 null，确认区也会一直显示「（未命名）」，
  * 与"冻结的是当前档案"这条语义（§8.2 :265）不符。切档同理。
- * 重建时把**当前步数**带过去，用户已经走到第几步不会被重置回第 1 步。
+ * 重建时只恢复新档案自己的草稿与步数，不继承上一档案的状态。
  */
 function wizardOf() {
   const pid = state.profileId || null;
   if (setupWiz && setupWiz.profileId !== pid) {
-    const keepStep = setupWiz.step;
     setupWiz = null;
-    const rebuilt = newWizard();
-    rebuilt.goTo(keepStep);
-    setupWiz = rebuilt;
   }
   if (!setupWiz) setupWiz = newWizard();
   return setupWiz;
@@ -1121,14 +1231,18 @@ function boardRecordOf(boardId) {
   return all[boardId] || null;
 }
 
-/** 把当前设置喂给向导（草稿按档案落 sessionStorage；这里只是"当前值同步"） */
+/** 把当前设置喂给向导（开局草稿按档案落 localStorage；这里只是"当前值同步"） */
 function syncWizardFromSetup() {
+  // Language activation may synchronously repaint before the new profile's form is hydrated.
+  if (!state.profileId || state.setupDraftProfileId !== state.profileId) return;
   const w = wizardOf();
   const seat = $('#my-seat') ? String($('#my-seat').value || '') : '';
   try {
     w.set({
+      contentLocale: $('#content-locale')?.value || w.snapshot().contentLocale,
       boardId: state.setup.boardId,
-      board: { boardId: state.setup.boardId, boardName: boardNameOf(state.setup.boardId), playerCount: boardTotal() },
+      board: { boardId: state.setup.boardId, boardName: boardNameOf(state.setup.boardId), playerCount: boardTotal(), roles: state.setup.boardCounts },
+      boardCounts: state.setup.boardCounts,
       playerCount: boardTotal(),
       rules: state.setup.rules,
       participation: state.setup.mode === 'watch' ? 'watch' : 'play',
@@ -1136,6 +1250,7 @@ function syncWizardFromSetup() {
       mySeat: state.setup.mode === 'play' ? (seat === 'random' ? 'random' : Number(seat) || null) : null,
       seatStrategy: seat === 'random' ? 'random' : 'fixed',
       mode: ($('#use-mock') && $('#use-mock').checked) ? 'mock' : 'real',
+      aiRoster: captureSetupAiInputs().snapshot(),
     });
   } catch (e) { console.warn('[ww] 同步向导草稿失败', e); }
 }
@@ -1167,30 +1282,37 @@ function boardLegality() {
 }
 
 function openSetupWizard(step) {
+  if (!state.profileId) { setSetupError(I18N.t('profiles.loadingFailed')); return; }
   // 惰性接线：模块加载时不绑（那时 #setup-section 还是 hidden 的展开前状态，而且 renderSetupDigest
   // 在初始化里会被调用多次），只在用户第一次真的打开向导时绑一次，重复打开也不会叠监听器。
   if (!setupWired) { setupWired = true; wireSetupWizard(); }
-  setLobbyView('wizard');
+  if (setLobbyView('wizard') === false) return;
+  void ensureDesktopConfigSession();
   $('#setup-page-kicker').textContent = 'NEW MATCH';
   $('#setup-page-title').textContent = I18N.t('home.wizardPage') || '创建对局';
   $('#setup-page-description').textContent = I18N.t('home.wizardDescription') || '';
+  if (wizardOf().submissionPhase === 'created') setupWiz = newWizard();
   syncWizardFromSetup();
-  applySetupStep(step == null ? 0 : step, { scroll: true });
+  applySetupStep(step == null ? wizardOf().step - 1 : step, { scroll: true });
+  if (wizardOf().submissionPhase === 'unknown') renderDesktopCreateRecovery(wizardOf());
+  else $('#setup-create-recovery')?.remove();
 }
 
 function applySetupStep(step, opts) {
   const w = wizardOf();
   const sec = $('#setup-section');
-  const n = Math.max(0, Math.min(w.steps, Number(step) || 0));
+  const locked = w.submissionPhase !== 'editing';
+  const n = locked ? 3 : Math.max(0, Math.min(w.steps - 1, Math.trunc(Number(step)) || 0));
   const changed = sec && sec.dataset.step !== String(n);
   rememberLobbyRoute('wizard', n);
-  if (n) w.goTo(n);
+  w.goTo(n + 1); // DOM indexes are zero-based; shared steps are one-based.
   if (sec) sec.dataset.step = String(n);
   const preflight = $('#wizard-preflight');
   if (preflight) preflight.hidden = n !== 0;
   updateWizardMode();
   document.querySelectorAll('[data-setup-step-btn]').forEach((b) => {
     b.setAttribute('aria-selected', String(Number(b.dataset.setupStepBtn) === n));
+    b.disabled = locked;
   });
   const hint = $('#setup-step-hint');
   if (hint) {
@@ -1199,21 +1321,22 @@ function applySetupStep(step, opts) {
     //   dataset.step 与确认区渲染一起带走（这正是 M3 第二批真页面 --full 全线超时的原因之一）。
     const stepLabels = {
       board: '第 2 步 · 板子与规则（这一步不会建局）',
-      players: '第 3 步 · 参与与座位（这一步不会建局）',
+      participation: '第 3 步 · 参与与座位（这一步不会建局）',
       confirm: '第 4 步 · 确认后才会建局',
     };
     const stepLabelsEn = {
-      board: 'Step 1 · Board & rules (no match is created yet)',
-      players: 'Step 2 · Players & seat (no match is created yet)',
-      confirm: 'Step 3 · A match is created only after confirmation',
+      board: 'Step 2 · Board & rules (no match is created yet)',
+      participation: 'Step 3 · Participation & seat (no match is created yet)',
+      confirm: 'Step 4 · A match is created only after confirmation',
     };
     hint.textContent = I18N.getLang() === 'en'
       ? (n === 0 ? 'Choose free practice or save a model and API key first' : (stepLabelsEn[w.stepId] || ''))
       : (n === 0 ? '先选择免费试玩或保存模型与 API Key' : (stepLabels[w.stepId] || ''));
   }
-  const prev = $('#setup-prev'); if (prev) prev.disabled = n <= 0;
-  const next = $('#setup-next'); if (next) { next.disabled = n >= w.steps; next.hidden = n >= w.steps; }
-  if (n === w.steps) renderSetupConfirm();
+  const prev = $('#setup-prev'); if (prev) prev.disabled = locked || n <= 0;
+  const next = $('#setup-next'); if (next) { next.disabled = locked || n >= w.steps - 1; next.hidden = n >= w.steps - 1; }
+  const confirm = $('#setup-confirm'); if (confirm) confirm.disabled = locked;
+  if (n === w.steps - 1) renderSetupConfirm();
   if (changed) window.WWPresentation.enter(sec);
   if (opts && opts.scroll && sec) sec.scrollIntoView({ behavior: window.WWPresentation.reducedMotion() ? 'auto' : 'smooth', block: 'start' });
 }
@@ -1227,23 +1350,29 @@ function updateWizardMode() {
   if (mockBtn) mockBtn.setAttribute('aria-pressed', String(mock));
   if (realBtn) realBtn.setAttribute('aria-pressed', String(!mock));
   const status = $('#wizard-key-status');
-  if (status) status.textContent = mock ? '' : (I18N.t(state.cfg && state.cfg.hasKey ? 'wizard.keyReady' : 'wizard.keyMissing') || '');
+  if (status) I18N.bind(status, mock ? 'wizard.mockHint' : !state.cfg?.hasKey ? 'wizard.keyMissing'
+    : state.cfg.keyBindingValid === false ? 'setup.bindingInvalid' : state.cfg.connectionStatus?.status === 'verified' ? 'setup.modelVerified'
+      : state.cfg.connectionStatus?.status === 'failed' ? 'setup.modelTestFailed' : 'setup.modelSaved', { model: I18N.displayText(state.cfg?.model) });
 }
 
-/** 第三步确认区：行文案来自共享 summarize()（两端同一份），不在页面里再拼一套 */
+/** 第四步确认区：行文案来自共享 summarize()（两端同一份），不在页面里再拼一套 */
 function renderSetupConfirm() {
   const box = $('#setup-confirm-rows');
   if (!box) return;
   const cfg = state.cfg || {};
+  state.setupReviewedRevision = cfg.connectionStatus?.revision;
   const rows = window.WWSetupWizard.summarize(wizardOf().snapshot(), {
+    locale: I18N.getLocale(), profileName: I18N.profileName(state.profiles.find(p => p.id === wizardOf().profileId)),
+    boardName: window.WWContentLocale.board(state.setup.boardId, state.meta.boards[state.setup.boardId], I18N.getLocale()).name,
     hasApiKey: !!cfg.hasKey,
     bindingValid: cfg.keyBindingValid !== false,
+    connectionStatus: cfg.connectionStatus,
     model: cfg.model || '',
   });
   const esc = (s) => escapeHtml(String(s));
   box.innerHTML = rows.map((r) => `<div class="setup-confirm-row"><span class="k">${esc(r.label)}</span><span class="v">${esc(r.text)}</span></div>`).join('');
   const fix = $('#setup-fix-settings');
-  if (fix) fix.hidden = !(rows.some((r) => r.key === 'model' && /未配置|失效/.test(r.text)));
+  if (fix) fix.hidden = !rows.some(r => r.key === 'model' && ['missing', 'invalid', 'saved', 'failed'].includes(r.status));
 }
 
 function wireSetupWizard() {
@@ -1263,7 +1392,7 @@ function wireSetupWizard() {
   const confirm = $('#setup-confirm'); if (confirm) confirm.addEventListener('click', () => startGame());
   const home = $('#setup-home'); if (home) home.addEventListener('click', () => setLobbyView('lobby'));
   const fix = $('#setup-fix-settings');
-  if (fix) fix.addEventListener('click', () => { applySetupStep(0); $('#cfg-key').focus(); });
+  if (fix) fix.addEventListener('click', openDesktopModelRepair);
   const chooseMode = (mock) => {
     const cb = $('#use-mock');
     if (cb && cb.checked !== mock) { cb.checked = mock; cb.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -1287,93 +1416,113 @@ function wireSetupWizard() {
 
 async function startGame() {
   setSetupError('');
+  if (!state.profileId) { setSetupError(I18N.t('profiles.loadingFailed')); return; }
+  const guard = getRequestGuard(); const ticket = guard.begin(state.profileId);
+  const wiz = wizardOf();
+  const current = () => guard.isCurrent(ticket) && setupWiz === wiz;
+  if (wiz.submissionPhase === 'unknown') { renderDesktopCreateRecovery(wiz); return; }
   try {
     const total = boardTotal();
     const useMock = $('#use-mock').checked;
     // 真实模式缺 Key：客户端先行阻止并引导（服务端门禁保留，这里是更早、更有指向性的失败）
     if (!useMock && state.cfg && !state.cfg.hasKey) {
-      setSetupError('✗ 真实对局需要 API Key：请先在「模型与密钥」填写并保存，或选择免费试玩。');
-      openSetupWizard(0);
-      $('#cfg-key').focus();
+      setSetupError(I18N.t('wizard.keyMissing'));
+      openDesktopModelRepair();
       return;
     }
     // 座位：'random'（默认，由服务端抽签）或明确的号数；纯观战没有人类座位
     const seatChoice = state.setup.mode === 'play' ? String($('#my-seat').value || 'random') : '0';
     const randomSeat = seatChoice === 'random';
     const mySeat = randomSeat ? 0 : Number(seatChoice);
-    const humanName = $('#my-name').value.trim() || '我';
-    const nameInputs = [...document.querySelectorAll('#ai-names input')];
-    const personaInputs = [...document.querySelectorAll('#ai-personas input')];
+    const humanName = $('#my-name').value.trim() || I18N.t('setup.defaultName');
+    const roster = captureSetupAiInputs();
+    const contentLocale = wiz.snapshot().contentLocale;
     const players = [];
     for (let i = 1; i <= total; i++) {
       if (i === mySeat) {
         players.push({ name: humanName, isHuman: true, personality: '' });
       } else {
-        const ni = nameInputs.find((x) => Number(x.dataset.seat) === i);
-        const pi = personaInputs.find((x) => Number(x.dataset.seat) === i);
-        players.push({ name: (ni && ni.value.trim()) || `${i}号`, isHuman: false, personality: (pi && pi.value.trim()) || '' });
+        players.push({ ...roster.player(i, contentLocale), isHuman: false });
       }
     }
-    const body = {
-      boardId: state.setup.boardId !== 'custom' ? state.setup.boardId : null,
-      board: state.setup.boardId === 'custom' ? { ...state.setup.boardCounts } : undefined,
-      rules: state.setup.rules,
-      players,
-      mock: useMock,
-    };
-    // 随机座位：座位由服务端定（同时把人类昵称一起带过去），建局响应里回传实际座位
-    if (randomSeat) { body.mySeat = 'random'; body.myName = humanName; }
-    // 对局归属固化（PROF-02）：开局即锁定到所选档案；未加载出档案时不带字段（服务端归默认档案）
-    if (state.profileId) body.profileId = state.profileId;
     persistSeatChoice(seatChoice);
     // ---- 最终提交（§8.2 :265）：闸门 → 冻结快照 → 单次提交锁 → 建局。
     // create 回调收的是**冻结载荷**（payload），不再读任何"当前"状态 ⇒ 提交那一刻之后切档/改昵称都影响不到这一局。
-    const wiz = wizardOf();
+    wiz.set({ players });
     const legality = boardLegality();
-    let frozenMock = useMock;
     const outcome = await wiz.commit({
+      locale: I18N.getLocale(),
       hasApiKey: !!(state.cfg && state.cfg.hasKey),
       bindingValid: !state.cfg || state.cfg.keyBindingValid !== false,
       boardValid: legality.valid,
       boardReason: legality.reason,
+      expectedModelConfigRevision: state.setupReviewedRevision,
       create: async (payload) => {
-        frozenMock = payload.mode !== 'real';
-        // 载荷以**冻结快照**为准：body 里那些"点提交那一刻的当前值"一律被快照覆盖。
-        // ⚠ profileId 只能在快照真的有归属时才带上：`profileId: null` 会被服务端判成
-        // 「profileId 非法」直接 400（src/api.js:1182-1184 对 `!== undefined` 的键做 UUID 校验），
-        // 于是建局永远失败、界面只剩一句"结果不明" —— 实测踩过。快照没有归属时**整个删掉这个键**，
-        // 让服务端走它自己的兼容分支（归入默认档案，那条路本来就是为旧客户端留的）。
-        const reqBody = Object.assign({}, body, { mock: frozenMock, myName: payload.nickname || humanName });
-        if (payload.profileId) reqBody.profileId = payload.profileId;
-        else delete reqBody.profileId;
-        return api('POST', '/api/games', reqBody);
+        // One shared body builder consumes only the persisted confirmation snapshot.
+        return api('POST', '/api/games', window.WWSetupWizard.toRequest(payload));
       },
       // §8.2 :266「建局结果不明 ⇒ 先查已有对局」：只查、不自动重建，查到的东西交回给用户判断
-      queryExisting: async () => {
-        try { return await api('GET', '/api/games'); } catch (e) { return { error: String((e && e.message) || e) }; }
-      },
+      queryExisting: queryDesktopWizardGames,
     });
+    if (!current()) return;
     if (!outcome.allowed) {
-      const extra = outcome.unknown
-        ? ' 已先查本档案名下已有的对局（不会自动重建）：请在「对局历史」里确认那一局是否存在，再决定是否重试。'
-        : '';
-      setSetupError(`✗ ${outcome.reason}${extra}`);
-      if (outcome.fix === 'settings') { applySetupStep(0); $('#cfg-key').focus(); }
+      setSetupError(`✗ ${outcome.reason}`);
+      if (outcome.unknown) renderDesktopCreateRecovery(wiz);
+      if (outcome.fix === 'settings') openDesktopModelRepair();
       if (outcome.fix === 'board') { applySetupStep(1); }
       return;
     }
-    const created = outcome.created;
-    const owner = (state.profiles || []).find((x) => x.id === state.profileId);
-    state.game = { gameId: created.gameId, playerToken: created.playerToken, godToken: created.godToken, mySeat: created.mySeat, mock: !!frozenMock,
-      ownerProfileId: state.profileId || null, ownerNickname: owner ? owner.nickname : null };
-    state.gameMeta = { mock: !!frozenMock }; // 结算层要如实标注试玩局（视图负载里没有 mock 字段）
-    window.WWGameDraft.writeHandle(localStorage, 'ww_current', state.game);
-    if (created.mySeat) console.info(`[ww] 本局你在 ${created.mySeat} 号座位`);
-    await api('POST', `/api/games/${created.gameId}/start`, { token: created.godToken });
-    enterGameScreen();
+    await finishDesktopCreation(wiz, outcome.created, current);
   } catch (e) {
-    setSetupError(`✗ ${e.message}`);
+    if (current()) {
+      setSetupError(I18N.errorMessage({ errorCode: e.errorCode || e.response?.errorCode, error: e.message }, e.status));
+      if (wiz.submissionPhase === 'unknown') renderDesktopCreateRecovery(wiz);
+    }
   }
+}
+
+async function finishDesktopCreation(wiz, created, isCurrent) {
+  if (!isCurrent()) return;
+  const handle = { gameId: created.gameId, playerToken: created.playerToken, godToken: created.godToken,
+    mySeat: created.mySeat, mock: wiz.frozen.mode === 'mock', savedAt: Date.now(),
+    ownerProfileId: wiz.profileId || null, ownerNickname: wiz.ownerNickname || null, contentLocale: created.contentLocale || wiz.frozen.contentLocale };
+  try { window.WWGameDraft.writeHandle(localStorage, 'ww_current', handle); }
+  catch (_) { wiz.deferCreated(); throw Object.assign(new Error('Match handle storage failed'), { errorCode: 'CREATE_DRAFT_STORAGE' }); }
+  state.game = handle; state.gameMeta = { mock: handle.mock }; wiz.finalizeCreated();
+  try { await api('POST', `/api/games/${created.gameId}/start`, { token: created.godToken }); }
+  catch (e) {
+    if (!isCurrent()) return;
+    setSetupError(I18N.t('setup.startFailed', { error: I18N.displayText(e.message) }));
+    setLobbyView('lobby'); await checkResume(); return;
+  }
+  if (isCurrent()) enterGameScreen();
+}
+
+function queryDesktopWizardGames(snapshot) {
+  return window.WWSetupWizard.queryAttempt(api, snapshot);
+}
+function renderDesktopCreateRecovery(wizard) {
+  const guard = getRequestGuard(); const ticket = guard.begin(wizard.profileId);
+  const isCurrent = () => guard.isCurrent(ticket) && setupWiz === wizard;
+  if (!isCurrent()) return;
+  let box = $('#setup-create-recovery');
+  if (!box) { box = el('div'); box.id = 'setup-create-recovery'; $('#setup-confirm-rows').before(box); }
+  setSetupError('');
+  box.recoveryPanel?.dispose();
+  box.recoveryPanel = window.WWSetupRecoveryUI.mount(box, { wizard, I18N, isCurrent, query: queryDesktopWizardGames,
+    create: payload => api('POST', '/api/games', window.WWSetupWizard.toRequest(payload)), confirmRetry: message => confirm(message),
+    onMatches: openHistoryPage, onCreated: (created, current) => finishDesktopCreation(wizard, created, current),
+    onContinue: async (receipt, current) => {
+      const next = await window.SessionModel.prepareStart(api, { ...receipt }, wizard.profileId, () => false, {
+        isCurrent: current, beforeStart: handle => window.WWGameDraft.writeHandle(localStorage, 'ww_current', handle),
+      });
+      if (!next || !current()) return;
+      window.WWGameDraft.writeHandle(localStorage, 'ww_current', next);
+      wizard.acknowledgeRecovered({ explicit: true, gameId: next.gameId, ownerProfileId: next.ownerProfileId });
+      wizard.finalizeCreated(); state.game = next; state.gameMeta = { mock: !!next.mock }; enterGameScreen();
+    },
+  });
+  applySetupStep(3); void box.recoveryPanel.initialize();
 }
 
 function setSetupError(message) {
@@ -1404,9 +1553,9 @@ async function checkResume() {
       // 注意：判断"能否继续"必须用 inMemory（对局是否还在服务端内存里）。
       // 曾经这里用的是 v.live —— 那是流式直播缓冲，没人在打字时就是 null，
       // 于是刷新页面会被误判成"不可恢复"，紧接着把用户令牌删掉（丢档）。
-      if (v && !v.finished && v.started) {
-        state.resume = window.SessionModel.withView(g, v);
-        showResumeCard(I18N.t(v.inMemory ? 'resume.activeTitle' : 'resume.diskTitle'), `${v.ownerNickname || (I18N.getLang() === 'en' ? 'Previous player' : '原档案')} · ${await resumeDetail(g.gameId, v)}`);
+      if (v && !v.finished && (v.started || window.SessionModel.canStart(v))) {
+        state.resume = { ...window.SessionModel.withView(g, v), needsStart: !v.started };
+        showResumeCard(I18N.t(!v.started ? 'setup.continueCreated' : v.inMemory ? 'resume.activeTitle' : 'resume.diskTitle'), `${v.ownerNickname || (I18N.getLang() === 'en' ? 'Previous player' : '原档案')} · ${await resumeDetail(g.gameId, v)}`);
         return;
       }
       window.WWGameDraft.clearHandle(localStorage, 'ww_current'); // 已结束/从未开局（设置页放弃的创建残留）→ 不恢复
@@ -1422,8 +1571,8 @@ async function checkResume() {
       const v = await api('GET', `/api/games/${g.gameId}/session?token=${g.playerToken || g.godToken}`);
       if (v && !v.finished) {
         window.WWGameDraft.writeHandle(localStorage, 'ww_current', g);
-        state.resume = window.SessionModel.withView(g, v);
-        showResumeCard(I18N.t(v.inMemory ? 'resume.activeTitle' : 'resume.diskTitle'), `${v.ownerNickname || (I18N.getLang() === 'en' ? 'Previous player' : '原档案')} · ${await resumeDetail(g.gameId, v)}`);
+        state.resume = { ...window.SessionModel.withView(g, v), needsStart: !v.started };
+        showResumeCard(I18N.t(!v.started ? 'setup.continueCreated' : v.inMemory ? 'resume.activeTitle' : 'resume.diskTitle'), `${v.ownerNickname || (I18N.getLang() === 'en' ? 'Previous player' : '原档案')} · ${await resumeDetail(g.gameId, v)}`);
         return;
       }
     }
@@ -1479,10 +1628,16 @@ async function resumeGame() {
   try {
     const handle = state.resume || window.WWGameDraft.readHandle(localStorage, 'ww_current');
     if (!handle) return;
-    const next = await window.SessionModel.prepare(api, handle, state.profileId, confirmForeignOwner);
+    const next = await window.SessionModel[handle.needsStart ? 'prepareStart' : 'prepare'](api, handle, state.profileId, confirmForeignOwner, {
+      beforeStart: candidate => window.WWGameDraft.writeHandle(localStorage, 'ww_current', candidate),
+    });
     if (!next) return;
+    handle.recoveryWizard?.acknowledgeRecovered({ explicit: true, gameId: next.gameId, ownerProfileId: next.ownerProfileId });
+    delete next.recoveryWizard; // UI-only state must not enter the persisted game handle.
+    delete next.needsStart;
     state.game = next;
     window.WWGameDraft.writeHandle(localStorage, 'ww_current', next);
+    handle.recoveryWizard?.finalizeCreated();
     // ⚠ 下面这行 removeItem（以及上面「放弃并清除」里的那一行）是**向后兼容的清理，不是死代码**：
     // 该键由 37555ae 引入（当时 setItem/getItem 配合 resumeFromAnchor 使用），493ec8f 把恢复机制
     // 整体迁到 SessionModel + ww_current 之后，写/读两侧都不再需要它 —— 全仓库现在只剩这两处 removeItem。
@@ -1510,9 +1665,10 @@ async function resumeGame() {
 
 async function loadProfiles() {
   // M1：拉列表 + 选中 id 落地收在共享模块（两端原本逐字相同），这里只接上本端的界面刷新
-  await window.WWProfileState.loadProfiles({
-    api, state, storage: localStorage,
+  return window.WWProfileState.loadProfiles({
+    api, state, storage: localStorage, guard: getRequestGuard(), preserveOnFailure: true,
     onLoaded: () => {
+      void getProfileLocaleController().activate(state.profiles.find(p => p.id === state.profileId));
       renderProfileStrip();
       applyProfilePrefs(currentProfilePrefs()); // 档案级偏好跟随当前档案（FIN-07 行4）
       // M2-d §5.2：档案落地后推进请求代次（档案真的变了才换，同档案的并发请求不受影响）
@@ -1520,7 +1676,7 @@ async function loadProfiles() {
       // M2-d §8.2 :263：切档不继承上一档案草稿 —— 归属档案变了才重画设置屏（没有草稿 ⇒ 回该档案默认值）
       if (state.setupDraftProfileId !== (state.profileId || null)) loadSetupDraftFor(state.profileId);
     },
-    onFailed: (msg) => renderProfileStrip(`档案加载失败：${msg}`),
+    onFailed: (msg) => renderProfileStrip(I18N.t('profile.readFailed', { label: I18N.t('profile.listTitle'), error: I18N.displayText(msg, 'common.unknownError') })),
   });
 }
 
@@ -1574,6 +1730,7 @@ const PREF_CONTROL_PAIRS = [['#pref-font', '#pc-pref-font'], ['#pref-layout', '#
 
 /** 偏好应用：html[data-pref-*] → style.css 共享变量（双端同一套语义） */
 function applyProfilePrefs(prefs) {
+  audioUI?.refresh();
   const p = prefs || {};
   const root = document.documentElement;
   root.dataset.prefFont = Number(p.fontScale) > 1 ? 'lg' : (Number(p.fontScale) > 0 && Number(p.fontScale) < 1 ? 'sm' : 'std');
@@ -1646,7 +1803,7 @@ function onPcPrefControlChange() {
 function profileLabel(p) {
   // <option> 只能承载纯文本，装不下 SVG 徽记 —— 这里用徽记的**可读名**保住"是哪个内置头像"
   // 这条信息（不再需要第二张 emoji 对照表），聊天/昵称里的 emoji 与此无关、照旧。
-  return `${window.WWAvatarBadge.textLabel(p.avatarId)} ${p.nickname}${p.archivedAt ? '（已归档）' : ''}`;
+  return `${window.WWAvatarBadge.textLabel(p.avatarId)} ${I18N.profileName(p)}${p.archivedAt ? I18N.t('profile.archived') : ''}`;
 }
 
 function renderProfileStrip(err) {
@@ -1675,8 +1832,8 @@ function renderHomeProfile(err) {
   // 对应的内置徽记；缺失/脏数据也回落到默认徽记 —— 不存在"什么都不画"的第三种情况。
   renderAvatarInto(av, p);
   if (nick) {
-    nick.textContent = p ? p.nickname : (err ? '档案加载失败' : '默认档案');
-    nick.title = err || '';
+    nick.textContent = p ? I18N.profileName(p) : I18N.t(err ? 'profiles.loadingFailed' : 'profiles.default');
+    nick.title = err ? (I18N.getLang() === 'en' ? I18N.t('profiles.loadingFailed') : err) : nick.textContent;
   }
 }
 
@@ -1685,18 +1842,19 @@ function renderTopbarIdentity() {
   const node = $('#topbar-profile');
   if (!node) return;
   // AC-04：对局中显示**本局实际归属**（创建时固化的 owner 快照），不是当前浏览档案
-  const owner = state.game && state.game.ownerNickname ? { nickname: state.game.ownerNickname } : null;
+  const owner = state.game && state.game.ownerNickname ? { id: state.game.ownerProfileId, nickname: state.game.ownerNickname, englishName: state.game.ownerEnglishName } : null;
   const p = owner || (state.profiles || []).find((x) => x.id === state.profileId);
   const foreign = owner && state.profileId && state.game.ownerProfileId !== state.profileId;
-  node.textContent = p ? `${owner ? '本局归属 · ' : ''}${p.nickname}` : '未关联档案';
-  node.title = owner ? (foreign ? '本局归属该档案（非当前浏览档案）：笔记/战绩仍记入本局 owner' : '本局归属档案') : '';
+  node.textContent = p ? owner ? I18N.t('game.owner', { name: I18N.profileName(p) }) : I18N.profileName(p) : I18N.t('game.unowned');
+  node.title = owner ? I18N.t(foreign ? 'game.foreignOwner' : 'game.ownerTitle') : '';
 }
 
 /** 「关于」分组：版本 + 运行端（不做假信息；能力只有实际接入的才展示） */
 function renderAbout() {
   const box = $('#about-version');
   if (!box) return;
-  box.textContent = I18N.getLang() === 'en' ? `AI Werewolf · v${APP_VERSION} · desktop browser` : `AI 狼人杀 · 版本 v${APP_VERSION} · 桌面浏览器端`;
+  const version = state.meta?.version || I18N.t('common.unavailable');
+  box.textContent = I18N.getLang() === 'en' ? `AI Werewolf · v${version} · desktop browser` : `AI 狼人杀 · 版本 v${version} · 桌面浏览器端`;
 }
 
 /** 连接/保存状态点（FIN-05 顶栏）：ok=实时推送，warn=轮询降级，off=未连接 */
@@ -1711,16 +1869,20 @@ function setConnDot(kind, text) {
 function onSelectProfile(pid) {
   // §5.2：本窗口有未保存的资料或笔记 ⇒ 切档先确认（用户取消就停在这里，草稿一个字都不动）
   const decision = window.WWSwitchGuard.decideSwitch({ dirty: hasUnsavedDraft(), source: window.WWSwitchGuard.SELF });
-  if (decision.action === 'confirm' && !confirm(`${decision.reason}\n\n仍要切换档案吗？（未保存的内容会留在原档案的草稿里）`)) return;
+  if (decision.action === 'confirm' && !confirm(I18N.t('profile.switchConfirm', { reason: decision.reason }))) return;
+  if (setupWiz?.submissionPhase === 'submitting') { setSetupError(I18N.t('setup.submitting')); return; }
+  persistSetupDraft(); // Capture the outgoing profile before selection and language repaint.
   // §5.2 先换代再写存储：切档之前发出的请求回来时一律作废（迟到响应不得覆盖新档案页面）
   getRequestGuard().setCurrent(pid);
   // M1：写选中键 + 昵称预填收在共享模块（两端原本逐字相同），这里只接本端的界面刷新
   window.WWProfileState.selectProfile({ state, storage: localStorage, profileId: pid, nameInput: $('#my-name') });
+  void getProfileLocaleController().activate(state.profiles.find(p => p.id === pid));
   applyProfilePrefs(currentProfilePrefs()); // 切档 → 外观偏好跟着档案走
   renderHomeProfile();
   renderTopbarIdentity();
   if (!state.game) checkResume();
   loadSetupDraftFor(pid); // §8.2 :263 切档不继承上一档案草稿（该档案自己的草稿，没有则回默认值）
+  if ($('#screen-setup')?.dataset.view === 'wizard') applySetupStep(wizardOf().step - 1);
 }
 
 /**
@@ -1760,16 +1922,25 @@ function pcFetch(path) {
  * （脚本的 realClick 会先在元素几何上做命中测试、再发鼠标事件，几何一变就落到别处，
  *  实测表现为"点回收站没反应"，且只在打开后的几十毫秒内出现，是间歇性红）。
  */
+let playerCenterReadSeq = 0, profileDataUI = null;
+function getProfileDataUI() {
+  if (!profileDataUI) profileDataUI = window.WWProfileDataUI.create({ state, I18N, api, el, ln, lb, getRequestGuard,
+    document, confirm, alert, archiveBlockReason: window.WWSwitchGuard.archiveBlockReason,
+    pageEpoch: () => state.pageEpoch || 0, reloadProfiles: loadProfiles, afterImport: openPlayerCenter });
+  return profileDataUI;
+}
+
 async function openPlayerCenter() {
   closeModal();
   if ($('#player-page').hidden) state.playerReturn = $('#screen-game').classList.contains('hidden') ? 'screen-setup' : 'screen-game';
   showScreen('screen-setup');
-  setLobbyView('player');
+  if (setLobbyView('player') === false) return;
   const pageBody = $('#player-page-body');
-  pageBody.textContent = '正在读取你的档案…';
+  I18N.bind(pageBody, 'common.loading');
   pageBody.setAttribute('aria-busy', 'true');
   // §5.2：票据绑定**发起时**的档案与代次。取数期间切档（含 A→B→A 绕一圈）都让这张票据作废
   const ticket = getRequestGuard().begin(state.profileId);
+  const seq = ++playerCenterReadSeq, pageEpoch = state.pageEpoch;
   const pid = ticket.profileId; // 取数期间的档案：切了就整份作废（落笔前再判一次）
   const [stats, un, fin, trash, rec] = await Promise.all([
     pcFetch(pid ? `/api/profiles/${pid}/stats` : null),
@@ -1779,7 +1950,7 @@ async function openPlayerCenter() {
     pcFetch('/api/import/recoveries'),
   ]);
   // §5.2：等数据期间切了档（或绕回同一个档案）⇒ 旧票据不再是"当前页面"，不许把旧数据画上去
-  if (!getRequestGuard().isCurrent(ticket) || $('#screen-setup').dataset.view !== 'player') return;
+  if (!getRequestGuard().isCurrent(ticket) || seq !== playerCenterReadSeq || pageEpoch !== state.pageEpoch || $('#screen-setup').dataset.view !== 'player') return;
   const body = el('div', 'ng-player-grid');
 
   // 四组按 PC_GROUPS 的**固定顺序**先建骨架，再按 id 把内容填进各自的盒子；
@@ -1788,7 +1959,8 @@ async function openPlayerCenter() {
   for (const g of PC_GROUPS) {
     const sec = el('section', 'pc-group');
     sec.dataset.wwGroup = g.id;
-    sec.appendChild(el('h3', 'pc-group-head', g.title));
+    const titleKey = { profile: 'm.pc.profile', games: 'm.pc.games', appearance: 'm.pc.appearance', data: 'm.pc.data' }[g.id];
+    sec.appendChild(ln('h3', 'pc-group-head', titleKey));
     const box = el('div');
     sec.appendChild(box);
     body.appendChild(sec);
@@ -1799,7 +1971,7 @@ async function openPlayerCenter() {
   fillPcGames(boxes.get('games'), { stats, un, fin });
   fillPcAppearance(boxes.get('appearance'));
   fillPcData(boxes.get('data'), { trash, rec });
-  pageBody.replaceChildren(body);
+  I18N.clear(pageBody); pageBody.replaceChildren(body);
   pageBody.setAttribute('aria-busy', 'false');
 }
 
@@ -1808,92 +1980,58 @@ function openProfileManager() { openPlayerCenter(); }
 
 /** ① 个人资料：头像、昵称、简介、当前档案（列表每一行 = 切档 + 该档案的数据操作） */
 function fillPcProfile(box, usableCount) {
-  const cur = state.profiles.find((p) => p.id === state.profileId && !p.archivedAt);
-  const me = el('div', 'ng-profile-identity');
-  const av = el('span', 'pm-name-av');
-  me.appendChild(av);
-  renderAvatarInto(av, cur); // 与首页/顶栏同一条渲染路径，缺失也回落内置徽记
-  const who = el('span', 'home-who');
-  who.appendChild(elText('b', null, cur ? cur.nickname : '默认档案'));
-  who.title = cur ? cur.nickname : '默认档案';
-  who.appendChild(elText('div', 'hint', cur && cur.bio ? cur.bio : '简介还没写（点「编辑」补上）'));
+  const cur = state.profiles.find(p => p.id === state.profileId && !p.archivedAt);
+  const me = el('div', 'ng-profile-identity'), av = el('span', 'pm-name-av'), who = el('span', 'home-who');
+  me.appendChild(av); renderAvatarInto(av, cur);
+  who.append(ln('b', null, 'profile.name', () => ({ name: I18N.profileName(cur) })),
+    ln('div', 'hint', 'profile.text', () => ({ text: I18N.profileBio(cur) })));
+  I18N.bind(who, 'profile.name', () => ({ name: I18N.profileName(cur) }), 'title');
   me.appendChild(who);
-  const edit = el('button', 'btn ghost small', cur ? '编辑资料' : '新建档案');
-  edit.id = 'pc-edit-current';
-  edit.addEventListener('click', () => openProfileEdit(cur || null));
-  me.appendChild(edit);
-  box.appendChild(me);
-
+  const edit = lb('btn ghost small', cur ? 'profile.edit' : 'profile.create');
+  edit.id = 'pc-edit-current'; edit.addEventListener('click', () => openProfileEdit(cur || null)); me.appendChild(edit); box.appendChild(me);
   const list = el('div', 'pm-list');
   const rows = [...state.profiles].sort((a, b) => (a.archivedAt ? 1 : 0) - (b.archivedAt ? 1 : 0) || String(b.lastUsedAt || '').localeCompare(String(a.lastUsedAt || '')));
+  const exportStatus = makeExportStatusLine();
   for (const p of rows) {
     const row = el('div', 'pm-row' + (p.archivedAt ? ' archived' : '') + (p.id === state.profileId ? ' current' : ''));
-    row.dataset.profileId = p.id; // 供脚本/验收精确定位某一行（昵称允许重名，不能按昵称找）
-    const main = el('div', 'pm-main');
-    // 名前行：真实头像（自定义图或内置徽记）+ 昵称/归档/当前"三态文案"。
-    // 与首页/顶栏是同一条渲染路径，玩家中心一眼能看出改没改成功。
-    const name = el('div', 'pm-name');
-    const avBox = el('span', 'pm-name-av');
-    name.appendChild(avBox);
-    name.appendChild(document.createTextNode(`${p.nickname}${p.archivedAt ? '（已归档）' : ''}${p.id === state.profileId ? '（当前）' : ''}`));
-    renderAvatarInto(avBox, p);
-    main.appendChild(name);
-    main.appendChild(elText('div', 'hint', `创建于 ${(p.createdAt || '').slice(0, 10)}${p.archivedAt ? ` · 归档于 ${(p.archivedAt || '').slice(0, 10)}` : ''}`));
+    row.dataset.profileId = p.id;
+    const main = el('div', 'pm-main'), name = el('div', 'pm-name'), avBox = el('span', 'pm-name-av');
+    name.append(avBox, ln('span', null, 'profile.name', () => ({ name: I18N.profileName(p)
+      + (p.archivedAt ? I18N.t('profile.archived') : '') + (p.id === state.profileId ? I18N.t('profile.current') : '') })));
+    I18N.bind(name, 'profile.name', () => ({ name: I18N.profileName(p) }), 'title'); renderAvatarInto(avBox, p);
+    main.append(name, ln('div', 'hint', 'profile.text', () => ({ text: I18N.t('profile.created', { date: (p.createdAt || '').slice(0, 10) })
+      + (p.archivedAt ? ' · ' + I18N.t('profile.archivedOn', { date: p.archivedAt.slice(0, 10) }) : '') })));
     row.appendChild(main);
     const ops = el('div', 'pm-ops');
-    const op = (label, fn, cls = 'btn ghost small') => {
-      const b = el('button', cls, label);
-      b.addEventListener('click', () => fn(p, b));
-      ops.appendChild(b);
-      return b;
+    const op = (key, fn, cls = 'btn ghost small') => {
+      const b = lb(cls, key); b.addEventListener('click', () => fn(p, b)); ops.appendChild(b); return b;
     };
+    if (!p.archivedAt) op('profile.use', pp => {
+      onSelectProfile(pp.id); if (state.profileId === pp.id) { renderProfileStrip(); openPlayerCenter(); }
+    }, 'btn small');
+    op('profile.edit', pp => openProfileEdit(pp));
     if (!p.archivedAt) {
-      op('选用', async (pp) => { onSelectProfile(pp.id); renderProfileStrip(); openPlayerCenter(); }, 'btn small');
-    }
-    op('编辑', (pp) => openProfileEdit(pp));
-    // 战绩（PROF-03，§3.7）：懒加载，按桶分列（真实胜率分母只含真实+自然结束+可判定）
-    if (!p.archivedAt) {
-      op('战绩', async (pp, btn) => {
+      op('profile.stats', async (pp, button) => {
+        const ctx = getProfileDataUI().capture(button); button.disabled = true;
         try {
-          const s = await api('GET', `/api/profiles/${pp.id}/stats`);
-          btn.textContent = `战绩 ${s.wins}胜${s.losses}负${s.draws ? s.draws + '平' : ''}`;
-          btn.title = `正式 ${s.real} 局（胜率分母）· 试玩 ${s.byBucket.mock} · 观战 ${s.byBucket.spectate} · 终止 ${s.byBucket.terminated} · 存档合计 ${s.total}`;
-          btn.disabled = true;
-        } catch (e) { btn.textContent = '战绩获取失败'; btn.title = e.message; }
+          const stats = await api('GET', `/api/profiles/${pp.id}/stats`);
+          if (ctx.active()) I18N.bind(button, 'profile.text', () => ({ text: statsLine(stats) }), 'title');
+        } catch (e) {
+          if (ctx.active()) { I18N.bind(button, 'profile.text', () => ({ text: I18N.errorMessage(e, e.status) }), 'title'); button.disabled = false; }
+        }
       });
-    }
-    if (!p.archivedAt) {
-      op('归档', (pp) => archiveProfile(pp, usableCount));
+      op('profile.archive', (pp, b) => archiveProfile(pp, usableCount, b));
     } else {
-      op('恢复', async (pp) => {
-        try {
-          await api('PATCH', `/api/profiles/${pp.id}`, { expectedRevision: pp.revision, restore: true });
-          await loadProfiles(); openProfileManager();
-        } catch (e) { alert(`恢复失败：${e.message}`); }
-      });
-      op('删除…', async (pp) => {
-        if (!confirm(`彻底删除「${pp.nickname}」？\n\n其战绩与笔记将进入回收区（30 天后由你手动清理，本期不自动清空）。\n建议先在列表里点「导出」留一份备份。`)) return;
-        try {
-          await api('DELETE', `/api/profiles/${pp.id}`);
-          window.WWProfileState.deselectIfCurrent({ state, storage: localStorage, profileId: pp.id });
-          await loadProfiles(); openProfileManager();
-        } catch (e) { alert(`删除失败：${e.message}`); }
-      }, 'btn small danger');
+      op('profile.restore', (pp, b) => getProfileDataUI().mutate(pp, 'restore', b, openProfileManager));
+      op('profile.delete', (pp, b) => getProfileDataUI().mutate(pp, 'delete', b, openProfileManager), 'btn small danger');
     }
-    op('导出', (pp) => exportProfile(`/api/profiles/${pp.id}/export`, exportStatus));
-    row.appendChild(ops);
-    list.appendChild(row);
+    op('profile.export', pp => exportProfile(`/api/profiles/${pp.id}/export`, exportStatus));
+    row.appendChild(ops); list.appendChild(row);
   }
-  const exportStatus = makeExportStatusLine();
   const manage = el('details', 'ng-profile-manage');
-  manage.append(el('summary', null, '切换与管理档案'), exportStatus, list);
-  box.appendChild(manage);
-
-  const btnrow = el('div', 'btnrow');
-  const mk = el('button', 'btn', '＋ 新建档案');
-  mk.addEventListener('click', () => openProfileEdit(null));
-  btnrow.appendChild(mk);
-  manage.appendChild(btnrow);
+  manage.append(ln('summary', null, 'profile.manageSummary'), exportStatus, list); box.appendChild(manage);
+  const btnrow = el('div', 'btnrow'), mk = lb('btn', 'profile.new');
+  mk.addEventListener('click', () => openProfileEdit(null)); btnrow.appendChild(mk); manage.appendChild(btnrow);
 }
 
 /**
@@ -1903,23 +2041,8 @@ function fillPcProfile(box, usableCount) {
  *   ② 最后一个可用档案 ⇒ 挡住（否则设备上会没有档案可用）。
  * 未结束对局数走服务端真实计数（`/games?status=unfinished`），不是猜的。
  */
-async function archiveProfile(pp, usableCount) {
-  let unfinished = 0;
-  try {
-    const r = await api('GET', `/api/profiles/${pp.id}/games?status=unfinished&limit=100`);
-    unfinished = (r && Number(r.total)) || ((r && r.rows) || []).length;
-  } catch (e) {
-    // 数不出来就不能假装"没有未结束对局"：宁可挡住并说明原因（数据安全 > 操作顺畅）
-    alert(`读取「${pp.nickname}」的进行中对局失败：${e.message}\n为避免归档时丢掉进行中的对局，本次操作已取消。`);
-    return;
-  }
-  const blocked = window.WWSwitchGuard.archiveBlockReason({ unfinished, usableCount });
-  if (blocked) { alert(blocked); return; }
-  if (!confirm(`归档「${pp.nickname}」？归档后从选择器隐藏，战绩与笔记保留，可随时恢复。`)) return;
-  try {
-    await api('PATCH', `/api/profiles/${pp.id}`, { expectedRevision: pp.revision, archive: true });
-    await loadProfiles(); openProfileManager();
-  } catch (e) { alert(`归档失败：${e.message}`); }
+async function archiveProfile(pp, usableCount, button) {
+  return getProfileDataUI().mutate(pp, 'archive', button, openProfileManager);
 }
 
 /**
@@ -1932,9 +2055,7 @@ function statsLine(s) {
 }
 
 function pcWinnerText(w) {
-  if (w === 'wolf') return '狼阵营胜';
-  if (w === 'good') return '好人阵营胜';
-  return w || '已结束';
+  return I18N.t(window.WWStatsBucket.resultKey(w));
 }
 
 /**
@@ -1943,37 +2064,36 @@ function pcWinnerText(w) {
  * 失败只影响自己那一段（一段的失败文案不会把整组变空白）。
  */
 function fillPcGames(box, res) {
-  if (!state.profileId) { box.appendChild(el('p', 'hint', '尚未加载档案。')); return; }
+  if (!state.profileId) { box.appendChild(ln('p', 'hint', 'profile.noneSelected')); return; }
   const R = res || {};
-  const failText = (label, r) => `${label}读取失败：${(r && r.err && r.err.message) || '未知错误'}`;
-
-  const stats = el('p', 'hint');
-  stats.textContent = R.stats && R.stats.ok
-    ? `统计概览：${statsLine(R.stats.data)}`
-    : failText('统计概览', R.stats);
-  box.appendChild(R.stats && R.stats.ok ? window.WWPresentation.stats(R.stats.data) : stats);
+  const fail = (label, r) => ln('p', 'hint', 'profile.readFailed', () => ({ label: I18N.t(label), error: I18N.displayText(r?.err?.message, 'common.unknownError') }));
+  if (R.stats && R.stats.ok) {
+    const stats = window.WWPresentation.stats(R.stats.data);
+    I18N.bind(stats, 'profile.text', () => ({ text: statsLine(R.stats.data) }), 'title');
+    box.appendChild(stats);
+  } else box.appendChild(fail('profile.stats', R.stats));
 
   const unBox = el('div');
-  unBox.appendChild(el('h4', 'pc-sub', '进行中'));
+  unBox.appendChild(ln('h4', 'pc-sub', 'profile.unfinished'));
   if (R.un && R.un.ok) {
     const rows = (R.un.data && R.un.data.rows) || [];
-    if (!rows.length) unBox.appendChild(el('p', 'hint', '没有进行中的对局。'));
+    if (!rows.length) unBox.appendChild(ln('p', 'hint', 'profile.noUnfinished'));
     for (const g of rows) unBox.appendChild(pcGameRow(g, true));
   } else {
-    unBox.appendChild(el('p', 'hint', failText('进行中', R.un)));
+    unBox.appendChild(fail('profile.unfinished', R.un));
   }
   box.appendChild(unBox);
 
   const finBox = el('div');
-  finBox.appendChild(el('h4', 'pc-sub', '最近完成'));
+  finBox.appendChild(ln('h4', 'pc-sub', 'profile.finished'));
   if (R.fin && R.fin.ok) {
     const d = R.fin.data || {};
     const rows = d.rows || [];
-    if (!rows.length) finBox.appendChild(el('p', 'hint', '还没有已结束的对局。'));
+    if (!rows.length) finBox.appendChild(ln('p', 'hint', 'profile.noFinished'));
     for (const g of rows) finBox.appendChild(pcGameRow(g, false));
-    if (d.total > rows.length) finBox.appendChild(elText('p', 'hint', `共 ${d.total} 局已结束；列表只展示最近 ${rows.length} 局。`));
+    if (d.total > rows.length) finBox.appendChild(ln('p', 'hint', 'profile.recentCount', { total: d.total, shown: rows.length }));
   } else {
-    finBox.appendChild(el('p', 'hint', failText('最近完成', R.fin)));
+    finBox.appendChild(fail('profile.finished', R.fin));
   }
   box.appendChild(finBox);
 }
@@ -1982,13 +2102,17 @@ function fillPcGames(box, res) {
 function pcGameRow(g, resumable) {
   const row = el('div', 'pc-row' + (resumable ? ' current' : ''));
   const main = el('div', 'pc-main');
-  main.appendChild(elText('div', 'pc-name', resumable ? `${g.mock ? '🧪' : '💳'} ${g.id}` : `${g.mock ? '🧪' : '💳'} ${pcWinnerText(g.winner)}`));
-  const phase = g.phase ? ` · ${PHASE_LABEL[g.phase] || g.phase}` : '';
-  const tail = resumable ? ' · 进行中' : (g.savedAt ? ` · ${new Date(g.savedAt).toLocaleString()}` : '');
-  main.appendChild(elText('div', 'hint', `第 ${g.day || 0} 天${phase}${tail}`));
+  main.appendChild(ln('div', 'pc-name', 'profile.text', () => ({ text: `${g.mock ? '🧪' : '💳'} ${resumable ? g.id : pcWinnerText(g)}` })));
+  main.appendChild(ln('div', 'hint', 'profile.text', () => {
+    const parts = [I18N.t('profile.day', { day: g.day || 0 })];
+    if (g.phase) parts.push(I18N.lookup('phase.' + g.phase, I18N.getLocale()) || I18N.displayText(g.phase));
+    if (resumable) parts.push(I18N.t('profile.unfinished'));
+    else if (g.savedAt || g.date) parts.push(new Date(g.savedAt || g.date).toLocaleString(I18N.getLocale()));
+    return { text: parts.join(' · ') };
+  }));
   row.appendChild(main);
   const ops = el('div', 'pm-ops');
-  const btn = el('button', 'btn small', resumable ? '继续对局' : '历史');
+  const btn = lb('btn ghost small', resumable && window.SessionModel.canStart(g) ? 'setup.continueCreated' : resumable ? 'profile.continue' : 'profile.history');
   // 稳定定位点（与手机端 m-pc-resume-/m-pc-history- 对齐）：验收与自动化不靠中文文案找按钮
   btn.id = (resumable ? 'pc-resume-' : 'pc-history-') + g.id;
   btn.addEventListener('click', () => { if (resumable) pcResumeFromRow(g, btn); else openPcHistory(g.id); });
@@ -2001,13 +2125,16 @@ function pcGameRow(g, resumable) {
 async function pcResumeFromRow(g, btn) {
   if (btn) btn.disabled = true;
   try {
+    const wizard = setupWiz;
+    const recovered = wizard?.submissionPhase === 'unknown' && wizard.profileId === g.ownerProfileId
+      && wizard.lastResult?.existing?.rows?.some(row => row.id === g.id) && confirm(I18N.t('setup.recoveredConfirm'));
     const t = await api('GET', `/api/games/${g.id}/tokens`);
-    state.resume = { gameId: g.id, playerToken: t.player, godToken: t.god, mock: !!g.mock };
+    state.resume = { ...window.SessionModel.withView({ gameId: g.id, playerToken: t.player, godToken: t.god, mock: !!g.mock }, g), needsStart: window.SessionModel.canStart(g), recoveryWizard: recovered ? wizard : null };
     closeModal();
     await resumeGame();
   } catch (e) {
     if (btn) btn.disabled = false;
-    alert(`恢复失败：${e.message}`);
+    alert(I18N.t('matches.resumeFailed', { error: I18N.displayText(e.message) }));
   }
 }
 
@@ -2015,134 +2142,119 @@ async function pcResumeFromRow(g, btn) {
 async function openPcHistory(gameId) {
   const pid = state.profileId;
   if (!pid) return;
+  let active = true, historyReader;
   const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${ico('timeline')} 对局历史</h2>`);
-  const close = el('button', 'btn ghost small', '✕');
-  close.addEventListener('click', () => {
+  const head = el('div', 'mhead');
+  head.appendChild(ln('h2', null, 'history.heading'));
+  const dismiss = () => {
+    if (state.reviewDisplayDirty?.() && !confirm(I18N.t('review.displayLeave'))) return;
     closeModal();
-    if ($('#screen-setup').dataset.view !== 'history') openProfileManager();
-  });
+    if (!['history', 'player'].includes($('#screen-setup').dataset.view)) openProfileManager();
+  };
+  const close = lb('btn ghost small', 'common.close', 'close');
+  close.addEventListener('click', dismiss);
   head.appendChild(close);
-  const body = el('div', 'mbody');
-  body.appendChild(elText('p', 'hint', `只读历史 · ${gameId}：来自存档事件，不启动引擎、不调用模型。`));
-  const listBox = el('div');
+  const body = el('div', 'mbody pc-history-body');
+  window.WWPublicHistoryUI.mountMatchId({ host: body, gameId, isAlive: () => active }, { el, ln, lb, I18N });
+  body.appendChild(ln('p', 'hint', 'history.readOnly'));
+  const controlsBox = el('div'); body.appendChild(controlsBox);
+  const listBox = el('div', 'pc-hist');
   listBox.id = 'pc-history-list'; // R04：给验收一个稳定定位点（按 id 找，不靠文案）
-  listBox.textContent = '加载中…';
+  I18N.bind(listBox, 'common.loading');
   // R04：分页入口单独一个盒子（按钮 + 进度/失败说明）—— 与列表内容分开，失败时列表内容不动
   const moreBox = el('div');
   moreBox.id = 'pc-history-more-box';
   body.append(listBox, moreBox);
-  wrap.append(head, body);
-  openModal(wrap);
-  await historyPager({
-    pid, gameId, listBox, moreBox,
-    mkRow: (e) => {
-      const row = el('div', 'pc-row');
-      const main = el('div', 'pc-main');
-      main.appendChild(elText('div', 'pc-name', `第 ${e.day || 0} 天 · ${PHASE_LABEL[e.phase] || e.phase || ''}`));
-      main.appendChild(elText('div', 'hint', e.text || ''));
-      row.appendChild(main);
-      return row;
-    },
-  });
+  const foot = el('div', 'btnrow pc-history-actions'), done = lb('btn ghost', 'common.close');
+  done.addEventListener('click', dismiss); foot.appendChild(done);
+  wrap.append(head, body, foot);
+  const modal = openModal(wrap, { onDismiss: dismiss, onTeardown: () => { active = false; historyReader?.dispose(); } });
+  modal.classList.add('public-history-modal');
+  historyReader = await window.WWPublicHistoryUI.reader({ pid, gameId, controlsBox, listBox, moreBox, moreId: 'pc-history-more',
+    isAlive: () => active && listBox.isConnected, openEditor: options => openHistoryTranslation(options, modal) },
+  { state, getRequestGuard, I18N, el, ln, lb, api, confirm, rowClass: 'pc-row ', pager: historyPager });
+  if (!active) historyReader.dispose();
+}
+
+/** Change the current modal view, not the archive underneath it. No duplicated paging or refetch on return. */
+function historyEditorHost(modal) {
+  const parent = [...modal.children].map(node => ({ node, hidden: node.hidden, inert: node.inert, scrollTop: node.scrollTop }));
+  const prior = { dismiss: state.modalDismiss, teardown: state.modalTeardown, dirty: state.noteDirty,
+    labelledBy: modal.getAttribute('aria-labelledby'), focus: document.activeElement };
+  let child = null, alive = true;
+  const current = () => alive && modal.isConnected && state.modalTeardown === teardown;
+  const teardown = () => { if (!alive) return; alive = false; child?.onTeardown?.(); prior.teardown?.(); };
+  const closeModalTop = (force = false) => {
+    if (!current() || !child || force !== true && child.vetoClose?.()) return;
+    child.onTeardown?.(); alive = false;
+    for (const node of [...modal.children]) if (!parent.some(item => item.node === node)) { I18N.clear(node); node.remove(); }
+    for (const item of parent) { item.node.hidden = item.hidden; item.node.inert = item.inert; item.node.scrollTop = item.scrollTop; }
+    modal.classList.remove('history-editing');
+    modal.setAttribute('aria-labelledby', prior.labelledBy);
+    state.modalDismiss = prior.dismiss; state.modalTeardown = prior.teardown; state.noteDirty = prior.dirty;
+    if (prior.focus?.isConnected) prior.focus.focus({ preventScroll: true });
+  };
+  const openModal = (inner, options = {}) => {
+    child = options;
+    for (const item of parent) { item.node.hidden = true; item.node.inert = true; }
+    while (inner.firstChild) modal.appendChild(inner.firstChild);
+    const title = modal.querySelector('.note-translation-head h2, .note-conflict-title');
+    title.id = 'history-editor-title'; modal.setAttribute('aria-labelledby', title.id);
+    modal.classList.add('history-editing');
+    state.modalDismiss = closeModalTop; state.modalTeardown = teardown;
+    state.noteDirty = options.isDirty;
+    window.WWIcons.mount(modal);
+    modal.querySelector('.note-translation-head button, .note-conflict-actions button')?.focus({ preventScroll: true });
+  };
+  return { openModal, closeModalTop };
+}
+
+async function openHistoryTranslation(options, modal) {
+  if (state.profileId !== options.pid || !options.isAlive() || !modal?.isConnected || modal.classList.contains('history-editing')) return;
+  const host = historyEditorHost(modal);
+  return window.WWPublicHistoryUI.openEditor(options, { state, getRequestGuard, I18N, el, elText, ln, lb, api, ...host,
+    sessionStorage, document, confirm, WWIcons: window.WWIcons, DraftStore: window.WWDraftStore });
 }
 
 /** ③ 外观与操作：字号 / 阅读布局 / 减少动态效果 —— 与开局设置页 #pref-* 同一份偏好实现 */
 function fillPcAppearance(box) {
   const cur = currentProfilePrefs();
   const mkSel = (id, options, value) => {
-    const sel = el('select');
-    sel.id = id;
-    for (const [val, label] of options) {
-      const o = el('option', null, label);
-      o.value = val;
-      sel.appendChild(o);
-    }
-    sel.value = value;
-    sel.addEventListener('change', onPcPrefControlChange);
-    return sel;
+    const sel = el('select'); sel.id = id;
+    for (const [val, key] of options) { const option = ln('option', null, key); option.value = val; sel.appendChild(option); }
+    sel.value = value; sel.addEventListener('change', onPcPrefControlChange); return sel;
   };
-  const curFont = Number(cur.fontScale) > 1 ? 'lg' : (Number(cur.fontScale) > 0 && Number(cur.fontScale) < 1 ? 'sm' : 'std');
-  const rowF = el('div', 'pc-field');
-  rowF.appendChild(el('span', null, '界面字号'));
-  rowF.appendChild(mkSel('pc-pref-font', [['sm', '小'], ['std', '标准'], ['lg', '大']], curFont));
-  const rowL = el('div', 'pc-field');
-  rowL.appendChild(el('span', null, '阅读布局'));
-  rowL.appendChild(mkSel('pc-pref-layout', [['reading', '阅读'], ['compact', '紧凑']], cur.layout === 'compact' ? 'compact' : 'reading'));
-  const rowM = el('div', 'pc-field');
-  rowM.appendChild(el('span', null, '减少动态效果'));
-  const mchk = el('input');
-  mchk.type = 'checkbox';
-  mchk.id = 'pc-pref-motion';
-  mchk.checked = !!cur.reducedMotion;
-  mchk.addEventListener('change', onPcPrefControlChange);
-  rowM.appendChild(mchk);
-  box.append(rowF, rowL, rowM);
-  box.appendChild(el('p', 'hint', '档案级偏好：保存到当前档案，切档后各自生效（与「开局设置 · 外观与操作」是同一份数据）。'));
+  const curFont = Number(cur.fontScale) > 1 ? 'lg' : Number(cur.fontScale) > 0 && Number(cur.fontScale) < 1 ? 'sm' : 'std';
+  const rowF = el('label', 'pc-field');
+  rowF.append(ln('span', null, 'settings.fontScale'), mkSel('pc-pref-font', [['sm', 'settings.small'], ['std', 'settings.standard'], ['lg', 'settings.large']], curFont));
+  const rowL = el('label', 'pc-field');
+  rowL.append(ln('span', null, 'settings.layout'), mkSel('pc-pref-layout', [['reading', 'settings.reading'], ['compact', 'settings.compact']], cur.layout === 'compact' ? 'compact' : 'reading'));
+  const rowM = el('label', 'pc-field'), mchk = el('input');
+  mchk.type = 'checkbox'; mchk.id = 'pc-pref-motion'; mchk.checked = !!cur.reducedMotion; mchk.addEventListener('change', onPcPrefControlChange);
+  rowM.append(ln('span', null, 'settings.reduceMotion'), mchk);
+  box.append(rowF, rowL, rowM, ln('p', 'hint', 'settings.prefStatus'));
+  getAudioUI().mount(box);
 }
 
 /** ④ 数据管理：导出、导入、归档、回收站和待清理恢复记录（数据由 openPlayerCenter 先取好） */
 function fillPcData(box, res) {
-  const cur = state.profiles.find((p) => p.id === state.profileId && !p.archivedAt);
-  const usableCount = state.profiles.filter((p) => !p.archivedAt).length;
-  const R = res || {};
-
-  const row = el('div', 'btnrow');
-  const exp = el('button', 'btn ghost', '导出当前档案');
-  exp.id = 'pc-export';
-  exp.disabled = !cur;
-  exp.title = cur ? `导出「${cur.nickname}」为档案包（含战绩 / 笔记）` : '先选一个档案';
+  const cur = state.profiles.find(p => p.id === state.profileId && !p.archivedAt), R = res || {};
+  const row = el('div', 'btnrow'), exp = lb('btn ghost', 'profile.exportCurrent');
+  exp.id = 'pc-export'; exp.disabled = !cur;
+  I18N.bind(exp, cur ? 'profile.exportHint' : 'profile.pickFirst', () => ({ name: I18N.profileName(cur) }), 'title');
+  const pcExportStatus = makeExportStatusLine(); pcExportStatus.id = 'pc-export-status';
   exp.addEventListener('click', () => { if (cur) exportProfile(`/api/profiles/${cur.id}/export`, pcExportStatus); });
-  const pcExportStatus = makeExportStatusLine();
-  pcExportStatus.id = 'pc-export-status';
-  row.appendChild(pcExportStatus);
-  row.appendChild(exp);
-  const imp = el('button', 'btn ghost', icoLabel('import', '导入档案包'));
-  imp.addEventListener('click', () => openProfileImport());
-  row.appendChild(imp);
-  // 回收区入口（FIX-04）：id 与文案保持不变 —— scripts/ui-check.js 靠 #pm-trash-entry 走整段回收区真路
-  const trashBtn = el('button', 'btn ghost', icoLabel('trash', '回收站'));
-  trashBtn.id = 'pm-trash-entry';
-  trashBtn.addEventListener('click', openProfileTrash);
-  row.appendChild(trashBtn);
-  // 计数用取好的那份：**打开就定形**，不给它一次异步改字的机会（改字=重排=按钮位移）
-  if (R.trash && R.trash.ok) {
-    trashBtn.innerHTML = icoLabel('trash', `回收站（${((R.trash.data && R.trash.data.items) || []).length}）`);
-  } else {
-    trashBtn.innerHTML = icoLabel('trash', '回收站（读取失败）');
-    trashBtn.title = (R.trash && R.trash.err && R.trash.err.message) || '回收区不可用';
-  }
-
-  const arch = el('button', 'btn ghost', '归档当前档案');
-  arch.id = 'pc-archive';
-  arch.disabled = !cur;
-  arch.title = cur ? '归档后从选择器隐藏，战绩与笔记保留，可随时恢复' : '先选一个档案';
-  arch.addEventListener('click', () => { if (cur) archiveProfile(cur, usableCount); });
-  row.appendChild(arch);
-  box.appendChild(row);
-
-  box.appendChild(el('p', 'hint', '待清理恢复记录（导入中断后留下的中间文件）'));
-  const recLine = el('p', 'hint');
-  const recBtn = el('button', 'btn ghost small', '重试清理');
-  if (R.rec && R.rec.ok) {
-    const n = ((R.rec.data && R.rec.data.items) || []).length;
-    recLine.textContent = n ? `有 ${n} 条待清理恢复记录` : '没有待清理的恢复记录 ✓';
-    if (!n) recBtn.style.display = 'none';
-  } else {
-    recLine.textContent = '恢复记录不可用（需管理会话）';
-    recBtn.style.display = 'none';
-  }
-  recBtn.addEventListener('click', async () => {
-    recBtn.disabled = true;
-    try {
-      const r = await api('POST', '/api/import/recoveries/retry');
-      recLine.textContent = r.remaining ? `仍有 ${r.remaining} 条待清理（残留文件被占用）` : '没有待清理的恢复记录 ✓';
-      recBtn.disabled = !r.remaining;
-    } catch (e) { recLine.textContent = `重试失败：${e.message}`; recBtn.disabled = false; }
-  });
-  box.append(recLine, recBtn);
-
-  box.appendChild(el('p', 'hint', '说明：这些档案是同一设备上的数据分类，不是密码保护。能读本地文件或管理本服务的人就能看到所有档案。手机浏览器连的是电脑服务时，读写的也是电脑那一份。'));
+  const imp = lb('btn ghost', 'profile.importPackage', 'import'); imp.addEventListener('click', openProfileImport);
+  const trashBtn = lb('btn ghost', R.trash?.ok ? 'trash.count' : 'trash.readFailedLabel', 'trash',
+    { n: (R.trash?.data?.items || []).length });
+  trashBtn.id = 'pm-trash-entry'; trashBtn.addEventListener('click', openProfileTrash);
+  if (!R.trash?.ok) I18N.bind(trashBtn, 'profile.text', () => ({ text: I18N.errorMessage(R.trash?.err, R.trash?.err?.status) }), 'title');
+  const arch = lb('btn ghost', 'profile.archiveCurrent'); arch.id = 'pc-archive'; arch.disabled = !cur;
+  I18N.bind(arch, cur ? 'profile.archiveConfirm' : 'profile.pickFirst', () => ({ name: I18N.profileName(cur) }), 'title');
+  arch.addEventListener('click', () => { if (cur) archiveProfile(cur, state.profiles.filter(p => !p.archivedAt).length, arch); });
+  row.append(exp, imp, trashBtn, arch);
+  box.append(row, pcExportStatus, ln('p', 'hint', 'profile.recoveryHint'), getProfileDataUI().recoveryBlock(R.rec),
+    ln('p', 'hint', 'profile.deviceHint'));
 }
 
 
@@ -2169,9 +2281,13 @@ function openProfileEdit(existing, draft) {
   const Badge = window.WWAvatarBadge;
   const Img = window.WWAvatarImage;
   const d = draft || {};
+  const local = (tag, cls, key, params) => { const node = el(tag, cls); I18N.bind(node, key, params); return node; };
+  const textDraft = I18N.createLocalizedProfileTextDraft(existing, d);
   const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${existing ? '编辑档案' : '新建档案'}</h2>`);
+  const head = el('div', 'mhead');
+  head.appendChild(local('h2', null, existing ? 'profile.editTitle' : 'profile.createTitle'));
   const close = el('button', 'btn ghost small', '✕');
+  I18N.bind(close, 'common.close', null, 'aria-label');
   close.addEventListener('click', () => { closeModal(); openProfileManager(); });
   head.appendChild(close);
   const body = el('div', 'mbody');
@@ -2180,36 +2296,66 @@ function openProfileEdit(existing, draft) {
   // revision 自己拿在手上：删除自定义头像会立即推进它，若继续用外面临时快照里的旧值，
   // 接着点「保存」必然 409（一次"刚被别处修改过"的假警报）。
   let rev = existing ? existing.revision : null;
+  let savedProfile = existing || null;
+  let editorActive = true, pickSeq = 0;
   let avatarId = d.avatarId !== undefined ? d.avatarId : (existing ? existing.avatarId : Badge.DEFAULT_AVATAR_ID);
   let customUrl = d.customUrl !== undefined ? d.customUrl : (existing ? (existing.avatarUrl || null) : null);
   let pendingBlob = d.pendingBlob || null;
   let removeCustom = !!d.removeCustom;
 
-  const nameL = el('label', null, '<span>昵称（1–20 字）</span>');
+  const nameL = el('label');
+  const nameLabel = local('span', null, 'profile.nickname');
+  nameL.appendChild(nameLabel);
   const nameI = el('input');
     // R06：原生 maxlength 按 **UTF-16 码元**计数，直接写 20 会让 10 个 🐺 就被截断（与「20 码点」矛盾）。
     // 原生上限放到 2×（每个码点最多 2 个码元，永不误伤合法值），真正的上限由共享模型按码点钳制。
     const nameMax = window.WWProfileState.NICKNAME_MAX;
     nameI.maxLength = nameMax * 2;
-    nameI.addEventListener('input', () => { const c = window.WWProfileState.clampProfileText(nameI.value, nameMax); if (c !== nameI.value) nameI.value = c; });
+    nameI.addEventListener('input', () => { const c = window.WWProfileState.clampProfileText(nameI.value, nameMax); if (c !== nameI.value) nameI.value = c; textDraft.set('nickname', c); syncTextView(); });
     nameI.id = 'profile-form-nick';
-  nameI.value = d.nickname !== undefined ? d.nickname : (existing ? existing.nickname : '');
+  nameI.value = textDraft.view('nickname').value;
   nameL.appendChild(nameI);
   body.appendChild(nameL);
 
-  const bioL = el('label', null, '<span>简介（选填，最多 100 字）</span>');
+  const bioL = el('label');
+  const bioLabel = local('span', null, 'profile.bio');
+  bioL.appendChild(bioLabel);
   const bioI = el('textarea');
     // R06：简介同理（100 码点，原生上限 2×）
     const bioMax = window.WWProfileState.BIO_MAX;
     bioI.maxLength = bioMax * 2;
-    bioI.addEventListener('input', () => { const c = window.WWProfileState.clampProfileText(bioI.value, bioMax); if (c !== bioI.value) bioI.value = c; });
+    bioI.addEventListener('input', () => { const c = window.WWProfileState.clampProfileText(bioI.value, bioMax); if (c !== bioI.value) bioI.value = c; textDraft.set('bio', c); syncTextView(); });
     bioI.rows = 2; bioI.id = 'profile-form-bio';
-  bioI.value = d.bio !== undefined ? d.bio : (existing ? (existing.bio || '') : '');
+  bioI.value = textDraft.view('bio').value;
   bioL.appendChild(bioI);
   body.appendChild(bioL);
+  const originalHint = local('p', 'hint', 'profile.originalHint');
+  const editOriginal = local('button', 'btn ghost', 'profile.editOriginal');
+  editOriginal.id = 'profile-edit-original';
+  const editEnglish = local('button', 'btn ghost', 'profile.editEnglish');
+  editEnglish.id = 'profile-edit-english';
+  const staleHint = local('p', 'hint', 'profile.bioStale');
+  staleHint.id = 'profile-bio-stale';
+  const confirmBio = local('button', 'btn ghost', 'profile.confirmEnglishBio');
+  confirmBio.id = 'profile-confirm-english-bio';
+  body.append(originalHint, editOriginal, editEnglish, staleHint, confirmBio);
+  function syncTextView() {
+    const english = I18N.getLang() === 'en';
+    nameI.value = textDraft.view('nickname').value;
+    bioI.value = textDraft.view('bio').value;
+    I18N.bind(nameLabel, english ? 'profile.englishName' : 'profile.nickname');
+    I18N.bind(bioLabel, english ? 'profile.englishBio' : 'profile.bio');
+    nameI.placeholder = english ? I18N.t('profile.englishNamePlaceholder') : '';
+    bioI.placeholder = english ? I18N.t('profile.englishBioPlaceholder') : '';
+    editOriginal.hidden = !english; editEnglish.hidden = english;
+    staleHint.hidden = confirmBio.hidden = !english || !textDraft.bioStale();
+  }
+  editOriginal.addEventListener('click', () => { I18N.setLang('zh-CN'); window.WWIcons.mount(document); nameI.focus(); });
+  editEnglish.addEventListener('click', () => { I18N.setLang('en-US'); window.WWIcons.mount(document); nameI.focus(); });
+  confirmBio.addEventListener('click', () => { textDraft.confirmBio(); syncTextView(); });
 
   // ---------------- 头像（§4.1 第 1/5/6 条）----------------
-  body.appendChild(el('div', 'hint', '头像：用下面的内置徽记，或从设备选一张图片裁成正方形。图片只保存在这台设备上。'));
+  body.appendChild(local('div', 'hint', 'avatar.hint'));
 
   const curBox = el('div', 'av-current');
   const curAv = el('span', 'av-current-av');
@@ -2226,8 +2372,8 @@ function openProfileEdit(existing, draft) {
     const c = el('button', 'chip av-chip', Badge.badgeMarkup(aid));
     c.type = 'button';
     c.id = `av-chip-${aid}`;
-    c.title = `内置头像：${Badge.nameOf(aid)}`;
-    c.setAttribute('aria-label', `内置头像 ${Badge.nameOf(aid)}`);
+    I18N.bind(c, 'avatar.builtinLabel', () => ({ name: Badge.nameOf(aid) }), 'title');
+    I18N.bind(c, 'avatar.builtinLabel', () => ({ name: Badge.nameOf(aid) }), 'aria-label');
     c.addEventListener('click', () => { avatarId = aid; syncAvatarUi(); });
     chips.set(aid, c);
     avRow.appendChild(c);
@@ -2237,11 +2383,11 @@ function openProfileEdit(existing, draft) {
   const avHint = el('div', 'hint');
   avHint.id = 'av-custom-note';
   const customRow = el('div', 'btnrow');
-  const pick = el('button', 'btn', '选择图片…');
+  const pick = local('button', 'btn', 'avatar.pick');
   pick.id = 'av-pick'; pick.type = 'button';
-  const useBuiltin = el('button', 'btn ghost', '改用内置头像');
+  const useBuiltin = local('button', 'btn ghost', 'avatar.useBuiltin');
   useBuiltin.id = 'av-use-builtin'; useBuiltin.type = 'button';
-  const delCustom = el('button', 'btn ghost small danger', '删除自定义头像');
+  const delCustom = local('button', 'btn ghost small danger', 'avatar.delete');
   delCustom.id = 'av-delete-custom'; delCustom.type = 'button';
   const fileI = document.createElement('input');
   fileI.type = 'file';
@@ -2262,7 +2408,7 @@ function openProfileEdit(existing, draft) {
       c.id = 'av-pending-preview';
       c.width = 64; c.height = 64;
       curAv.appendChild(c);
-      curTxt.textContent = '已裁好新图片 · 点「保存」后生效';
+      I18N.bind(curTxt, 'avatar.pending');
       try {
         const bmp = await window.createImageBitmap(pendingBlob);
         if (seq === paintSeq) c.getContext('2d').drawImage(bmp, 0, 0, 64, 64);
@@ -2270,9 +2416,7 @@ function openProfileEdit(existing, draft) {
       } catch (_) { /* 预览画不出来不影响保存：真正的图源是 pendingBlob 本身 */ }
       return;
     }
-    curTxt.textContent = removeCustom
-      ? `保存后改用内置徽记「${Badge.nameOf(avatarId)}」`
-      : (customUrl ? '当前使用自定义头像' : `当前使用内置徽记「${Badge.nameOf(avatarId)}」`);
+    I18N.bind(curTxt, removeCustom ? 'avatar.useAfterSave' : customUrl ? 'avatar.customCurrent' : 'avatar.builtinCurrent', () => ({ name: Badge.nameOf(avatarId) }));
     // 与首页/玩家中心同一条渲染路径：这里看到的就是保存后看到的
     renderAvatarInto(curAv, { avatarId, avatarUrl: removeCustom ? null : customUrl });
   }
@@ -2280,14 +2424,12 @@ function openProfileEdit(existing, draft) {
   function syncAvatarUi() {
     for (const [aid, c] of chips) c.classList.toggle('sel', aid === avatarId);
     const hasCustom = !!pendingBlob || (!!customUrl && !removeCustom);
-    pick.textContent = hasCustom ? '重新选择图片…' : '选择图片…';
+    I18N.bind(pick, hasCustom ? 'avatar.pickAgain' : 'avatar.pick');
     useBuiltin.disabled = !hasCustom;
     delCustom.hidden = !customUrl;
     delCustom.disabled = !existing || !customUrl;
     // 自定义图会盖过内置徽记：不说清"上面选的是删除后的回退"，玩家点了会以为没反应
-    avHint.textContent = hasCustom
-      ? `当前显示自定义头像；上面的内置徽记「${Badge.nameOf(avatarId)}」是删除自定义头像后的回退`
-      : '内置头像只作区分：不上传图片，也不影响战绩与笔记';
+    I18N.bind(avHint, hasCustom ? 'avatar.fallbackHint' : 'avatar.builtinHint', () => ({ name: Badge.nameOf(avatarId) }));
     paintCurrent();
   }
 
@@ -2298,61 +2440,76 @@ function openProfileEdit(existing, draft) {
     const f = fileI.files && fileI.files[0];
     fileI.value = ''; // 清空：同一个文件再选一次也要能触发 change
     if (!f) return;
-    err.textContent = '';
+    const seq = ++pickSeq;
+    I18N.clear(err);
     // §4.1 第 2 条：类型/体积/可解码/宽高三层预检都在共享模块里，失败必有明确原因
     const prep = await Img.prepareSource(f);
-    if (!prep.ok) { err.textContent = prep.message; return; }
+    if (!editorActive || seq !== pickSeq) { if (prep.ok) Img.releaseBitmap(prep.bitmap); return; }
+    if (!prep.ok) { I18N.bind(err, 'profile.text', () => ({ text: I18N.displayText(prep.message) })); return; }
+    const snap = () => ({ ...textDraft.snapshot(), avatarId, customUrl, pendingBlob, removeCustom });
     openAvatarCrop({
       source: prep,
-      draft: { nickname: nameI.value, bio: bioI.value, avatarId, customUrl, pendingBlob, removeCustom },
-      onConfirm: (blob) => openProfileEdit(existing, { nickname: nameI.value, bio: bioI.value, avatarId, customUrl, pendingBlob: blob, removeCustom: false }),
-      onUseBuiltin: () => openProfileEdit(existing, { nickname: nameI.value, bio: bioI.value, avatarId, customUrl, pendingBlob: null, removeCustom: true }),
-      onCancel: () => openProfileEdit(existing, { nickname: nameI.value, bio: bioI.value, avatarId, customUrl, pendingBlob, removeCustom }),
+      draft: snap(),
+      onConfirm: (blob) => openProfileEdit(savedProfile, { ...snap(), pendingBlob: blob, removeCustom: false }),
+      onUseBuiltin: () => openProfileEdit(savedProfile, { ...snap(), pendingBlob: null, removeCustom: true }),
+      onCancel: () => openProfileEdit(savedProfile, snap()),
     });
   });
 
   delCustom.addEventListener('click', async () => {
     if (!customUrl || !existing) return;
-    if (!confirm(`删除自定义头像？\n\n删除后该档案改用内置徽记「${Badge.nameOf(avatarId)}」，已上传的图片文件会从本机移除。聊天记录与战绩不受影响。`)) return;
+    if (!confirm(I18N.t('avatar.deleteConfirm', { name: Badge.nameOf(avatarId) }))) return;
     delCustom.disabled = true;
-    err.textContent = '';
+    I18N.clear(err);
     try {
       const resp = await avatarRequest(() => Img.deleteAvatar(rawFetch, { profileId: existing.id, revision: rev }));
       const merged = Img.mergeAvatarResult(state.profiles, resp);
       if (merged && Number.isInteger(merged.revision)) rev = merged.revision;
+      if (merged) savedProfile = merged;
       // 服务端只删图片、**不动 avatarId**：回退靠的就是它
       customUrl = null; pendingBlob = null; removeCustom = false;
       await loadProfiles(); // 首页/顶栏/玩家中心立即跟上（§4.1 第 5 条）
       syncAvatarUi();
     } catch (e) {
-      err.textContent = `删除自定义头像失败：${e.message}（原头像保持不变）`;
+      I18N.bind(err, 'avatar.deleteFailed', () => ({ error: I18N.displayText(e.message, 'common.unknownError') }));
     } finally {
       delCustom.disabled = false;
     }
   });
 
-  const go = el('button', 'btn', existing ? '保存' : '创建');
+  const go = local('button', 'btn primary', existing ? 'profile.save' : 'profile.create');
+  go.id = 'profile-save';
   // §5.2：**保存/创建成功之后，这份表单就不再是"未保存的内容"** —— 必须立刻把 dirty 摘掉。
   // 为什么非摘不可（ui-check 实测抓到的真缺陷）：新建档案成功后下面会紧接着 `onSelectProfile(新档案)`
   // 去"选用"它，而此刻表单仍开着、`nameI.value`（新昵称）≠ `existing.nickname`（空）⇒ dirty 仍为 true
   // ⇒ 切档守卫弹出原生 confirm ⇒ **整个页面被对话框挡住**（CDP 求值直接超时）。
-  const markSaved = () => { state.profileFormDirty = null; };
+  const markSaved = () => { if (editorActive) state.profileFormDirty = null; };
   go.addEventListener('click', async () => {
-    const nick = nameI.value.trim();
-    if (!nick) { err.textContent = '昵称不能为空'; return; }
-    err.textContent = '';
+    if (go.disabled || !editorActive) return;
+    const sourceText = textDraft.payload();
+    const nick = sourceText.nickname.trim();
+    if (!nick) { I18N.bind(err, 'profile.nameRequired'); return; }
+    if (textDraft.invalidEnglish()) { I18N.bind(err, 'profile.englishInvalid'); return; }
+    if (I18N.getLang() === 'en' && ['nickname', 'bio'].some(k => /\p{Script=Han}/u.test(sourceText[k]) && sourceText[k] !== (existing?.[k] || ''))) {
+      I18N.bind(err, 'profile.editNeedsChinese'); return;
+    }
+    I18N.clear(err);
     go.disabled = true;
+    body.inert = true;
     try {
-      let prof = existing;
-      if (existing) {
-        const r = await api('PATCH', `/api/profiles/${existing.id}`, { expectedRevision: rev, nickname: nick, avatarId, bio: bioI.value.trim() });
-        prof = (r && r.profile) || existing;
+      await getProfileLocaleController().whenSettled();
+      if (!editorActive) return;
+      let prof = savedProfile;
+      const isNew = !savedProfile;
+      if (savedProfile) {
+        const r = await api('PATCH', `/api/profiles/${savedProfile.id}`, { expectedRevision: rev, ...sourceText, avatarId });
+        prof = (r && r.profile) || savedProfile;
       } else {
-        const r = await api('POST', '/api/profiles', { nickname: nick, avatarId, bio: bioI.value.trim() });
+        const r = await api('POST', '/api/profiles', { ...sourceText, avatarId,
+          preferences: { uiLocale: I18N.getLocale(), audioLocale: I18N.getLocale() } });
         prof = r.profile;
-        markSaved(); // 新建成功：这份内容已经是服务端状态，紧接着的"选用新档案"不该再问"要不要丢弃" 
-        onSelectProfile(prof.id);
       }
+      savedProfile = prof;
       if (prof && Number.isInteger(prof.revision)) rev = prof.revision;
       // §4.1 第 7 条：头像只在玩家真的动了它时才发请求。上传用**新** revision，
       // 失败则整个档案回滚到原头像（先保存资料再传图，任何一步失败都不会留下"图没了"的中间态）。
@@ -2367,27 +2524,36 @@ function openProfileEdit(existing, draft) {
       }
       markSaved(); // 资料与头像都已落库 ⇒ 表单不再是"未保存的内容"（再切档不该弹确认框）
       await loadProfiles();
-      closeModal();
-      openProfileManager();
+      if (editorActive) {
+        if (isNew || !existing) await onSelectProfile(prof.id);
+        closeModal();
+        openProfileManager();
+      }
     } catch (e) {
-      if (e && (e.status === 409 || /已被其他窗口|revision/i.test(e.message || ''))) err.textContent = '档案刚被别处修改过（另一窗口？），请关闭后重开再试';
-      else err.textContent = e.message;
+      if (e && (e.status === 409 || /已被其他窗口|revision/i.test(e.message || ''))) I18N.bind(err, 'profile.changed');
+      else I18N.bind(err, 'profile.text', () => ({ text: I18N.displayText(e.message, 'common.unknownError') }));
       go.disabled = false;
+      body.inert = false;
     }
   });
   body.append(go, err);
   wrap.append(head, body);
-  openModal(wrap);
+  const languageChanged = () => { syncTextView(); syncAvatarUi(); };
+  const preferencesSaved = event => { if (editorActive) rev = window.WWProfileState.advanceEditorRevision(savedProfile, event.detail.profile, rev); };
+  openModal(wrap, { onTeardown: () => { editorActive = false; ++pickSeq; ++paintSeq; document.removeEventListener('ww:languagechange', languageChanged); document.removeEventListener('ww:profilepreferencesaved', preferencesSaved); } });
+  document.addEventListener('ww:languagechange', languageChanged);
+  document.addEventListener('ww:profilepreferencesaved', preferencesSaved);
+  syncTextView();
   syncAvatarUi();
   // §5.2 登记给切档守卫：资料表单被改过（昵称/简介/选了新头像/改用内置图）⇒ 切档先确认。
   // 必须在 openModal **之后**登记 —— openModal 开头会清掉上一个弹层的 dirty 引用；
   // 关闭与保存成功都走 closeModal()，那里会一并清空。
   state.profileFormOpen = true;
   state.profileFormDirty = () => (
-    nameI.value !== (existing ? existing.nickname : '')
-    || bioI.value !== (existing ? (existing.bio || '') : '')
+    textDraft.dirty()
     || !!pendingBlob
     || removeCustom
+    || avatarId !== (existing ? existing.avatarId : Badge.DEFAULT_AVATAR_ID)
   );
 }
 
@@ -2410,38 +2576,40 @@ function openAvatarCrop(cfg) {
   let released = false;
   let drag = null;
 
-  // 出口唯一：位图要么已经变成 Blob，要么被放弃 —— 两条路都必须 close()，否则每裁一次漏一块位图
-  const leave = (fn) => {
+  const local = (tag, cls, key, vars) => I18N.bind(el(tag, cls), key, vars);
+  const release = () => {
     if (released) return;
     released = true;
     Img.releaseBitmap(source.bitmap);
-    fn();
   };
+  const leave = (fn) => { if (released) return; release(); fn(); };
 
   const wrap = el('div');
-  const head = el('div', 'mhead', '<h2>裁切头像</h2>');
+  const head = el('div', 'mhead');
+  head.appendChild(local('h2', null, 'avatar.cropTitle'));
   const back = el('button', 'btn ghost small', '✕');
   back.id = 'av-crop-cancel';
+  I18N.bind(back, 'common.close', null, 'aria-label');
   back.addEventListener('click', () => leave(cfg.onCancel));
   head.appendChild(back);
   const body = el('div', 'mbody');
-  body.appendChild(el('p', 'hint', `拖动调整位置，用 ＋ / － 缩放（滚轮也行）。头像按「居中覆盖」裁成 ${S}×${S} 正方形，不会拉伸变形。`));
+  body.appendChild(local('p', 'hint', 'avatar.cropHint', { size: S }));
 
   const stage = el('canvas', 'av-crop-stage');
   stage.id = 'av-crop-stage';
   stage.width = S; stage.height = S;
-  stage.setAttribute('aria-label', '裁切区域：拖动可调整位置');
+  I18N.bind(stage, 'avatar.cropAria', null, 'aria-label');
   body.appendChild(stage);
 
   const mkPreview = (id, label, round) => {
     const box = el('div', 'av-crop-preview' + (round ? ' round' : ''));
     const c = el('canvas');
     c.id = id; c.width = P; c.height = P;
-    box.append(c, elText('span', null, label));
+    box.append(c, local('span', null, label));
     return { box, ctx: c.getContext('2d') };
   };
-  const sq = mkPreview('av-crop-square', '方形预览', false);
-  const rd = mkPreview('av-crop-round', '圆形预览', true);
+  const sq = mkPreview('av-crop-square', 'avatar.square', false);
+  const rd = mkPreview('av-crop-round', 'avatar.round', true);
   const previews = el('div', 'av-crop-previews');
   previews.append(sq.box, rd.box);
   body.appendChild(previews);
@@ -2450,18 +2618,24 @@ function openAvatarCrop(cfg) {
   const zOut = el('button', 'btn small', '－'); zOut.id = 'av-crop-zoom-out'; zOut.type = 'button';
   const zVal = elText('span', 'hint', ''); zVal.id = 'av-crop-zoom';
   const zIn = el('button', 'btn small', '＋'); zIn.id = 'av-crop-zoom-in'; zIn.type = 'button';
+  I18N.bind(zOut, 'avatar.zoomOut', null, 'aria-label');
+  I18N.bind(zIn, 'avatar.zoomIn', null, 'aria-label');
   zoomRow.append(zOut, zVal, zIn);
   body.appendChild(zoomRow);
 
   const err = formErrorLine();
-  const ops = el('div', 'btnrow');
-  const ok = el('button', 'btn primary', '确认裁切');
+  err.setAttribute('role', 'status');
+  body.appendChild(err);
+  const ops = el('div', 'avatar-crop-actions');
+  const ok = local('button', 'btn primary', 'avatar.confirmCrop');
   ok.id = 'av-crop-confirm';
-  const useBuiltin = el('button', 'btn ghost', '改用内置头像');
+  const cancel = local('button', 'btn ghost', 'profile.back');
+  cancel.id = 'av-crop-back';
+  cancel.addEventListener('click', () => leave(cfg.onCancel));
+  const useBuiltin = local('button', 'btn ghost', 'avatar.builtin');
   useBuiltin.id = 'av-crop-builtin';
   useBuiltin.addEventListener('click', () => leave(cfg.onUseBuiltin));
-  ops.append(ok, useBuiltin);
-  body.append(ops, err);
+  ops.append(ok, cancel, useBuiltin);
 
   function paint() {
     Img.drawCrop(stage.getContext('2d'), source.bitmap, S, view);
@@ -2507,18 +2681,24 @@ function openAvatarCrop(cfg) {
   zIn.addEventListener('click', () => { view = Img.zoomView(source.width, source.height, S, view, view.zoom + Img.ZOOM_STEP); paint(); });
 
   ok.addEventListener('click', async () => {
+    if (ok.disabled || released) return;
     ok.disabled = true;
-    err.textContent = '';
+    I18N.bind(ok, 'avatar.encoding');
+    I18N.clear(err);
     const r = await Img.produceAvatar({ image: source.bitmap, view, outSize: S, canvas: stage });
+    if (released) return;
     // 超 2MiB 时只有这一句原文文案，且**绝不**降采样/降色深重编一次
-    if (!r.ok) { err.textContent = r.message; ok.disabled = false; return; }
+    if (!r.ok) {
+      I18N.bind(err, 'profile.text', () => ({ text: I18N.displayText(r.message) }));
+      I18N.bind(ok, 'avatar.confirmCrop'); ok.disabled = false; return;
+    }
     leave(() => cfg.onConfirm(r.blob));
   });
 
-  wrap.append(head, body);
+  wrap.append(head, body, ops);
   paint();
   // 点遮罩 / Esc 也要释放位图：onDismiss 与 ✕ 走同一条出口
-  openModal(wrap, { onDismiss: () => leave(cfg.onCancel) });
+  openModal(wrap, { onDismiss: () => leave(cfg.onCancel), onTeardown: release });
 }
 
 /** Electron 桌面壳走原生保存对话框；普通浏览器仍走同源下载。 */
@@ -2594,151 +2774,23 @@ function makeExportStatusLine() {
   return p;
 }
 
-function openProfileImport() {
-  const inp = document.createElement('input');
-  inp.type = 'file';
-  inp.accept = '.json,application/json';
-  inp.addEventListener('change', async () => {
-    const f = inp.files && inp.files[0];
-    if (!f) return;
-    let pkg = null;
-    try { pkg = JSON.parse(await f.text()); } catch (_) { alert('文件不是合法 JSON'); return; }
-    let pv;
-    try { pv = await api('POST', '/api/profiles/import/preview', { package: pkg }); } catch (e) { alert(`包校验失败：${e.message}`); return; }
-  const ok = confirm(window.WWTransferStatus.describePreview(pv.preview, f.size));
-    if (!ok) return;
-    try {
-      const r = await api('POST', '/api/profiles/import', { package: pkg });
-      await loadProfiles();
-      onSelectProfile(r.profileId);
-      closeModal();
-      renderProfileStrip();
-      openProfileManager();
-      // R02：昵称不再带「（导入）」后缀 ⇒「这是副本」由**界面状态说明**表达（重名由 UUID 区分）
-      const np = (state.profiles || []).find((x) => x.id === r.profileId);
-      alert(`导入完成：${r.imported} 局已归入新档案${np ? `「${np.nickname}」` : ''}（副本，原档案未改动）${r.pendingRecoveries && r.pendingRecoveries.length ? '\n另有历史导入残留未清理，请到「设备与数据」检查恢复记录。' : ''}`);
-    } catch (e) { alert(`导入失败：${e.message}`); }
-  });
-  inp.click();
-}
+function openProfileImport() { return getProfileDataUI().importProfile(arguments[0]); }
 
 // ---------------- 回收区（FIX-04）：删除后的恢复入口 ----------------
 // 背景：删除是「归档代替删除」——目录搬进回收区、数据不丢，但此前**没有任何恢复入口**，
 // 删掉就找不回来。服务端补齐了 GET /api/profiles/trash 与 POST /api/profiles/trash/<id>/restore，
 // 这里是最小可用入口（桌面端 / 手机端各一份同源实现，字段与文案保持一致）。
-const TRASH_STATE_LABEL = { trashed: '已删除', failed: '删除未完成（数据仍在回收区）' };
-
-/** 回收区条目状态文案：未知状态如实回显，不假装正常 */
-const trashStateLabel = (s) => TRASH_STATE_LABEL[s] || `状态未知（${s || '?'}）`;
-
-/** 删除时间：只取到分钟；解析不了就说"未知"，不渲染 Invalid Date */
-function formatTrashTime(iso) {
-  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return m ? `删除于 ${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}` : '删除时间未知';
-}
-
-/**
- * 回收区条目的一行说明：状态 + 删除时间 +（目录已不在时）为什么点不了。
- * `restorable=false` 是**兜底**：服务端的 listTrash() 只返回目录还在的条目（恢复成功的墓碑不再返回），
- * 所以正常路径不会走到这里；万一收到，如实标注原因 —— 既不假装它还能恢复，也不偷偷藏起来。
- */
-function trashMetaText(it) {
-  const base = `${trashStateLabel(it.state)} · ${formatTrashTime(it.trashedAt)}`;
-  return it.restorable ? base : `${base} · 数据目录已不在回收区，无法恢复`;
-}
-
-/**
- * 恢复失败的可读原因（400 非法 archiveId / 404 回收区没有该档案 / 409 目标位置被占用）。
- * 这个项目刚因为"空刀被拒没有可读提示"被记为已知缺口 F5 —— 这里不允许静默失败：
- * 三种错误码都要翻成"发生了什么"，让用户知道下一步该做什么。
- */
-function restoreFailReason(e) {
-  const raw = (e && e.message) || '未知错误';
-  if (e && e.status === 404) return `回收区里已经找不到这条记录（${raw}）；可能是另一个窗口先恢复了，列表已刷新`;
-  if (e && e.status === 409) return `目标档案位置已被占用，恢复已中止以免覆盖数据（${raw}）`;
-  if (e && e.status === 400) return `请求被拒绝（${raw}）`;
-  return raw;
-}
-
-/**
- * 渲染回收区列表。只负责列表容器；msgEl 仅在**读取失败或首次进入**时写入 ——
- * 恢复成功/失败的提示由调用方写，刷新列表时不能被冲掉（否则又是一次"静默"）。
- */
-async function renderProfileTrash(listEl, msgEl) {
-  const message = (text, color) => { if (msgEl) { msgEl.textContent = text; msgEl.style.color = color || ''; } };
-  listEl.textContent = '';
-  listEl.dataset.state = 'loading';
-  listEl.appendChild(elText('p', 'hint', '正在读取回收区…'));
-  message('');
-  let items = [];
-  try {
-    items = ((await api('GET', '/api/profiles/trash')) || {}).items || [];
-  } catch (e) {
-    listEl.textContent = '';
-    listEl.dataset.state = 'error';
-    // 读取失败也必须说出来：空面板会被误读成"回收区是空的"（等于骗用户数据没了）
-    listEl.appendChild(elText('p', 'hint', `回收区读取失败：${(e && e.message) || '未知错误'}`));
-    return;
-  }
-  listEl.textContent = '';
-  listEl.dataset.state = items.length ? 'items' : 'empty';
-  if (!items.length) {
-    listEl.appendChild(elText('p', 'hint', '回收区是空的。在档案列表里点「删除…」的档案会移到这里，数据不会丢，随时可以搬回来。'));
-    return;
-  }
-  for (const it of items) {
-    const row = el('div', 'pm-row' + (it.restorable ? '' : ' archived'));
-    row.dataset.archiveId = it.archiveId;
-    const main = el('div', 'pm-main');
-    main.appendChild(elText('div', 'pm-name', it.nickname || '（昵称已丢失）'));
-    main.appendChild(elText('div', 'hint', trashMetaText(it)));
-    row.appendChild(main);
-    const ops = el('div', 'pm-ops');
-    const btn = el('button', 'btn small pm-restore', it.restorable ? '恢复' : '不可恢复');
-    btn.dataset.archiveId = it.archiveId;
-    if (it.restorable) {
-      btn.addEventListener('click', () => doRestoreProfile(it, btn, listEl, msgEl));
-    } else {
-      // 目录已不在（已恢复过 / 上次删除失败被对账搬回）：如实说明为什么点不了，不给一个点了没反应的按钮
-      btn.disabled = true;
-      btn.title = '回收区里已经没有该档案目录，无法恢复';
-    }
-    ops.appendChild(btn);
-    row.appendChild(ops);
-    listEl.appendChild(row);
-  }
-}
-
-/**
- * 点「恢复」：调恢复路由 → 成功后刷新档案列表 + 回收区列表并给可读提示；失败给可读原因（绝不静默）。
- * 服务端 FIX-04b：恢复**一步到位** —— 搬回目录的同时取消归档（响应带 unarchived）。
- * 所以这里恢复完即可用，前端不需要、也不应该再补一次 PATCH restore（那是多余的第二次写）。
- */
-async function doRestoreProfile(it, btn, listEl, msgEl) {
-  const message = (text, color) => { if (msgEl) { msgEl.textContent = text; msgEl.style.color = color || ''; } };
-  btn.disabled = true;
-  message(`正在恢复「${it.nickname || '档案'}」…`);
-  try {
-    const r = await api('POST', `/api/profiles/trash/${encodeURIComponent(it.archiveId)}/restore`);
-    await loadProfiles(); // 档案列表刷新：恢复后的档案已经是可用态（archivedAt=null，可直接开局）
-    await renderProfileTrash(listEl, null); // 只刷列表，保住下面这条成功提示
-    const nick = (r && r.profile && r.profile.nickname) || it.nickname || '档案';
-    message(`✓ 已恢复「${nick}」：档案已回到列表并可以直接使用（战绩、笔记、经验池都在）。`, '#8ee08e');
-  } catch (e) {
-    message(`✗ 恢复失败：${restoreFailReason(e)}`, '#ff8080');
-    await renderProfileTrash(listEl, null); // 404（别处已恢复）等情形下让列表回到真实状态
-  }
-}
+function renderProfileTrash(listEl, msgEl) { return getProfileDataUI().renderTrash(listEl, msgEl); }
 
 /** 回收区面板：列出被删除（进回收区）的档案，每项带「恢复」 */
 function openProfileTrash() {
   const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${ico('trash')} 回收站</h2>`);
-  const close = el('button', 'btn ghost small', '✕');
+  const head = el('div', 'mhead'); head.appendChild(ln('h2', null, 'trash.title'));
+  const close = lb('btn ghost small', 'common.close', 'close');
   close.addEventListener('click', () => { closeModal(); openProfileManager(); });
   head.appendChild(close);
   const body = el('div', 'mbody');
-  body.appendChild(el('p', 'hint', '删除档案只是把它移进回收区，战绩、笔记与经验池都还在。点「恢复」即可一步搬回档案列表，恢复后立刻可用。'));
+  body.appendChild(ln('p', 'hint', 'trash.hint'));
   const msg = el('p', 'hint');
   msg.id = 'pm-trash-msg';
   msg.setAttribute('role', 'status');
@@ -2748,7 +2800,7 @@ function openProfileTrash() {
   list.dataset.state = 'loading';
   body.appendChild(list);
   const backRow = el('div', 'btnrow');
-  const back = el('button', 'btn ghost', '← 返回档案列表');
+  const back = lb('btn ghost', 'trash.back');
   back.addEventListener('click', () => { closeModal(); openProfileManager(); });
   backRow.appendChild(back);
   body.appendChild(backRow);
@@ -2759,14 +2811,22 @@ function openProfileTrash() {
 
 // ---------------- 游戏页 ----------------
 function enterGameScreen() {
+  getGameViewSync().invalidate();
+  state.nightBroadcastEpoch = (state.nightBroadcastEpoch || 0) + 1; state.nightQueue = []; state.nightPlaying = false;
+  $('#action-controls').dataset.task = '';
   $('#screen-setup').classList.add('hidden');
   $('#screen-game').classList.remove('hidden');
   state.playerAfter = 0;
   state.godAfter = 0;
   state.playerView = null; state.godView = null; // 清掉上一局的缓存帧，避免切换对局后渲染残留
   state.roleShown = false; state.roleRevealed = false;
+  state.displayedEvents = new Map();
+  state.timelineReader?.dispose(); state.timelineReader = null;
+  state.timelineViewport?.dispose(); state.timelineViewport = null;
+  state.godDebug = null; state.godLogRows = [];
+  state.gameLanguageRefreshPending = false;
   roleRevealController?.cancel();
-  state.anno = { rev: 0, seats: {}, loaded: false, gameId: state.game.gameId };
+  state.anno = { rev: 0, seats: {}, noteDisplays: {}, loaded: false, available: false, gameId: state.game.gameId };
   state.notesCollapsed = true;
   state.notesChoice = false;
   state.annoUndo = null;
@@ -2800,6 +2860,8 @@ function bindGameChrome() {
   once('#btn-gear', openGearMenu);
   once('#btn-notes', toggleNotesDrawer);
   once('#btn-notes-close', toggleNotesDrawer);
+  once('#btn-god-tools', () => setGodToolsOpen(!state.godToolsOpen));
+  once('#btn-god-hide', () => setGodToolsOpen(false));
   once('#seat-view-ring', () => setSeatView('ring'));
   once('#seat-view-list', () => setSeatView('list'));
   const stream = $('#stream');
@@ -2807,13 +2869,16 @@ function bindGameChrome() {
     stream.dataset.scrollBound = '1';
     // 历史阅读锚点（FIN-10）：滚回底部即清除"新发言"计数
     stream.addEventListener('scroll', () => {
-      if (streamNearBottom(stream)) hideNewMsgPill();
+      const follow = streamNearBottom(stream) && (!state.timelineReader || state.timelineReader.atLatest());
+      state.timelineReader?.setFollowing(follow);
+      if (follow) hideNewMsgPill();
     }, { passive: true });
   }
   const pill = $('#new-msg-pill');
   if (pill && !pill.dataset.bound) {
     pill.dataset.bound = '1';
     pill.addEventListener('click', () => {
+      state.timelineReader?.latest();
       scrollBottomInstant($('#stream'));
       hideNewMsgPill();
     });
@@ -2822,13 +2887,14 @@ function bindGameChrome() {
     state.notesModeBound = true;
     if (window.matchMedia) {
       try {
-        matchMedia('(min-width: 1440px)').addEventListener('change', applyNotesMode);
+        matchMedia('(min-width: 1440px)').addEventListener('change', () => { applyNotesMode(); applySeatsMode(); });
         // 玩家区抽屉与笔记同一断点口径（guidance §3.3 :156：低于 960px 时"玩家和笔记"都改抽屉）
         matchMedia('(min-width: 1024px)').addEventListener('change', applySeatsMode);
       } catch (_) { /* 老 WebView 无 addEventListener 版本：跳过动态切换，刷新后生效 */ }
     }
   }
   applySeatsMode();
+  syncGodTools();
 }
 
 /**
@@ -2839,13 +2905,14 @@ function bindGameChrome() {
 function applySeatsMode() {
   const game = $('#screen-game');
   if (!game) return;
-  const wide = !!(window.matchMedia && matchMedia('(min-width: 1024px)').matches);
+  const wide = !!(window.matchMedia && matchMedia('(min-width: 1024px)').matches)
+    && !(state.godMode && state.godToolsOpen && !notesDocked());
   // 控件**无条件先创建**（幂等），再决定可见性。
   // 上一版在宽屏分支提前 return，导致宽屏下这个按钮根本不存在（真页面实测读到 btnHidden=null），
   // 断言与行为都无从对齐；现在宽屏读到 true、抽屉档读到 false，两种档位都可核对。
   let btn = $('#btn-seats-toggle');
   if (!btn) {
-    btn = el('button', 'btn ghost small', '玩家');
+    btn = lb('btn ghost small', 'game.seatsAria', 'players');
     btn.id = 'btn-seats-toggle';
     btn.setAttribute('aria-controls', 'left-col');
     btn.setAttribute('aria-expanded', 'false');
@@ -2903,8 +2970,9 @@ function applyNotesMode() {
   if (!d) return;
   if (notesDocked()) {
     d.classList.add('docked');
-    $('#screen-game').classList.toggle('notes-collapsed', !!state.notesCollapsed);
-    d.classList.toggle('hidden', !!state.notesCollapsed);
+    const collapsed = !!state.notesCollapsed || !!(state.godMode && state.godToolsOpen);
+    $('#screen-game').classList.toggle('notes-collapsed', collapsed);
+    d.classList.toggle('hidden', collapsed);
   } else {
     d.classList.remove('docked');
     $('#screen-game').classList.add('notes-collapsed');
@@ -2916,6 +2984,7 @@ function applyNotesMode() {
 
 function toggleNotesDrawer() {
   state.notesChoice = true;
+  if (state.godMode && state.godToolsOpen) setGodToolsOpen(false, false);
   const d = $('#notes-drawer');
   if (notesDocked()) {
     // 常驻右栏模式：📝 按钮 = 收起/展开右栏
@@ -2924,7 +2993,6 @@ function toggleNotesDrawer() {
     return;
   }
   const opening = d.classList.contains('hidden');
-  $('#god-drawer').classList.add('hidden'); // 两个抽屉互斥
   d.classList.toggle('hidden');
   if (opening) renderNotesList();
   $('#btn-notes').setAttribute('aria-expanded', String(opening));
@@ -2951,39 +3019,39 @@ async function loadGameMeta() {
  */
 function openGearMenu() {
   const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${ico('settings')} 设置</h2>`);
-  const close = el('button', 'btn ghost small', ico('close'));
+  const head = el('div', 'mhead'); head.appendChild(ln('h2', null, 'game.menuTitle'));
+  const close = lb('btn ghost small', 'common.close', 'close');
   close.addEventListener('click', () => { closeModal(); });
   head.appendChild(close);
   const body = el('div', 'mbody');
   const list = el('div', 'gear-list');
   const v = state.view;
-  // 齿轮菜单条目 = [文案, 徽记 id, 动作]，由下面的渲染处拼成「徽记 + 纯文本」。
-  // ⚠ 顺序只能是"文案在前、徽记 id 在后"：test/css.test.js:502 用一条形态断言
-  //   （`items.push([` 之后紧跟一个单引号字符串，该串以"结束本局"结尾）来证明
-  //   §3 行77「危险操作不能只靠红色表达」——危险条目必须**带可见文案**。
-  //   那个文件不在本批可改范围，所以这里不能把 icoLabel(...) 直接放在数组首元素的位置。
   const items = [
-    ['规则书', 'rulebook', () => openRulebook()],
-    [I18N.t('codex.entry'), 'codex', () => openCodex()],
-    ['我的身份牌', 'card', () => { if (v && v.me && v.me.role) openInspect(v.me.role); }],
-    ['私人笔记', 'notes', () => toggleNotesDrawer()],
-    [`上帝视角（当前${state.godMode ? '开' : '关'}）`, 'god', () => toggleGod()],
-    [`切换语言（当前${I18N.getLang() === 'en' ? ' English' : ' 中文'}）`, 'lang', () => switchLangDesktop()],
-    ['手机 APP 端', 'mobile', () => { window.location.href = '/m/'; }],
+    ['reference.title', 'rulebook', () => openRulebook()],
+    ['codex.entry', 'codex', () => openCodex()],
+    ['notes.heading', 'notes', () => toggleNotesDrawer()],
+    ['game.godSwitch', 'god', () => toggleGod(), () => ({ status: I18N.t(state.godMode ? 'game.on' : 'game.off') })],
+    ['common.languageSwitch', 'lang', () => switchLangDesktop()],
+    ['game.menuMobile', 'mobile', () => { window.location.href = '/m/'; }],
   ];
-  if (v && !v.finished) items.push(['结束本局', 'end', () => terminateGame()]);
-  items.push(['返回首页', 'home', () => backHome()]);
-  items.forEach(([label, icon, fn], i) => {
-    const b = el('button', 'gear-item' + (i === items.length - 1 ? '' : ''), icoLabel(icon, label));
-    if (/结束本局/.test(label)) b.classList.add('danger');
+  if (v?.me?.role) items.splice(2, 0, ['game.myCardAction', 'card', () => maybeShowRole(state.playerView || v, true)]);
+  if (v && !v.finished) items.push(['game.terminate', 'end', () => terminateGame()]);
+  items.push(['game.lobby', 'home', () => askLeaveGame()]);
+  items.forEach(([label, icon, fn, vars]) => {
+    const b = lb('gear-item', label, icon, vars);
+    if (icon === 'end') b.classList.add('danger');
     b.addEventListener('click', () => { closeModal(); fn(); });
     list.appendChild(b);
   });
   body.appendChild(list);
-  body.appendChild(el('p', 'hint', '对局中随时可以打开此菜单；上帝视角会给所有 AI 提示注入裁判信息，仅供调试。'));
+  body.appendChild(ln('p', 'hint', 'game.godWarning'));
+  getAudioUI().mount(body, false);
   wrap.append(head, body);
   openModal(wrap);
+}
+
+function askLeaveGame() {
+  if (state.view?.finished || confirm(I18N.t('game.leaveTitle') + '\n\n' + I18N.t('game.leaveHint'))) backHome();
 }
 
 function switchLangDesktop() {
@@ -2994,7 +3062,6 @@ function switchLangDesktop() {
   // 图标就退回到 emoji（这正是"两端行为一致"最容易被破坏的一步）。
   window.WWIcons.mount(document);
   renderSetupDigest(); // 信息条与摘要是 JS 拼的，不跟着 data-i18n 自动重刷
-  if (codexVisible()) window.Codex.render(); // 图鉴内容由 JS 拼，不跟着 data-i18n 自动重刷
 }
 
 // ---------------- 私人标注 V2（NOTE-03/05，方案 §4） ----------------
@@ -3003,175 +3070,81 @@ function switchLangDesktop() {
 // 持久化在服务端档案目录（/api/games/:id/annotations），带 revision 乐观并发；AI 完全不可见。
 const A = () => window.WWAnnotationsModel;
 
+let privateNotesUI = null;
+let privateNotesChildHost = null;
+function getPrivateNotesUI() {
+  if (privateNotesUI) return privateNotesUI;
+  const closeTop = (force = false) => {
+    if (privateNotesChildHost) {
+      privateNotesChildHost.closeModalTop(force);
+      if (!$('#modal-root .modal')?.classList.contains('history-editing')) privateNotesChildHost = null;
+    } else (state.modalDismiss || closeModal)();
+  };
+  const showModal = (inner, options = {}) => {
+    const parent = $('#modal-root .modal');
+    if (parent?.querySelector('.note-editor-body') && !privateNotesChildHost) {
+      privateNotesChildHost = historyEditorHost(parent);
+      privateNotesChildHost.openModal(inner, options);
+      return;
+    }
+    privateNotesChildHost = null;
+    openModal(inner, { onDismiss: () => { if (!options.vetoClose?.()) closeModal(); },
+      onTeardown: () => { privateNotesChildHost = null; options.onTeardown?.(); } });
+  };
+  privateNotesUI = window.WWPrivateNotesUI.create({ state, I18N, el, elText, ln, lb, document, confirm,
+    api: (...args) => api(...args), flash: text => setHint(text, 'err'), updateSeats: view => updateSeats(view),
+    renderNotesList: () => renderNotesList(), possibleRolesFor, roleInfo, sessionStorage, localStorage,
+    WWIcons: window.WWIcons, GameLocale: window.WWGameLocale, GameDraft: window.WWGameDraft,
+    DraftStore: window.WWDraftStore, model: A(), legacyPrefix: 'ww_tags_', errorId: 'anno-err',
+    closeModalTop: closeTop, openModal: showModal, replaceModal: () => { privateNotesChildHost = null; closeModal(); },
+    closeSheet: () => { privateNotesChildHost = null; closeModal(); },
+    openSheet: (_title, body, foot, options) => {
+      const wrap = el('div'), head = el('div', 'mhead note-editor-head');
+      const title = ln('h2', null, options.titleKey, options.titleVars);
+      const close = lb('btn ghost small', 'common.close', 'close');
+      const dismiss = () => { if (!options.vetoClose?.()) closeModal(); };
+      close.addEventListener('click', dismiss); head.append(title, close);
+      body.classList.add('mbody', 'note-editor-body');
+      wrap.append(head, body, foot); privateNotesChildHost = null;
+      openModal(wrap, { onDismiss: dismiss, onTeardown: () => { privateNotesChildHost = null; options.onTeardown?.(); } });
+    },
+  });
+  return privateNotesUI;
+}
+
+function openNoteTranslation(seat) { return getPrivateNotesUI().openTranslation(seat); }
+function noteDisplayText(seat, original) { return getPrivateNotesUI().displayText(seat, original); }
+
 /** 进局初始化：① 旧 ww_tags_<gid>（{seat: roleId}）一次性迁移进新存储；② 拉取本局标注 */
-async function initAnnotations() {
-  const gid = state.game.gameId;
-  const token = state.game.playerToken || state.game.godToken;
-  // --- 迁移（NOTE-05，复审 P1-1）：逐座位合并 + 无损容纳检查；确认落盘后才清理本地 key ---
-  // mergeLegacyTags 返回 { fill, pending }：pending 是候选/备注都放不下的座位 ——
-  // 保留在本地 key 里待确认并弹提示，绝不静默丢弃，也绝不靠截断原备注腾位置。
-  let legacy = null;
-  try { legacy = window.WWGameDraft.readLegacyTags(localStorage, 'ww_tags_', gid); } catch (_) {}
-  if (legacy && Object.keys(legacy).length) {
-    let migrated = false;
-    try {
-      const cur = await api('GET', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}`);
-      const serverSeats = (cur.annotations && cur.annotations.seats) || {};
-      const { fill, pending } = A().mergeLegacyTags(serverSeats, legacy, (rid) => (state.meta.roles && state.meta.roles[rid]) || null);
-      let rev = cur.revision;
-      let seats = serverSeats;
-      if (Object.keys(fill).length) {
-        const put = await api('PUT', `/api/games/${gid}/annotations`, { token, expectedRevision: cur.revision, seats: fill });
-        rev = put.revision;
-        seats = put.annotations.seats || {};
-      }
-      state.anno.rev = rev;
-      state.anno.seats = seats;
-      if (Object.keys(pending).length) {
-        // 待确认：本地 key 只保留未解决的座位，下一局/下次迁移仍会尝试
-        try { window.WWGameDraft.writeTags(localStorage, 'ww_tags_', gid, pending); } catch (_) {}
-        state.tags = pending;
-        openLegacyPendingPrompt(pending);
-      } else {
-        window.WWGameDraft.clearTags(localStorage, 'ww_tags_', gid); // 全部落盘确认后才清理
-        state.tags = {};
-      }
-      migrated = true;
-    } catch (_) { /* 迁移失败（无归属档案/离线/409）：保留本地旧格式，下局再试 */ }
-    if (!migrated) { try { state.tags = legacy; } catch (_) {} }
-  }
-  // --- 常规拉取 ---
-  try {
-    const r = await api('GET', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}`);
-    state.anno.rev = r.revision;
-    state.anno.seats = r.annotations.seats || {};
-  } catch (_) { /* 无归属档案的旧局：标注功能只读不可用，不阻塞对局 */ }
-  state.anno.loaded = true;
-  if (!state.notesChoice) { state.notesCollapsed = Object.keys(state.anno.seats || {}).length === 0; applyNotesMode(); }
-  // 关键：进局首次渲染座位时标注往往还在拉取中；数据到达后必须补一次重绘，
-  // 否则刷新恢复的场景下角标要等下一次全量重绘才会出现（实测踩过）
-  if (state.view) updateSeats(state.view);
-  if (!$('#notes-drawer').classList.contains('hidden')) renderNotesList();
+function initAnnotations() {
+  const ui = getPrivateNotesUI(), ctx = ui.context();
+  return ui.init().then(() => {
+    if (ctx?.active() && !state.notesChoice) {
+      state.notesCollapsed = !Object.keys(ctx.doc.seats || {}).length && !Object.keys(ctx.doc.noteDisplays || {}).length;
+      applyNotesMode();
+    }
+  });
 }
 
 /** 旧标记待确认提示（复审 P1-1）：候选与备注都满的座位无法自动并入，
  *  本地 key 已保留这些座位；这里给出可见入口让用户编辑并入或显式丢弃。 */
-function openLegacyPendingPrompt(pending) {
-  const seats = Object.keys(pending);
-  if (!seats.length) return;
-  const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${ico('tag')} 旧标记待确认</h2>`);
-  const close = el('button', 'btn ghost small', '✕');
-  close.addEventListener('click', () => { closeModal(); });
-  head.appendChild(close);
-  const body = el('div', 'mbody');
-  body.appendChild(el('p', 'hint', '以下座位的旧版标记无法自动并入你的笔记（该座位的候选与备注已满）。旧数据仍保留在本机，不会丢失；请选择编辑并入或显式丢弃：'));
-  const list = el('div', 'pm-list');
-  for (const seat of seats) {
-    const rid = pending[seat];
-    const r = state.meta.roles && state.meta.roles[rid];
-    const row = el('div', 'pm-row');
-    const main = el('div', 'pm-main');
-    main.appendChild(elText('div', 'pm-name', `${seat} 号 · 旧标记：${r ? r.name : rid}`));
-    row.appendChild(main);
-    const ops = el('div', 'pm-ops');
-    const edit = el('button', 'btn ghost small', '编辑并入');
-    edit.addEventListener('click', () => {
-      closeModal();
-      openTagModal(Number(seat)); // 编辑保存成功后该座位即并入；失败/取消则仍留在待确认记录里
-    });
-    const drop = el('button', 'btn small danger', '丢弃旧标记');
-    drop.addEventListener('click', () => {
-      delete pending[seat];
-      try {
-        if (Object.keys(pending).length) window.WWGameDraft.writeTags(localStorage, 'ww_tags_', state.game.gameId, pending);
-        else window.WWGameDraft.clearTags(localStorage, 'ww_tags_', state.game.gameId);
-      } catch (_) {}
-      closeModal();
-      if (Object.keys(pending).length) openLegacyPendingPrompt(pending);
-    });
-    ops.append(edit, drop);
-    row.appendChild(ops);
-    list.appendChild(row);
-  }
-  body.appendChild(list);
-  wrap.append(head, body);
-  openModal(wrap);
-}
 
 /** 座位角标文案：优先展示倾向（偏狼/偏好好人…），有候选时附第一个候选身份 */
 function seatTagSummary(seat) {
   const a = state.anno.seats && state.anno.seats[seat];
   if (!a || (!a.leaning || a.leaning === 'neutral') && !(a.candidateRoleIds || []).length && !a.claimedRoleId) return null;
-  const A_ = A();
   const parts = [];
-  if (a.leaning && a.leaning !== 'neutral') parts.push(A_.LEANING_CN[a.leaning] || a.leaning);
+  if (a.leaning && a.leaning !== 'neutral') parts.push(I18N.t(`notes.lean.${a.leaning}`));
   // 三层不许互相冒充（guidance §3.3 :157）：这里的 rid 只用于"有没有内容"的判断，
   // **渲染时必须分开**（见 seatTagSummary 与笔记列表里的 anno-layer-* 三个类名）。
   const guessRoleId = (a.candidateRoleIds && a.candidateRoleIds[0]) || null; // 我的推测
   const claimRoleId = a.claimedRoleId || null;                                 // 玩家自称
   const rid = guessRoleId || claimRoleId;
-  const r = rid && state.meta.roles && state.meta.roles[rid];
+  const r = rid && roleInfo(rid);
   if (r) parts.push(`${r.emoji}${r.name}`);
   return parts.join(' · ') || null;
 }
 
-function saveAnnotations(seat, entry) {
-  const gid = state.game.gameId;
-  const token = state.game.playerToken || state.game.godToken;
-  const prev = state.anno.seats[seat] ? JSON.parse(JSON.stringify(state.anno.seats[seat])) : null; // 撤销快照（§11 行11）
-  return api('PUT', `/api/games/${gid}/annotations`, { token, expectedRevision: state.anno.rev, seats: { [seat]: entry } })
-    .then((r) => {
-      state.anno.rev = r.revision;
-      state.anno.seats = r.annotations.seats || {};
-      state.annoUndo = { seat, prev }; // 仅记录最近一次；撤销不复用游戏行动撤销
-      updateSeats(state.view);
-      if (!$('#notes-drawer').classList.contains('hidden')) renderNotesList();
-      return true;
-    })
-    .catch((e) => {
-      if (e.status === 409) {
-        // 并发冲突（方案 §4.5）：另一窗口改过。给出"载入最新并保留我这版"的人工合并路径，绝不静默覆盖。
-        const keep = entry; // 本地编辑的这份
-        const box = el('div', 'annotation-conflict');
-        box.appendChild(el('p', 'hint', '⚠ 另一个窗口更新了笔记（版本冲突）。可选择：载入最新笔记（保留你正在编辑的这一个座位的修改）或放弃本次修改。'));
-        const br = el('div', 'btnrow');
-        const merge = el('button', 'btn', '载入最新并保留我的修改');
-        merge.addEventListener('click', async () => {
-          merge.disabled = true;
-          try {
-            const r = await api('GET', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}`);
-            state.anno.rev = r.revision;
-            state.anno.seats = r.annotations.seats || {};
-            if (await saveAnnotations(seat, keep)) closeModal();
-          } catch (_) { alert('合并保存仍失败，草稿已保留，请稍后重试'); }
-          finally { merge.disabled = false; }
-        });
-        const discard = el('button', 'btn ghost', '放弃我的修改');
-        discard.addEventListener('click', async () => {
-          try {
-            const r = await api('GET', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}`);
-            state.anno.rev = r.revision;
-            state.anno.seats = r.annotations.seats || {};
-            closeModal();
-            updateSeats(state.view);
-          } catch (_) { alert('无法载入最新笔记，草稿仍保留'); }
-        });
-        br.append(merge, discard);
-        box.appendChild(br);
-        const editor = document.querySelector('#modal-root .mbody');
-        if (editor) {
-          const previous = editor.querySelector('.annotation-conflict');
-          if (previous) previous.remove();
-          editor.appendChild(box); // 原输入框与草稿关闭守卫留在原位，不销毁再声称已保留。
-          box.scrollIntoView({ block: 'nearest' });
-        } else openModal(box, { onDismiss: () => { if (confirm('放弃尚未保存的笔记修改？')) closeModal(); } });
-      } else {
-        alert(`保存失败：${e.message}\n（草稿仍在输入框里，未丢失）`);
-      }
-      return false;
-    });
-}
 
 /**
  * 清除一个座位的私人标注（FIX-07）：走服务端的 **DELETE 语义**，而不是"PUT 一份空标注"。
@@ -3185,33 +3158,6 @@ function saveAnnotations(seat, entry) {
  * 与 PUT 一致带 expectedRevision 做乐观并发：409 时重新拉取最新版本后重试一次（不无限重试）。
  * 失败要可读：把原因说出来，并明确草稿没丢。
  */
-async function clearSeatAnnotation(seat) {
-  const gid = state.game.gameId;
-  const token = state.game.playerToken || state.game.godToken;
-  const prev = state.anno.seats[seat] ? JSON.parse(JSON.stringify(state.anno.seats[seat])) : null;
-  const del = () => api('DELETE', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}&seat=${seat}&expectedRevision=${state.anno.rev}`);
-  try {
-    let r;
-    try {
-      r = await del();
-    } catch (e) {
-      if (e.status !== 409) throw e;
-      const fresh = await api('GET', `/api/games/${gid}/annotations?token=${encodeURIComponent(token)}`);
-      state.anno.rev = fresh.revision;
-      state.anno.seats = fresh.annotations.seats || {};
-      r = await del();
-    }
-    state.anno.rev = r.revision;
-    state.anno.seats = r.annotations.seats || {}; // 以服务端返回为准：座位键真的没了，列表/角标才不会再显示
-    state.annoUndo = { seat, prev };              // 清除也能撤销（与 PUT 成功后的语义一致）
-    updateSeats(state.view);
-    if (!$('#notes-drawer').classList.contains('hidden')) renderNotesList();
-    return true;
-  } catch (e) {
-    alert(`清除失败：${e.message}\n（笔记仍在，未丢失）`);
-    return false;
-  }
-}
 
 /** 某座位当前"仍可能"的身份：扣除已公开翻牌的、你自己占用的（唯一身份即排除） */
 function possibleRolesFor(v, seat) {
@@ -3248,180 +3194,17 @@ state.noteDraftHook = (() => {
     load: (seat) => { const a = at(seat); return a ? window.WWDraftStore.readNoteDraft(sessionStorage, a) : null; },
     save: (seat, draft) => { const a = at(seat); if (a) window.WWDraftStore.writeNoteDraft(sessionStorage, a, draft); },
     clear: (seat) => { const a = at(seat); if (a) window.WWDraftStore.clearNoteDraft(sessionStorage, a); },
+    bindTo: (seat) => {
+      const address = at(seat);
+      return { load: () => address ? window.WWDraftStore.readNoteDraft(sessionStorage, address) : null,
+        save: (_, draft) => address ? window.WWDraftStore.writeNoteDraft(sessionStorage, address, draft) : false,
+        clear: () => address ? window.WWDraftStore.clearNoteDraft(sessionStorage, address) : false };
+    },
   };
 })();
 
 function openTagModal(seat) {
-  const v = state.view;
-  const A_ = A();
-  const roles = possibleRolesFor(v, seat);
-  const cur = state.anno.seats[seat] || {};
-  const draft = {
-    leaning: cur.leaning || 'neutral',
-    candidateRoleIds: [...(cur.candidateRoleIds || [])],
-    claimedRoleId: cur.claimedRoleId || null,
-    confidence: cur.confidence || 'low',
-    note: cur.note || '',
-    evidenceSeq: cur.evidenceSeq || null,
-    day: cur.day || (v ? v.day : null),
-    phase: cur.phase || (v ? v.phase : null),
-  };
-  // §9.3 :302 笔记草稿按 **owner + gameId + seat** 保存（**不按当前浏览档案归属**）：
-  // 打开时先看看这个座位有没有上次没提交的草稿 —— 切到别的档案看一眼战绩再回来，内容必须还在。
-  // ⚠ 这里只能走 `state` 上的钩子（钩子在本文件 openTagModal **之前**登记到 `state.noteDraftHook`）：
-  //   本函数被 test/annotation-editor.test.js **整段抽出来**丢进一个只有 el/state/… 的 vm 沙箱里单跑，
-  //   引用任何新全局（window / ico / …）都会让那条既有用例当场 ReferenceError。
-  const hook = state.noteDraftHook || null;
-  const savedDraft = hook ? hook.load(seat) : null;
-  if (savedDraft && typeof savedDraft === 'object') {
-    for (const k of Object.keys(draft)) if (savedDraft[k] !== undefined && savedDraft[k] !== null) draft[k] = savedDraft[k];
-  }
-  /**
-   * dirty 的基准是**打开这一刻（含草稿恢复之后）的样子**，不是"服务端已保存的值"。
-   * 为什么（两件事都要成立）：
-   *   · 恢复出来的草稿**不会**被当成"未保存的修改"：否则每次打开一个还有草稿的座位，
-   *     点 X/遮罩/取消都会弹"有未保存的修改，确定放弃？"——而关掉弹层并不会删掉草稿，
-   *     这个对话框纯属噪音，还会在 ui-check 里把页面挡住（那里没有原生对话框的自动处理器）；
-   *   · **在本次打开里真改过** ⇒ 照样判 dirty（下面的既有用例钉的就是这一条）。
-   * 二者都不损失数据：草稿只在"保存成功"或"显式清除"时才删。
-   */
-  const openedAs = JSON.stringify(draft);
-  const dirty = () => JSON.stringify(draft) !== openedAs;
-  /** 草稿变更即落**会话存储**（切档/关弹层都不销毁它；保存成功或显式清除才删） */
-  const persist = () => { if (hook) hook.save(seat, draft); };
-
-  const wrap = el('div');
-  const name = (v.players.find((p) => p.seat === seat) || {}).name || '';
-  // ⚠ 这里用声明式的 `data-ww-icon`（由 openModal 统一挂载），**不是** ico()：
-  // test/annotation-editor.test.js 会把本函数整段切出来丢进一个只有 el/escapeHtml/… 的
-  // vm 沙箱里真跑一遍（用来抓"正文没进 dirty 判断"这类闭包错误），沙箱里没有 ico 也没有
-  // window。调用任何外部辅助函数都会让那三条既有断言直接 ReferenceError。
-  // 所以：**会被整段抽出来单跑的弹层函数，一律不许调用沙箱里没有的全局**。
-  const head = el('div', 'mhead', `<h2 data-ww-icon="notes">${seat} 号的私人笔记</h2>`);
-  const close = el('button', 'btn ghost small', '✕');
-  close.addEventListener('click', () => {
-    if (dirty() && !confirm('有未保存的修改，确定放弃？')) return;
-    closeModal();
-  });
-  head.appendChild(close);
-  const body = el('div', 'mbody');
-  body.appendChild(el('p', 'hint', `${escapeHtml(name)} · 只是你的推理笔记，AI 看不到。身份已公开的座位会自动显示真身，不需要标注。`));
-
-  // ① 倾向 + ② 把握
-  body.appendChild(el('h4', null, '倾向判断'));
-  const leanRow = el('div');
-  leanRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;';
-  for (const lv of A_.LEANINGS) {
-    const c = el('button', 'chip' + (draft.leaning === lv ? ' sel' : ''), A_.LEANING_CN[lv]);
-    c.type = 'button';
-    c.addEventListener('click', () => { draft.leaning = lv; [...leanRow.children].forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); });
-    leanRow.appendChild(c);
-  }
-  body.appendChild(leanRow);
-  const confRow = el('div');
-  confRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;';
-  for (const cv of ['low', 'medium', 'high']) {
-    const c = el('button', 'chip' + (draft.confidence === cv ? ' sel' : ''), `${A_.CONFIDENCE_CN[cv]}把握`);
-    c.type = 'button';
-    c.addEventListener('click', () => { draft.confidence = cv; [...confRow.children].forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); });
-    confRow.appendChild(c);
-  }
-  body.appendChild(confRow);
-
-  // ③ 候选身份（≤3）：只列"仍可能"的身份；再点一次取消
-  body.appendChild(el('h4', null, '候选身份（最多 3 个）'));
-  const candRow = el('div');
-  candRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;';
-  for (const rid of roles) {
-    const r = state.meta.roles[rid];
-    const sel = () => draft.candidateRoleIds.includes(rid);
-    const c = el('button', 'chip' + (sel() ? ' sel' : ''), `${r.emoji} ${r.name}`);
-    c.type = 'button';
-    c.addEventListener('click', () => {
-      if (sel()) draft.candidateRoleIds = draft.candidateRoleIds.filter((x) => x !== rid);
-      else { if (draft.candidateRoleIds.length >= A_.MAX_CANDIDATES) { c.title = `最多 ${A_.MAX_CANDIDATES} 个`; return; } draft.candidateRoleIds.push(rid); }
-      c.classList.toggle('sel');
-    });
-    candRow.appendChild(c);
-  }
-  body.appendChild(candRow);
-
-  // ④ 自称身份（TA 声称的，不等于你信的）。AC-07：自称 ≠ 候选——
-  // 候选池扣除本人唯一身份是"我的推测"的语义；自称要能记录对跳（他人声称你的唯一身份），
-  // 所以列出全板子角色，不按 possibleRolesFor 过滤
-  body.appendChild(el('h4', null, '自称身份（TA 声称的，不一定信）'));
-  const claimSel = el('select');
-  claimSel.appendChild(el('option', null, '（未声称）')).value = '';
-  for (const rid of [...new Set([...Object.keys(v.board || {}).filter((id) => v.board[id] > 0), draft.claimedRoleId])]) {
-    const r = state.meta.roles[rid];
-    if (!r) continue;
-    claimSel.appendChild(el('option', null, `${r.emoji} ${r.name}`)).value = rid;
-  }
-  claimSel.value = draft.claimedRoleId || '';
-  claimSel.addEventListener('change', () => { draft.claimedRoleId = claimSel.value || null; });
-  body.appendChild(claimSel);
-
-  // ⑤ 笔记正文 + 依据出处（事件序号）
-  const noteL = el('label', null, `<span>笔记（最多 ${A_.MAX_NOTE} 字；可记录"依据第几条发言"）</span>`);
-  const noteI = el('textarea');
-  noteI.maxLength = A_.MAX_NOTE;
-  noteI.rows = 3;
-  noteI.value = draft.note;
-  noteI.addEventListener('input', () => { draft.note = noteI.value; });
-  noteI.placeholder = '例：跳预言家但查杀方向存疑，依据第 12 条发言';
-  noteL.appendChild(noteI);
-  body.appendChild(noteL);
-  const evL = el('label', null, '<span>依据事件序号（选填，发言流里每条前的 #号）</span>');
-  const evI = el('input');
-  evI.type = 'number';
-  evI.min = '1';
-  evI.value = draft.evidenceSeq || '';
-  evI.addEventListener('input', () => { draft.evidenceSeq = evI.value ? Number(evI.value) : null; });
-  evL.appendChild(evI);
-  body.appendChild(evL);
-
-  const err = el('p', 'hint'); err.style.color = '#ff8080';
-  const br = el('div', 'btnrow');
-  const save = el('button', 'btn', '保存笔记');
-  save.addEventListener('click', async () => {
-    const entry = A_.normalizeSeatAnnotation({
-      leaning: draft.leaning,
-      candidateRoleIds: draft.candidateRoleIds,
-      claimedRoleId: draft.claimedRoleId,
-      confidence: draft.confidence,
-      note: noteI.value,
-      evidenceSeq: evI.value ? Number(evI.value) : null,
-      day: draft.day, phase: draft.phase,
-    });
-    save.disabled = true;
-    const okFlag = await saveAnnotations(seat, entry);
-    if (okFlag) { if (hook) hook.clear(seat); closeModal(); } // 保存成功 ⇒ 该座位的草稿已经落盘，删掉
-    else save.disabled = false;
-  });
-  br.appendChild(save);
-  if (cur && (cur.leaning !== 'neutral' || (cur.candidateRoleIds || []).length || cur.claimedRoleId || cur.note)) {
-    const clr = el('button', 'btn danger', '清除此座位笔记');
-    clr.addEventListener('click', async () => {
-      save.disabled = true;
-      clr.disabled = true;
-      // FIX-07：真正删除（DELETE），不是写一份空标注 —— 否则座位键留在 doc.seats 里，计数虚高
-      const okFlag = await clearSeatAnnotation(seat);
-      if (okFlag) { if (hook) hook.clear(seat); closeModal(); } // 显式清除 = 该座位草稿作废
-      else { save.disabled = false; clr.disabled = false; }
-    });
-    br.appendChild(clr);
-  }
-  body.append(br, err);
-  wrap.append(head, body);
-  // 草稿落盘用**事件委托**挂一次：弹层里几十个控件（倾向/把握/候选/自称/正文/依据）逐个挂必然漏，
-  // 漏掉的那个字段在切档或换座位时就串了。各控件自己的监听器先跑，冒泡到这里时 draft 已经是最新的。
-  wrap.addEventListener('input', persist);
-  wrap.addEventListener('change', persist);
-  wrap.addEventListener('click', persist);
-  openModal(wrap, { onDismiss: () => close.click() });
-  // §5.2 登记给切档守卫：本窗口有未保存笔记 ⇒ 切档先确认。
-  // 必须在 openModal **之后**登记 —— openModal 开头会清掉上一个弹层的 dirty 引用。
-  state.noteDirty = dirty;
+  return getPrivateNotesUI().openEditor(seat);
 }
 
 // ---------------- 笔记列表（NOTE-03）：抽屉/右栏共用同一份渲染 ----------------
@@ -3430,95 +3213,83 @@ function renderNotesList() {
   if (!box) return;
   box.innerHTML = '';
   const v = state.view;
-  if (!state.anno.loaded) { box.appendChild(el('p', 'hint', '标注加载中…')); return; }
-  if (!v) { box.appendChild(el('p', 'hint', '对局尚未开始')); return; }
+  if (!state.anno.loaded) { box.appendChild(ln('p', 'hint', 'notes.loading')); return; }
+  if (!v) { box.appendChild(ln('p', 'hint', 'notes.noGame')); return; }
   // 最近一次笔记撤销（§11 行11）：独立于游戏行动撤销；仅记录最近一次
   if (state.annoUndo && state.annoUndo.seat != null) {
     const u = el('div', 'pm-row current');
     const um = el('div', 'pm-main');
-    um.appendChild(elText('div', 'pm-name', `${state.annoUndo.seat} 号刚被修改`));
-    um.appendChild(el('div', 'hint', '可撤销回修改前的内容'));
+    um.appendChild(ln('div', 'pm-name', 'notes.changed', { seat: state.annoUndo.seat }));
+    um.appendChild(ln('div', 'hint', 'notes.undoHint'));
     u.appendChild(um);
     const uo = el('div', 'pm-ops');
-    const ub = el('button', 'btn ghost small', icoLabel('undo', '撤销'));
-    ub.addEventListener('click', async () => {
-      const { seat, prev } = state.annoUndo;
-      state.annoUndo = null;
-      const token = state.game.playerToken || state.game.godToken;
-      try {
-        if (prev) {
-          const r = await api('PUT', `/api/games/${state.game.gameId}/annotations`, { token, expectedRevision: state.anno.rev, seats: { [seat]: prev } });
-          state.anno.rev = r.revision;
-          state.anno.seats = r.annotations.seats || {};
-        } else {
-          const r = await api('DELETE', `/api/games/${state.game.gameId}/annotations?token=${encodeURIComponent(token)}&seat=${seat}&expectedRevision=${state.anno.rev}`);
-          state.anno.rev = r.revision;
-          state.anno.seats = r.annotations.seats || {};
-        }
-      } catch (e) {
-        if (e.status === 409) {
-          try {
-            const r = await api('GET', `/api/games/${state.game.gameId}/annotations?token=${encodeURIComponent(token)}`);
-            state.anno.rev = r.revision;
-            state.anno.seats = r.annotations.seats || {};
-          } catch (_) {}
-        }
-        alert(`撤销失败：${e.message}`);
-      }
-      updateSeats(state.view);
-      renderNotesList();
-    });
+    const ub = lb('btn ghost small', 'notes.undo', 'undo');
+    const undo = state.annoUndo;
+    ub.disabled = !!state.anno.busy;
+    ub.addEventListener('click', () => getPrivateNotesUI().undo(undo, ub));
     uo.appendChild(ub);
     u.appendChild(uo);
     box.appendChild(u);
   }
-  const entries = Object.entries(state.anno.seats || {})
-    .filter(([, a]) => a && (a.leaning !== 'neutral' || (a.candidateRoleIds || []).length || a.claimedRoleId || a.note));
+  const entries = [...new Set([...Object.keys(state.anno.seats || {}), ...Object.keys(state.anno.noteDisplays || {})])]
+    .map(seat => [seat, state.anno.seats[seat] || {}])
+    .filter(([seat, a]) => (a.leaning && a.leaning !== 'neutral') || a.candidateRoleIds?.length || a.claimedRoleId || a.note || state.anno.noteDisplays?.[seat]?.translation);
   if (!entries.length) {
-    box.appendChild(el('p', 'hint', `还没有笔记。点击圆桌座位上的 ${ico('tag')} 开始标注；这里是全部笔记的汇总列表。`));
+    box.appendChild(ln('p', 'hint', 'notes.empty'));
     return;
   }
   entries.sort((x, y) => Number(x[0]) - Number(y[0])).forEach(([seat, a]) => {
     const p = v.players.find((pl) => pl.seat === Number(seat));
     const row = el('div', 'pm-row');
     const main = el('div', 'pm-main');
-    const nm = elText('div', 'pm-name', `${seat}号 ${p ? p.name : ''}${p && !p.alive ? '（出局）' : ''}`);
+    const nm = elText('div', 'pm-name', window.WWGameLocale.seatName(seat, p?.name, I18N.getLocale(), p?.englishName) + (p && !p.alive ? ' · ' + I18N.t('game.dead') : ''));
     main.appendChild(nm);
     const sum = seatTagSummary(Number(seat));
     if (sum) main.appendChild(elText('div', 'hint', sum));
+    const known = window.WWPrivateNotesUI.knownRole(v, p, state.roleRevealed, state.godMode);
+    if (known) main.appendChild(ln('div', 'hint anno-layer-system', p.seat === v.me?.seat ? 'notes.ownRole' : 'notes.system', () => ({ role: roleInfo(known).name })));
     // 我的推测（anno-layer-guess）与玩家自称（anno-layer-claim）各占一行、各有类名，
     // 不合并成一个字符串 —— 否则"推测"会被读成"系统真相"（guidance §3.3 :157 明文禁止）。
-    const guessId = (a.candidateRoleIds && a.candidateRoleIds[0]) || null;
-    if (guessId && state.meta.roles[guessId]) main.appendChild(elText('div', 'hint anno-layer-guess', `我的推测：${state.meta.roles[guessId].name}`));
-    if (a.claimedRoleId && state.meta.roles[a.claimedRoleId]) main.appendChild(elText('div', 'hint anno-layer-claim', `自称：${state.meta.roles[a.claimedRoleId].name}`));
-    if (a.note) main.appendChild(elText('div', 'hint', a.note));
-    if (a.day) main.appendChild(elText('div', 'hint', `记录于第${a.day}天${a.phase ? ` · ${PHASE_LABEL[a.phase] || a.phase}` : ''}`));
+    const guesses = (a.candidateRoleIds || []).filter(id => state.meta.roles[id]);
+    if (guesses.length) main.appendChild(ln('div', 'hint anno-layer-guess', 'notes.guess', () => ({ roles: guesses.map(id => roleInfo(id).name).join(' / ') })));
+    if (a.claimedRoleId && state.meta.roles[a.claimedRoleId]) main.appendChild(ln('div', 'hint anno-layer-claim', 'notes.claim', () => ({ role: roleInfo(a.claimedRoleId).name })));
+    if (a.note) main.appendChild(ln('div', 'hint', 'profile.text', () => ({ text: noteDisplayText(Number(seat), a.note) })));
+    else if (state.anno.noteDisplays?.[seat]?.translation) main.appendChild(ln('div', 'hint', 'translation.removedShort'));
+    if (a.day) main.appendChild(ln('div', 'hint', 'notes.recorded', () => ({ day: a.day, phase: window.WWContentLocale.phase(a.phase, PHASE_LABEL, I18N.getLocale()) })));
     row.appendChild(main);
     const ops = el('div', 'pm-ops');
-    const b = el('button', 'btn ghost small', '编辑');
+    const b = lb('btn ghost small', 'notes.edit');
     b.addEventListener('click', () => openTagModal(Number(seat)));
     ops.appendChild(b);
+    const display = state.anno.noteDisplays?.[seat];
+    if (/\p{Script=Han}/u.test(a.note || '') || display?.translation) {
+      const translate = lb('btn ghost small', !a.note && display?.translation ? 'translation.preserved' : !display?.translation ? 'translation.add' : display.status === 'stale' ? 'translation.review' : 'translation.edit');
+      translate.addEventListener('click', () => openNoteTranslation(Number(seat))); ops.appendChild(translate);
+    }
     row.appendChild(ops);
     box.appendChild(row);
   });
 }
 
 async function terminateGame() {
-  if (!confirm('确定要结束本局游戏吗？所有玩家将亮牌，本局记为终止。')) return;
+  if (!state.game || !confirm(I18N.t('game.endConfirm'))) return;
+  const g = state.game, ticket = getGameViewSync().capture();
   try {
-    await api('POST', `/api/games/${state.game.gameId}/terminate`, { token: state.game.playerToken || state.game.godToken });
+    await api('POST', `/api/games/${g.gameId}/terminate`, { token: g.playerToken || g.godToken });
+    if (!getGameViewSync().current(ticket)) return;
     // 原地亮牌结算：立即拉取，不等下一次轮询
     for (let i = 0; i < 6; i++) {
       await new Promise((r) => setTimeout(r, 350));
       try { await poll(); } catch (_) {}
       if (state.view && state.view.finished) break;
     }
-    setHint('对局已终止，全场亮牌 ✓', 'ok');
+    if (!getGameViewSync().current(ticket)) return;
+    setHint(I18N.t('game.endDone'), 'ok');
     // 终止是终态：立刻把"当前对局"从 localStorage 里清掉。
     // 以前只在 poll 循环里根据 view.finished 清，而中止那一刻循环可能已经 break 了，
     // 于是残留下来，下次进页面会被当成活局恢复（P2-c，桌面/移动双端都复现过）。
     window.WWGameDraft.clearHandle(localStorage, 'ww_current');
-  } catch (e) { setHint(`✗ ${e.message}`, 'err'); }
+  } catch (e) { if (getGameViewSync().current(ticket)) setHint(`✗ ${I18N.errorMessage(e, e.status)}`, 'err'); }
 }
 
 function backHome() {
@@ -3530,13 +3301,105 @@ function backHome() {
   location.reload();
 }
 
+let gameViewSync = null;
+function getGameViewSync() {
+  if (!gameViewSync) gameViewSync = window.WWViewSync.create({
+    getContext: () => ({ gameId: state.game?.gameId || null, playerToken: state.game?.playerToken || null,
+      godToken: state.game?.godToken || null, profileId: state.profileId, profileEpoch: getRequestGuard().current().epoch }),
+    getReadContext: () => ({ godMode: !!state.godMode }),
+    onStatus: paintGameSync,
+  });
+  return gameViewSync;
+}
+function paintGameSync(result) {
+  paintActionSync();
+  let bar = $('#sync-status');
+  if (result.kind === 'ready') { if (bar) bar.hidden = true; state.syncErrorShown = false; state.runtimeRecovery = null; return; }
+  if (!bar) {
+    bar = el('div', 'game-sync-status'); bar.id = 'sync-status'; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite');
+    const text = ln('p', null, 'game.syncNeeded'); const retry = lb('btn ghost', 'game.recheck'); retry.type = 'button';
+    retry.addEventListener('click', () => poll({ fresh: true })); bar.append(text, retry); $('#screen-game .topbar').after(bar);
+  }
+  bar.hidden = false; bar.setAttribute('aria-busy', String(result.kind === 'checking'));
+  I18N.bind(bar.querySelector('p'), result.kind === 'checking' ? 'game.syncChecking' : 'game.syncNeeded');
+  bar.querySelector('button').disabled = result.kind === 'checking';
+  paintRuntimeRecovery();
+  if (result.kind === 'failed' && [403, 404].includes(result.error?.status)) void inspectRuntimeRecovery();
+  if (result.kind === 'failed' && !state.syncErrorShown) {
+    state.syncErrorShown = true; appendSys(() => `⚠️ ${I18N.t('game.pullFailed', { error: I18N.errorMessage(result.error, result.error?.status) })}`);
+  }
+}
+function paintRuntimeRecovery() {
+  const bar = $('#sync-status');
+  if (!bar) return;
+  let button = bar.querySelector('.runtime-recover');
+  if (!button) { button = lb('btn primary runtime-recover', 'game.restoreFromSave'); button.type = 'button'; button.addEventListener('click', resumeRuntimeGame); bar.appendChild(button); }
+  const candidate = state.runtimeRecovery?.handle.gameId === state.game?.gameId ? state.runtimeRecovery : null;
+  button.hidden = !candidate; button.disabled = !!state.runtimeRecovering;
+  bar.dataset.recovery = String(!!candidate);
+  if (candidate) {
+    I18N.bind(bar.querySelector('p'), candidate.kind === 'disk' ? 'game.restartAvailable' : 'game.permissionAvailable');
+    const key = state.runtimeRecovering ? 'game.resuming' : candidate.kind === 'disk' ? 'game.restoreFromSave' : 'game.refreshSession';
+    I18N.bind(button, key); I18N.bind(button, key, undefined, 'aria-label');
+  }
+}
+async function inspectRuntimeRecovery() {
+  if (state.runtimeRecoveryCheck || state.runtimeRecovering || !state.game) return;
+  const g = state.game, sync = getGameViewSync(), ticket = sync.capture();
+  const operation = window.SessionModel.inspectRecovery(api, g);
+  state.runtimeRecoveryCheck = operation;
+  try {
+    const candidate = await operation;
+    if (!sync.current(ticket) || !sync.needsSync() || state.runtimeRecovering) return;
+    state.runtimeRecovery = candidate; paintRuntimeRecovery();
+  } catch (_) { /* Offline or unauthorized: preserve the handle and never start automatically. */ }
+  finally { if (state.runtimeRecoveryCheck === operation) state.runtimeRecoveryCheck = null; }
+}
+async function resumeRuntimeGame() {
+  if (state.runtimeRecovering || !state.runtimeRecovery || !state.game) return;
+  let active = state.game, profile = state.profileId;
+  const sameHandle = () => state.game?.gameId === active.gameId && state.game?.playerToken === active.playerToken && state.game?.godToken === active.godToken;
+  const current = () => sameHandle() && state.profileId === profile;
+  state.runtimeRecovering = true; paintRuntimeRecovery();
+  try {
+    if (!confirm(I18N.t('game.restoreConfirm')) || !current()) return;
+    window.WWPublicHistoryUI.preserveRecoveredInput(state, sessionStorage, captureDraft().text);
+    stopPolling();
+    const next = await window.SessionModel.prepare(api, active, profile, async candidate => {
+      if (!current()) return false;
+      const approved = await confirmForeignOwner(candidate);
+      if (approved && sameHandle()) profile = state.profileId;
+      return approved && current();
+    }, { isCurrent: current });
+    if (!next || !current()) return;
+    prepareGameRebase(); state.game = next; active = next;
+    getGameViewSync().invalidate(); state.runtimeRecoveryAwaiting = true;
+    try { window.WWGameDraft.writeHandle(localStorage, 'ww_current', next); } catch (_) { alert(I18N.t('notes.storageFailed')); }
+    const refreshed = await poll({ fresh: true, recovery: true });
+    if (!current()) return;
+    if (refreshed.ok) { finishGameRebase();  }
+  } catch (e) {
+    if (current()) alert(I18N.t('game.resumeFailed', { error: I18N.errorMessage(e, e.status) }));
+  } finally {
+    state.runtimeRecovering = false;
+    if (current()) { paintRuntimeRecovery(); startPolling(); }
+  }
+}
+
+function paintActionSync() {
+  const box = $('#action-controls');
+  if (!box) return;
+  const blocked = getGameViewSync().needsSync();
+  box.dataset.syncBlocked = String(blocked);
+  for (const button of box.querySelectorAll('button.btn')) button.setAttribute('aria-disabled', String(blocked || button.disabled));
+}
 function startPolling() {
   // M1：停旧 → 建推送 → 否则退回轮询 的顺序判断收在共享模块（两端原本逐字相同的四行）
   window.WWConnectionState.startConnection({ stopPolling, startStream, startFallback: startPollFallback });
 }
 function startPollFallback() {
   if (!window.WWConnectionState.beginFallback(state, poll)) return; // 已在轮询：不叠定时器（与原来同义）
-  setConnDot('warn', '实时推送不可用，已转为轮询（每 30s 自动尝试恢复推送）');
+  setConnDot('warn', I18N.t('game.pollFallback'));
   // 降级不是终态（P2-a）：每 30s 试着重连推送，成功就撤掉提示、回到推送通道。
   // 原来一旦降级就再也回不去，横幅还会永久挂在事件流里。
   if (!state.streamRetry) {
@@ -3548,6 +3411,7 @@ function startPollFallback() {
   poll();
 }
 function stopPolling() {
+  getGameViewSync().cancelReads();
   if (state.streamRetry) { clearInterval(state.streamRetry); state.streamRetry = null; }
   window.WWConnectionState.stopConnection(state, ['stream', 'godStream']);
 }
@@ -3576,13 +3440,13 @@ function startStream() {
     state.streamWatchdog = setInterval(() => {
       // M1：判空那一跳收进共享模块；阈值（本端 36s）与降级动作仍留在本端
       window.WWConnectionState.watchdogTick(state, () => Date.now() - (state.lastStreamAt || 0) > STREAM_DEAD_MS, () => {
-        setStreamStatus('⚠️ 推送连接无响应，已转为轮询（每 30s 自动尝试恢复推送）');
+        setStreamStatus(I18N.t('game.pollFallback'));
         stopStream();
         startPollFallback();
       });
     }, 4000);
     setStreamStatus(null); // 连上了就把降级提示撤掉（P2-a）
-    setConnDot('ok', '实时推送已连接（对局自动保存于服务端）');
+    setConnDot('ok', I18N.t('game.connected'));
     return true;
   } catch (e) {
     stopStream();
@@ -3591,13 +3455,20 @@ function startStream() {
 }
 
 function openViewStream(kind, token, cursorOf) {
+  const sync = getGameViewSync(), ticket = sync.captureRead();
   // M1：建流 + 四个监听器接线收在共享模块（两端原本逐字相同）；帧往哪条视图塞、提示怎么写仍在本端
   return window.WWConnectionState.openStream({
     kind,
-    url: window.WWConnectionState.streamUrl(state.game.gameId, token, cursorOf()),
+    url: window.WWConnectionState.streamUrl(state.game.gameId, token, cursorOf(), { displayDelta: true }),
+    isCurrent: () => sync.currentRead(ticket),
     onActivity: () => { state.lastStreamAt = Date.now(); },
     // 玩家流传玩家视图，上帝流传上帝视图；applyView 会沿用另一侧的上一帧
-    onFrame: (k, v) => { if (k === 'god') applyView(null, v); else applyView(v, null); },
+    onFrame: (k, v) => {
+      if (sync.epochChanged(ticket, k, v)) {
+        stopStream(); sync.requireEpochSync(ticket); startPollFallback(); return;
+      }
+      sync.accept(ticket, k, v, frame => { if (k === 'god') applyView(null, frame); else applyView(frame, null); });
+    },
     onEnd: () => {
       state.lastStreamAt = Date.now();
       stopStream();
@@ -3607,7 +3478,7 @@ function openViewStream(kind, token, cursorOf) {
     // 服务端明确报错（视图构造失败等）：不能静默卡死，回退轮询并把原因显示出来
     onError: () => {
       stopStream();
-      setStreamStatus('⚠️ 推送通道中断，已转为轮询（每 30s 自动尝试恢复推送）');
+      setStreamStatus(I18N.t('game.pollFallback'));
       startPollFallback();
     },
   });
@@ -3617,19 +3488,52 @@ function stopStream() {
   window.WWConnectionState.stopStreams(state, ['stream', 'godStream']);
 }
 
-async function poll() {
+function poll(options = {}) {
+  if (state.runtimeRecovering && options.recovery !== true) return Promise.resolve({ ok: false, stale: true });
   const g = state.game;
-  if (!g) return;
-  try {
-    // 玩家视图：始终拉取（提供 pending 操作与"我"的信息）
-    const pv = await api('GET', window.WWConnectionState.viewUrl(g.gameId, g.playerToken || g.godToken, state.playerAfter || 0));
-    // 上帝视图：开启时另拉全量事件
-    let gv = null;
-    if (state.godMode) gv = await api('GET', window.WWConnectionState.viewUrl(g.gameId, g.godToken, state.godAfter || 0));
-    applyView(pv, gv);
-  } catch (e) {
-    appendSys(`⚠️ 拉取失败：${e.message}`);
+  if (!g) return Promise.resolve({ ok: false, stale: true });
+  const godMode = state.godMode;
+  const sync = getGameViewSync(), ticket = sync.captureRead();
+  return sync.read({ fresh: options.fresh === true,
+    load: async (signal, current, { full }) => {
+      const player = await api('GET', window.WWConnectionState.viewUrl(g.gameId, g.playerToken || g.godToken, full ? 0 : state.playerAfter || 0), undefined, { signal });
+      if (!current()) return null;
+      const god = godMode ? await api('GET', window.WWConnectionState.viewUrl(g.gameId, g.godToken, full ? 0 : state.godAfter || 0), undefined, { signal }) : null;
+      return { player, god };
+    },
+    onRebase: () => prepareGameRebase(),
+    apply: (kind, view) => { if (kind === 'god') applyView(null, view); else applyView(view, null); },
+    onRebaseDone: () => { finishGameRebase(); Promise.resolve().then(() => { if (sync.currentRead(ticket)) startPolling(); }); },
+  });
+}
+
+function showRecoveredInput() {
+  window.WWPublicHistoryUI.showRecoveredInput($('#stream'), { state, I18N, ln, lb, sessionStorage, confirm });
+}
+function prepareGameRebase() {
+  const draft = captureDraft(), old = state.playerView || state.view;
+  window.WWPublicHistoryUI.preserveRecoveredInput(state, sessionStorage, draft.text);
+  state.timelineRecovery = { draft, pending: old?.pending, anchor: window.WWPublicHistoryUI.timelineAnchor($('#stream')),
+    focused: document.activeElement === $('#action-controls textarea') };
+  getAudioUI().leave();
+  state.nightBroadcastEpoch = (state.nightBroadcastEpoch || 0) + 1; state.nightQueue = []; state.nightPlaying = false;
+  clearNightWait(); state.lastNightStep = null; state.voteProgress = null; state.liveSince = null;
+  state.playerAfter = 0; state.godAfter = 0; state.playerView = null; state.godView = null; actionState.target = null;
+}
+function finishGameRebase() {
+  const recovery = state.timelineRecovery;
+  if (!recovery) return;
+  const mine = state.playerView || state.view, pending = mine?.pending;
+  updateActionbar(mine);
+  const ta = $('#action-controls textarea');
+  if (ta && recovery.draft.text && !(I18N.getLang() === 'en' && /\p{Script=Han}/u.test(recovery.draft.text))
+    && pending?.pendingId && pending.pendingId === recovery.pending?.pendingId && pending.task === recovery.pending?.task) {
+    if (!ta.value) { ta.value = recovery.draft.text; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (recovery.focused) ta.focus({ preventScroll: true });
   }
+  showRecoveredInput();
+  window.WWPublicHistoryUI.restoreTimelineAnchor($('#stream'), recovery.anchor);
+  state.timelineRecovery = null; state.runtimeRecoveryAwaiting = false; getAudioUI().ingest((state.godMode ? state.godView : mine)?.events);
 }
 
 /**
@@ -3671,40 +3575,51 @@ function renderGameFrame() {
   renderCoach(state.view); // 终局后的教练面板（含"正在生成/失败原因"）
   if (mine.error && state.lastErrSig !== mine.error) {
     state.lastErrSig = mine.error;
-    appendSys(`⚠️ 对局异常：${mine.error}`);
+    appendSys(() => I18N.t('game.errorNotice', { error: I18N.displayText(mine.error, 'common.unknownError') }));
   }
   if (state.godMode) renderGodStats();
+  paintActionSync();
 }
 
 function applyView(pv, gv) {
-  if (pv) state.playerView = pv;
-  if (gv) state.godView = gv;
+  const previous = state.view;
+  if (pv) state.playerView = window.WWPublicHistoryUI.mergeGameDisplays(state.playerView, pv);
+  if (gv) state.godView = window.WWPublicHistoryUI.mergeGameDisplays(state.godView, gv);
   const P = state.playerView || null;
   const G = state.godView || null;
   const primary = state.godMode ? (G || P) : P;
   if (!primary) return;
   const hadView = !!state.view;
   state.view = state.godMode ? { ...primary, me: P && P.me, pending: P && P.pending } : P;
+  if (!state.timelineRecovery && !$('#screen-game').classList.contains('hidden')) getAudioUI().ingest(primary.events);
   // 首帧 view 到达时刷新笔记抽屉：抽屉可能在标注先到、view 未到时渲染过"对局尚未开始"假态（UI 审查）
   if (!hadView && state.view && !$('#notes-drawer').classList.contains('hidden')) renderNotesList();
   const fresh = (list, cursor) => (list || []).filter((e) => e.seq > (cursor || 0));
   const playerEvents = fresh(P && P.events, state.playerAfter);
   const godEvents = fresh(G && G.events, state.godAfter);
-  if ((state.godMode ? state.godAfter : state.playerAfter) === 0) {
+  const freshFrom = state.godMode ? state.godAfter : state.playerAfter;
+  if (freshFrom === 0) {
+    state.timelineReader?.dispose(); state.timelineReader = null;
+    state.timelineViewport?.dispose(); state.timelineViewport = null;
     $('#stream').innerHTML = '';
+    state.displayedEvents = new Map(); // A rebuilt entry cannot repaint leftover rows from the previous timeline.
     hideNewMsgPill();
     state.seatNames = {};
     for (const p of primary.players) state.seatNames[p.seat] = p.name;
   }
   appendEvents(state.godMode ? godEvents : playerEvents);
+  if (freshFrom !== 0 && (previous?.publicDisplays !== primary.publicDisplays || previous?.publicDisplaysError !== primary.publicDisplaysError
+    || previous?.privateDisplays !== primary.privateDisplays || previous?.privateDisplaysError !== primary.privateDisplaysError || previous?.privateDisplayScope !== primary.privateDisplayScope)) window.WWPublicHistoryUI.refreshGameDisplays($('#stream'), gameDisplayEnv(), previous);
   if (godEvents.length) state.godAfter = Math.max(state.godAfter || 0, ...godEvents.map((e) => e.seq));
   if (playerEvents.length) state.playerAfter = Math.max(state.playerAfter || 0, ...playerEvents.map((e) => e.seq));
   scheduleGameRender();
+  if (!hadView && !state.timelineRecovery) showRecoveredInput();
+  if (state.runtimeRecoveryAwaiting && state.playerView?.observation?.fullHistory === true
+    && (!state.godMode || state.godView?.observation?.fullHistory === true)) finishGameRebase();
 }
 
 /**
- * 暂停横幅：配额耗尽 / 套餐受限等外部原因导致对局暂停时，
- * 明示原因与重置时间，并提供"继续对局"（从锚点续跑，不重复发言）。
+ * 暂停原因只取可证分类。恢复是显式事务；回复未知时仅提供只读检查。
  */
 function updatePausedBanner(v) {
   const box = $('#paused-banner');
@@ -3714,45 +3629,72 @@ function updatePausedBanner(v) {
     if (!box.classList.contains('hidden')) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.sig = ''; }
     return;
   }
-  const sig = `${p.kind}|${p.code}|${p.nextFlushTime || ''}`;
+  const busy = !!state.pausedResumeOperation && state.pausedResumeOperation.gameId === state.game?.gameId;
+  const checking = !!state.pausedResumeUncertain && state.pausedResumeUncertain.gameId === state.game?.gameId;
+  const sig = JSON.stringify([p.kind, p.code, p.message, p.at, p.nextFlushTime, I18N.getLocale(), busy, checking]);
   if (box.dataset.sig === sig) return; // 每次轮询都会调用：内容没变就不重建 DOM
   box.dataset.sig = sig;
-  const title = p.kind === 'quota' ? '账户额度已用尽' : '套餐 / 权限受限';
-  const when = p.nextFlushTime
-    ? `预计 <b>${escapeHtml(String(p.nextFlushTime))}</b> 重置`
-    : '请到服务商控制台确认额度与套餐状态';
+  const notice = window.WWGameLocale.pauseNotice(p, I18N.getLocale());
+  const title = notice.title;
+  const when = notice.hint + (notice.category === 'quota' && p.nextFlushTime ? ` ${I18N.t('game.resetAt', { time: I18N.displayText(String(p.nextFlushTime)) })}` : '');
+  box.setAttribute('aria-busy', String(!!busy));
   box.classList.remove('hidden');
   box.innerHTML =
-    `<div class="pb-title">⏸ 对局已暂停（不是结束）</div>` +
-    `<div class="pb-msg">${title}${p.code ? `（业务码 ${escapeHtml(String(p.code))}）` : ''}：${escapeHtml(String(p.message || ''))}</div>` +
-    `<div class="pb-hint">${when}。当前进度已完整保存，额度恢复后点「继续对局」即可从断点续跑，已发生的发言不会重来。</div>` +
+    `<div class="pb-content">` +
+    `<div class="pb-title">${escapeHtml(I18N.t('game.paused'))}</div>` +
+    `<div class="pb-msg">${escapeHtml(title)}</div>` +
+    `<div class="pb-hint">${escapeHtml(I18N.t(checking ? 'game.resumeUnknown' : notice.storage ? 'game.historyKept' : 'game.progressRetained'))}</div>` +
+    `<details class="pb-details"><summary>${escapeHtml(I18N.t('game.pauseDetails'))}</summary>` +
+    `<p>${p.code ? `${escapeHtml(I18N.displayText(String(p.code)))}: ` : ''}${escapeHtml(I18N.displayText(p.message, 'common.unknownError'))}</p><p>${escapeHtml(when)}</p></details></div>` +
     `<div class="pb-actions">` +
-    `<button class="btn primary" id="btn-resume-paused">${icoLabel('resume', '继续对局')}</button>` +
-    `<button class="btn ghost" id="btn-terminate-paused">${icoLabel('end', '终止本局')}</button>` +
+    `<button class="btn primary" id="btn-resume-paused"${busy ? ' disabled' : ''}>${icoLabel('resume', I18N.t(busy ? 'game.resuming' : checking ? 'game.resumeCheckOnly' : notice.actionKey))}</button>` +
+    `<button class="btn ghost" id="btn-terminate-paused">${icoLabel('end', I18N.t('game.terminate'))}</button>` +
     `</div>`;
   $('#btn-resume-paused').addEventListener('click', resumePausedGame);
   $('#btn-terminate-paused').addEventListener('click', terminateGame);
 }
 
-/** 从暂停态恢复：令牌沿用，前端只需重拉事件流 */
+/** Explicit, single-flight paused recovery. Ambiguous replies only allow read-only status checking. */
 async function resumePausedGame() {
   const g = state.game;
-  if (!g) return;
-  const btn = $('#btn-resume-paused');
-  if (btn) { btn.disabled = true; btn.textContent = '恢复中…'; }
+  if (!g || state.runtimeRecovering || state.pausedResumeOperation) return;
+  const sync = getGameViewSync(); let ticket = sync.capture();
+  let profile = state.profileId;
+  const operation = { gameId: g.gameId }; state.pausedResumeOperation = operation;
+  const current = () => state.pausedResumeOperation === operation && sync.current(ticket);
+  const checking = state.pausedResumeUncertain?.gameId === g.gameId;
+  state.runtimeRecovering = true; updatePausedBanner(state.playerView || state.view);
   try {
-    const r = await api('POST', `/api/games/${g.gameId}/resume`, { token: g.playerToken || g.godToken });
-    state.game = { ...g, gameId: r.gameId, playerToken: r.playerToken, godToken: r.godToken };
-    window.WWGameDraft.writeHandle(localStorage, 'ww_current', state.game);
-    state.playerAfter = 0; state.godAfter = 0;
-    state.playerView = null; state.godView = null; // 换了新对局，缓存帧作废
-    $('#stream').innerHTML = '';
-    const box = $('#paused-banner');
-    if (box) { box.classList.add('hidden'); box.innerHTML = ''; box.dataset.sig = ''; }
-    await poll();
+    const draft = captureDraft();
+    if (draft.text) {
+      window.WWPublicHistoryUI.preserveRecoveredInput(state, sessionStorage, draft.text);
+      if (state.recoveredInput?.storageFailed) throw Object.assign(new Error('Input backup unavailable'), { errorCode: 'game.leaveDraftFailed' });
+    }
+    stopPolling();
+    const result = await window.SessionModel.preparePaused(api, g, profile, async candidate => {
+      if (!current()) return false;
+      const approved = await confirmForeignOwner(candidate);
+      if (approved && state.pausedResumeOperation === operation && state.game?.gameId === g.gameId) { profile = state.profileId; ticket = sync.capture(); }
+      return approved && current();
+    }, { isCurrent: current, checkOnly: !!checking, beforeResume: next => next.mock || confirm(I18N.t('game.pausedResumeConfirm')) });
+    if (!result || !current()) return;
+    state.pausedResumeUncertain = null;
+    prepareGameRebase(); state.game = result.handle; sync.invalidate();
+    ticket = sync.capture();
+    state.runtimeRecoveryAwaiting = true;
+    try { window.WWGameDraft.writeHandle(localStorage, 'ww_current', state.game); } catch (_) { setHint(I18N.t('notes.storageFailed'), 'err'); }
+    const refreshed = await poll({ fresh: true, recovery: true });
+    if (!current()) return;
+    if (refreshed.ok) { finishGameRebase(); setHint(I18N.t((state.playerView || state.view)?.paused ? 'game.stillPaused' : 'game.resumed'), 'ok'); }
+    else setHint(I18N.t('game.resumeAwaiting'));
   } catch (e) {
-    alert(`恢复失败：${e.message}`);
-    if (btn) { btn.disabled = false; btn.innerHTML = icoLabel('resume', '继续对局'); }
+    if (!current()) return;
+    if (e.errorCode === 'SESSION_RESUME_UNCERTAIN') state.pausedResumeUncertain = { gameId: g.gameId, epoch: e.resumeEpoch };
+    setHint(e.errorCode === 'game.leaveDraftFailed' ? I18N.t(e.errorCode) : I18N.t('game.resumeFailed', { error: I18N.errorMessage(e, e.status) }), 'err');
+  } finally {
+    const live = current();
+    if (state.pausedResumeOperation === operation) { state.pausedResumeOperation = null; state.runtimeRecovering = false; }
+    if (live) { updatePausedBanner(state.playerView || state.view); startPolling(); }
   }
 }
 
@@ -3784,11 +3726,12 @@ function renderLive(v, clockOnly = false) {
   const text = l ? l.text || '' : '';
   const reasoning = l ? l.reasoning || '' : '';
   const canSeeText = !!l && (!!l.public || !!state.godMode);
-  const workStatus = window.WWConnectionState.liveStatus(l, canSeeText);
+  const workStatus = window.WWConnectionState.liveStatus(l, canSeeText, I18N.getLocale());
   const secs = window.WWConnectionState.liveSeconds(state, l, vp && vp.at);
   const countText = vp && !l
-    ? `已思考 ${vp.done}/${vp.total} · ${secs}s`
-    : `已 ${secs}s${canSeeText && text ? ` · ${text.length} 字` : ''}${state.godMode && reasoning ? ` · 思考 ${reasoning.length} 字` : ''}`;
+    ? I18N.t('game.voteProgress', { ...vp, n: secs })
+    : I18N.t('game.elapsed', { n: secs }) + (canSeeText && text ? ' · ' + I18N.t('game.textChars', { n: text.length }) : '')
+      + (state.godMode && reasoning ? ' · ' + I18N.t('game.thinkingChars', { n: reasoning.length }) : '');
   if (clockOnly && node0) {
     const counter = node0.querySelector('.typing-count');
     if (counter) counter.textContent = countText;
@@ -3810,7 +3753,7 @@ function renderLive(v, clockOnly = false) {
   if (state.liveSkel !== skelSig || !node.firstChild) {
     state.liveSkel = skelSig;
     if (vp && !l) {
-      node.innerHTML = '<div class="meta"><span class="typing-tag">… 正在收集投票</span></div>'
+      node.innerHTML = `<div class="meta"><span class="typing-tag">${I18N.t('game.collectVotes')}</span></div>`
         + '<div class="typing-body muted"><span class="typing-count"></span></div>';
     } else {
       const tag = workStatus;
@@ -3826,10 +3769,10 @@ function renderLive(v, clockOnly = false) {
   const tag = node.querySelector('.typing-tag');
   if (tag && l) tag.textContent = workStatus;
   const tNode = node.querySelector('.typing-text');
-  if (tNode) { tNode.textContent = text || workStatus; tNode.classList.toggle('muted', !text); }
+  if (tNode) { tNode.textContent = text ? window.WWGameLocale.sourceText(text, I18N.getLocale()) : l?.public ? I18N.t('game.speechPending') : workStatus; tNode.classList.toggle('muted', !text); }
   const rNode = node.querySelector('.typing-reason');
   if (rNode) {
-    if (state.godMode && reasoning) { rNode.hidden = false; rNode.textContent = `💭 ${reasoning.slice(-400)}`; }
+    if (state.godMode && reasoning) { rNode.hidden = false; rNode.textContent = `💭 ${window.WWGameLocale.sourceText(reasoning.slice(-400), I18N.getLocale())}`; }
     else rNode.hidden = true;
   }
   autoScroll();
@@ -3842,43 +3785,44 @@ function updateMemoryChip(v) {
   const m = v && v.memory;
   if (!m) { node.classList.add('hidden'); return; }
   node.classList.remove('hidden');
-  node.textContent = `🧠 AI 正在整理记忆…（${m.done}/${m.total}）`;
+  node.textContent = I18N.t('game.memory', { done: m.done, total: m.total });
 }
 
 function seatLabel(seat) {
-  const raw = state.seatNames[seat] || '';
   // 默认昵称就是"N号"时避免重复显示。
   // 安全（整改 SEC-02）：昵称是用户可控输入，seatLabel 的返回值只用于 innerHTML 模板，
   // 必须在源头转义，否则一个 <img onerror=...> 昵称就是持久化 DOM XSS。
-  const name = escapeHtml(raw);
-  return `${seat}号${name && name !== `${seat}号` ? ' ' + name : ''}`;
+  const p = state.view?.players?.find(p => p.seat === Number(seat));
+  return escapeHtml(window.WWGameLocale.seatName(seat, p?.name || state.seatNames[seat], I18N.getLocale(), p?.englishName));
 }
 
-function roleInfo(rid) { return state.meta.roles[rid]; }
+function roleInfo(rid) { return window.WWContentLocale.role(rid, state.meta.roles[rid], I18N.getLocale()); }
+function gamePlayerName(p) { return window.WWGameLocale.playerName(p, I18N.getLocale()); }
 
 /** 牌面位置只存宿主；角色图、裁切和主题由 CardFrame.mount 一次生成。 */
 function roleArtHtml() { return '<div class="role-frame-host"></div>'; }
 function mountRoleArt(root, rid, width) {
   const host = root.querySelector('.role-frame-host');
   if (!host) return null;
-  return window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleInfo(rid).name, width });
+  return window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleInfo(rid).name, locale: I18N.getLocale(), width });
 }
 
 /** 检视模式：保留现有点击/指针行为，牌面由共享渲染器绘制。 */
 function openInspect(rid) {
   if (document.querySelector('.inspect-stage')) return;
-  const r = roleInfo(rid);
+  const r = window.WWContentLocale.role(rid, roleInfo(rid), I18N.getLocale());
   const stage = el('div', 'inspect-stage');
-  stage.setAttribute('aria-label', `检视${r.name}角色牌`);
+  stage.dataset.roleId = rid;
+  stage.setAttribute('aria-label', I18N.t('game.inspectAria', { name: r.name }));
   const card = el('div', 'inspect-card');
   const fit = window.CardFrame.fitSize(window.CardFrame.SIZES.inspect, {
     width: window.innerWidth - 48, height: window.innerHeight - 180,
   });
   card.style.width = `${fit.width}px`;
-  window.CardFrame.mount(card, { roleId: rid, revealed: true, name: r.name, width: fit.width });
+  window.CardFrame.mount(card, { roleId: rid, revealed: true, name: r.name, locale: I18N.getLocale(), width: fit.width });
   stage.appendChild(card);
   stage.appendChild(el('div', 'inspect-desc', escapeHtml(r.short)));
-  stage.appendChild(el('div', 'inspect-hint', '移动指针检视 · 点击任意处关闭'));
+  stage.appendChild(ln('div', 'inspect-hint', 'game.inspectHint'));
   stage.addEventListener('mousemove', (e) => {
     if (window.WWPresentation.reducedMotion()) return;
     const rect = card.getBoundingClientRect();
@@ -3900,11 +3844,15 @@ function openInspect(rid) {
    对局中从齿轮菜单进来也不会盖住牌桌。
    ============================================================ */
 function showScreen(id) {
+  if (id !== 'screen-setup' && !desktopConfigBeforeLeave()) return false;
   if (id !== 'screen-game') window.WWConnectionState.stopLiveClock(state);
+  if (id !== 'screen-game') audioUI?.leave();
   const changed = $('#' + id).classList.contains('hidden');
+  if (changed) state.pageEpoch = (state.pageEpoch || 0) + 1;
   document.querySelectorAll('#app > .screen').forEach((s) => s.classList.toggle('hidden', s.id !== id));
   if (id === 'screen-game' && state.view) renderLive(state.godMode ? state.view : (state.playerView || state.view));
   if (changed) window.WWPresentation.enter($('#' + id));
+  return true;
 }
 
 /** 本局在场人数：优先当前对局的板子，其次设置页选中的板子（都没有就返回空表 = 不加角标） */
@@ -3917,7 +3865,7 @@ function codexBoardCounts() {
 function openCodex() {
   const cur = document.querySelector('#app > .screen:not(.hidden)');
   state.codexFrom = cur && cur.id !== 'screen-codex' ? cur.id : 'screen-setup';
-  showScreen('screen-codex');
+  if (showScreen('screen-codex') === false) return;
   window.Codex.mount({
     meta: state.meta,
     mode: 'panel',
@@ -3932,8 +3880,6 @@ function closeCodex() {
   // 回到对局时事件流要贴回底部：中间离开过一会儿，回来后停在半空很别扭
   if (state.codexFrom === 'screen-game') autoScroll();
 }
-
-function codexVisible() { return !$('#screen-codex').classList.contains('hidden'); }
 
 /** 用户是否停留在事件流底部附近（锚点判定，FIN-10）：在底部才自动跟随，上翻时不被拉走 */
 function streamNearBottom(s) { return s.scrollHeight - s.scrollTop - s.clientHeight < 160; }
@@ -3972,7 +3918,7 @@ function pushStream(node) {
 function showNewMsgPill() {
   const pill = $('#new-msg-pill');
   if (!pill) return;
-  pill.textContent = `↓ 有 ${state.newMsgCount} 条新发言`;
+  pill.textContent = '↓ ' + I18N.t(state.newMsgCount ? 'game.newSpeech' : 'game.latest', { n: state.newMsgCount });
   pill.classList.remove('hidden');
 }
 
@@ -3982,7 +3928,9 @@ function hideNewMsgPill() {
   if (pill) pill.classList.add('hidden');
 }
 
-function appendSys(text) { pushStream(el('div', 'sysline', text)); }
+function appendSys(text) {
+  pushStream(typeof text === 'function' ? ln('div', 'sysline', 'profile.text', () => ({ text: text() })) : elText('div', 'sysline', text));
+}
 
 /**
  * 推送通道状态条（P2-a）：唯一且会被更新的一个元素。
@@ -3994,7 +3942,7 @@ function setStreamStatus(text) {
   if (!text) { if (n) n.remove(); return; }
   setConnDot('warn', text); // 连接/保存状态点（FIN-05 顶栏）与流内状态条同源
   if (!n) { n = el('div', 'sysline'); n.id = 'stream-status'; $('#stream').appendChild(n); }
-  if (n.textContent !== text) n.textContent = text;
+  I18N.bind(n, 'game.pollFallback');
   autoScroll();
 }
 
@@ -4022,7 +3970,7 @@ function clearNightWait() {
 function showNightWait() {
   if ($('#night-wait')) return;
   const stream = $('#stream');
-  const node = el('div', 'sysline', '⏳ 等待其他玩家行动中…');
+  const node = ln('div', 'sysline', 'game.waitNight');
   node.id = 'night-wait';
   stream.appendChild(node);
   autoScroll();
@@ -4030,16 +3978,18 @@ function showNightWait() {
 
 async function playNightBroadcast() {
   if (state.nightPlaying) return;
+  const epoch = state.nightBroadcastEpoch || 0;
   state.nightPlaying = true;
   while (state.nightQueue && state.nightQueue.length) {
     const e = state.nightQueue.shift();
-    state.lastNightStep = e.data; // 调试面板/观战要看"当前第几步"，随播放推进
+    state.lastNightStep = e.data; // 仅记录固定流程的播报位置，不表示真实行动进度
     clearNightWait();
-    pushStream(renderEventNode(e));
+    pushStream(displayGameEvent(e));
     await new Promise((r) => setTimeout(r, NIGHT_BROADCAST_GAP));
+    if ((state.nightBroadcastEpoch || 0) !== epoch) return;
   }
   state.nightPlaying = false;
-  // 播完但天没亮 → 行动还在跑（并发时很常见），如实告诉玩家在等谁
+  // 播报结束不代表行动结束；不猜测当前在等待谁。
   if (state.nightOpen) showNightWait();
 }
 
@@ -4064,7 +4014,7 @@ function flushNightBroadcast() {
   if (!state.nightQueue || !state.nightQueue.length) return;
   for (const e of state.nightQueue) {
     state.lastNightStep = e.data;
-    pushStream(renderEventNode(e));
+    pushStream(displayGameEvent(e));
   }
   state.nightQueue = [];
   clearNightWait();
@@ -4073,15 +4023,31 @@ function flushNightBroadcast() {
 function appendEvents(events) {
   const stream = $('#stream');
   // 先记锚点再批量追加：避免每条消息各读一次 scrollHeight（大历史导入时的布局抖动）
-  const wasNearBottom = stream ? streamNearBottom(stream) : true;
+  const wasNearBottom = stream ? streamNearBottom(stream) && (!state.timelineReader || state.timelineReader.atLatest()) : true;
+  if (window.WWTimelineReader && !state.timelineReader && (state.displayedEvents?.size || 0) + events.length > window.WWTimelineReader.THRESHOLD) {
+    state.timelineReader = window.WWTimelineReader.create(stream, {
+      I18N, getEvents: () => state.displayedEvents, canShow: e => window.WWTimelineReader.canShow(e, state),
+      render: e => {
+        const node = renderEventNode(e, true);
+        if (node) { node.dataset.eventSeq = String(e.seq); window.WWPublicHistoryUI.decorateGameEvent(e, node, gameDisplayEnv()); }
+        return node;
+      },
+      onNavigate: follow => { if (follow) hideNewMsgPill(); else { state.newMsgCount ||= 0; showNewMsgPill(); } state.timelineViewport?.remember(); },
+    });
+  }
+  state.timelineReader?.begin(state.timelineRecovery ? !!state.timelineRecovery.anchor?.pinned : wasNearBottom);
   let added = 0;
+  const batch = document.createDocumentFragment();
+  const flushBatch = () => { if (batch.firstChild && stream) stream.appendChild(batch); };
   for (const e of events) {
+    if (e.type === 'phase') flushBatch();
     // 夜晚步骤先入队、不直接渲染：节奏归客户端管（旧版直接渲染 → 并发后几条同时冒出来）
-    if (e.type === 'night_step') {
+    if (e.type === 'night_step' && !state.timelineRecovery) {
       state.nightQueue = state.nightQueue || [];
       state.nightQueue.push(e);
       continue;
     }
+    if (e.type === 'night_step' && state.timelineRecovery) state.lastNightStep = e.data;
     // 私密投票进度：不渲染成消息（会刷屏），只更新状态供 renderLive 显示"已思考 N/M"。
     // 服务端只播报计数，不含任何目标/座位 —— 这里也不许把它写进聊天流。
     if (e.type === 'vote_progress') {
@@ -4090,34 +4056,91 @@ function appendEvents(events) {
       continue;
     }
     if (e.type === 'vote_reveal' || e.type === 'phase' || e.type === 'game_over') state.voteProgress = null;
-    const node = renderEventNode(e);
-    if (node && stream) { stream.appendChild(node); added++; }
+    const node = displayGameEvent(e);
+    if (node && stream) { batch.appendChild(node); added++; }
+    else if (state.timelineReader?.canShow(e)) added++;
   }
+  flushBatch();
+  state.timelineReader?.end();
   // 追加完统一处理一次滚动/锚点（FIN-10）：在底部才跟随，上翻时只累计"新发言"条数
   if (added && stream) {
-    if (wasNearBottom) scrollBottomInstant(stream);
+    if (state.timelineRecovery) { /* Restore the reading anchor after the complete snapshot. */ }
+    else if (wasNearBottom) scrollBottomInstant(stream);
     else { state.newMsgCount = (state.newMsgCount || 0) + added; showNewMsgPill(); }
   }
   if (state.nightQueue && state.nightQueue.length) playNightBroadcast();
+  if (window.WWTimelineReader && !state.timelineViewport) state.timelineViewport = window.WWTimelineReader.watchViewport(stream, {
+    isFollowing: () => streamNearBottom(stream) && (!state.timelineReader || state.timelineReader.atLatest()),
+    onRestore: follow => { if (follow) hideNewMsgPill(); else showNewMsgPill(); },
+  });
+  state.timelineViewport?.remember();
 }
 
-function renderEventNode(e) {
+function displayGameEvent(e) {
+  if (!state.displayedEvents) state.displayedEvents = new Map();
+  if (Number.isSafeInteger(e.seq)) state.displayedEvents.set(e.seq, e);
+  if (state.timelineReader) {
+    // Only these event types have presentation side effects; paging must never replay them.
+    if (e.type === 'phase' || e.type === 'vote_reveal') renderEventNode(e);
+    if (!state.timelineReader.inBatch() && state.timelineReader.canShow(e) && (!streamNearBottom($('#stream')) || !state.timelineReader.atLatest())) {
+      state.newMsgCount = (state.newMsgCount || 0) + 1; showNewMsgPill();
+    }
+    state.timelineReader.changed(); return null;
+  }
+  const node = renderEventNode(e);
+  if (node && Number.isSafeInteger(e.seq)) node.dataset.eventSeq = String(e.seq);
+  if (node && (state.view?.publicDisplays?.[e.seq] || state.view?.privateDisplays?.[e.seq])) window.WWPublicHistoryUI.decorateGameEvent(e, node, gameDisplayEnv());
+  return node;
+}
+
+function renderEventNode(e, repaint = false) {
   const d = e.data || {};
   const priv = Array.isArray(e.visibleTo);
+  if (priv && !state.godMode && state.view?.me && !state.roleRevealed && !state.view.finished) return null;
   const isMine = (ev) => state.view && state.view.me && ev.actor === state.view.me.seat;
+  if (I18N.getLang() === 'en') {
+    // Keep the existing presentation side effects; only the displayed event text changes.
+    if (e.type === 'phase' && !repaint) {
+      state.nightOpen = window.WWPhaseLabel.isNightEvent(e);
+      if (!state.nightOpen) { clearNightWait(); flushNightBroadcast(); }
+      state.voteTally = {};
+      if (state.lastView) updateSeats(state.lastView);
+    }
+    if (e.type === 'vote_reveal' && !repaint) {
+      state.voteTally = Object.assign({}, d.tally || {});
+      if (state.lastView) setTimeout(() => { if (state.lastView) updateSeats(state.lastView); }, 0);
+    }
+    const text = window.WWGameLocale.event({ ...(state.view || {}), roles: state.meta.roles }, e, I18N.getLocale());
+    if (text === null) return null;
+    const cls = e.type === 'phase' || e.type === 'game_over' ? `banner ${state.nightOpen && e.type === 'phase' || d.winner === 'wolf' ? 'night' : ''}`
+      : e.type === 'system' && state.view?.privateDisplays?.[e.seq] ? 'msg private'
+        : e.type === 'system' || e.type === 'ai_status' || e.type === 'direction' ? 'sysline' : `msg ${priv || e.visibleTo === 'god' ? 'private' : 'event'}`;
+    const node = el('div', cls);
+    if (e.type === 'speech' || e.type === 'wolf_propose' || e.type === 'ai_reasoning') {
+      const context = { wolf: 'Wolf chat', lastwords: 'Last words', sheriff: 'Campaign', pk: 'Runoff' }[d.context || (e.type === 'wolf_propose' ? 'wolf' : '')] || '';
+      const player = state.view?.players?.find(p => p.seat === e.actor);
+      node.appendChild(elText('div', 'meta', window.WWGameLocale.seatName(e.actor, player?.name, I18N.getLocale(), player?.englishName) + (context ? ' · ' + context : e.type === 'ai_reasoning' ? ' · Private reasoning' : '')));
+    }
+    if (e.type === 'system' && state.view?.privateDisplays?.[e.seq]) node.appendChild(ln('div', 'meta', 'history.privateRecord'));
+    node.appendChild(elText('div', 'game-event-body', e.type === 'ai_reasoning' ? window.WWGameLocale.sourceText(d.text, I18N.getLocale()) : text));
+    if (e.type === 'wolf_propose' && d.target) node.appendChild(elText('div', 'hint', `Suggested attack: Seat ${d.target}`));
+    return node;
+  }
   switch (e.type) {
     case 'phase': {
-      const night = (d.title || '').includes('夜');
+      const night = window.WWPhaseLabel.isNightEvent(e);
       // nightOpen 决定"夜晚播报播完后要不要显示等待其他玩家行动中"（天一亮就该收掉）
-      state.nightOpen = night;
-      if (!night) { clearNightWait(); flushNightBroadcast(); }
-      state.voteTally = {}; // 进入新阶段：上一轮的票数不再有意义（否则桌角会挂着过期的票）
-      if (state.lastView) updateSeats(state.lastView);
+      if (!repaint) {
+        state.nightOpen = night;
+        if (!night) { clearNightWait(); flushNightBroadcast(); }
+        state.voteTally = {}; // Phase side effects never run again during display-only repaint.
+        if (state.lastView) updateSeats(state.lastView);
+      }
       return el('div', `banner ${night ? 'night' : ''}`, d.title || '');
     }
     case 'night_step': {
       const icons = { admirer: '💗', guard: '🛡️', dreamer: '🌙', wolf: '🐺', wolfbeauty: '💃', seer: '🔮', witch: '⚗️', crow: '🐦' };
-      return el('div', 'msg event', `🕯 第${d.index}/${d.total}步 · ${icons[d.step] || ''} ${escapeHtml(d.label)}`);
+      return el('div', 'msg event', `🕯 ${icons[d.step] || ''} ${escapeHtml(window.WWGameLocale.nightSequence(d, I18N.getLocale()))}`);
     }
     case 'system':
       // 安全（SEC-02）：system 事件文本可能透传服务端消息，一律按文本转义
@@ -4136,7 +4159,7 @@ function renderEventNode(e) {
       const mine = state.view && state.view.me && e.actor === state.view.me.seat;
       const m = el('div', `msg ${d.context === 'wolf' ? 'wolf' : ''} ${priv ? 'private' : ''} ${mine ? 'right' : ''}`);
       m.appendChild(el('div', 'meta', `<span class="who">${seatLabel(e.actor)}</span> ${tag}`));
-      m.appendChild(el('div', null, escapeHtml(d.text || '')));
+      m.appendChild(el('div', 'game-event-body', escapeHtml(d.text || '')));
       return m;
     }
     case 'role_reveal':
@@ -4145,10 +4168,12 @@ function renderEventNode(e) {
       const detail = (d.votes || []).map((v) => `${v.seat}→${v.target || '弃'}${v.weight !== 1 ? `<small>×${v.weight}</small>` : ''}`).join('，');
       const tally = Object.entries(d.tally || {}).map(([s, n]) => `${s === '0' ? '弃票' : s + '号'}:${n}票`).join('，');
       const curse = d.curseBonus && Object.keys(d.curseBonus).length
-        ? `（🐦 ${Object.keys(d.curseBonus).map((s) => s + '号').join('、')} 受乌鸦诅咒 +0.5）` : '';
+        ? `（🐦 ${Object.entries(d.curseBonus).map(([s, bonus]) => s + '号 +' + bonus + '票').join('、')}，乌鸦诅咒）` : '';
       // 票数同时挂到圆桌上（座位角标 + 圆心合计）：亮票那一下直接"看得见"，不用回滚日志数
-      state.voteTally = Object.assign({}, d.tally || {});
-      if (state.lastView) setTimeout(() => { if (state.lastView) updateSeats(state.lastView); }, 0);
+      if (!repaint) {
+        state.voteTally = Object.assign({}, d.tally || {});
+        if (state.lastView) setTimeout(() => { if (state.lastView) updateSeats(state.lastView); }, 0);
+      }
       return el('div', 'msg event', `🗳 亮票：${detail}<br><span class="hint">${tally}${curse}</span>`);
     }
     case 'sheriff_run':
@@ -4234,7 +4259,7 @@ function renderEventNode(e) {
     }
     case 'crow_curse': {
       const who = isMine(e) ? '你诅咒了' : `${seatLabel(e.actor)}（乌鸦）诅咒了`;
-      return el('div', 'msg private', `🔒 ${who} ${seatLabel(d.target)}（明日放逐投票 +0.5 票）`);
+      return el('div', 'msg private', `🔒 ${who} ${seatLabel(d.target)}（明日放逐投票 +${d.voteBonus ?? state.view?.rules?.crowVoteBonus ?? 0.5} 票）`);
     }
     case 'admirer_crush': {
       const who = isMine(e) ? '你暗恋上了' : `${seatLabel(e.actor)}（暗恋者）暗恋上了`;
@@ -4255,7 +4280,7 @@ function renderEventNode(e) {
     case 'llm_error':
       return null;
     default:
-      return e.text ? el('div', 'sysline', e.text) : null;
+      return e.text ? elText('div', 'sysline', e.text) : null;
   }
 }
 
@@ -4274,39 +4299,34 @@ const PHASE_AMBIENT = {
 function updateHeader(v) {
   if (state.game) state.game = window.SessionModel.withView(state.game, v);
   renderTopbarIdentity();
-  $('#g-day').textContent = `第${v.day}天`;
-  $('#g-phase').textContent = PHASE_LABEL[v.phase] || v.phase;
+  const phase = window.WWGameLocale.phaseHeader(v, I18N.getLocale(), { roleRevealed: state.roleRevealed, oldLabels: PHASE_LABEL });
+  $('#g-day').textContent = I18N.t('game.day', { n: v.day });
+  $('#g-phase').textContent = phase;
   const lead = $('#ng-game-headline');
   const leadPhase = $('#ng-game-phase');
   const leadAlive = $('#ng-game-alive');
   const leadCaption = $('#ng-game-caption');
   if (lead) {
-    const ambient = PHASE_AMBIENT[v.phase] || 'dusk';
-    lead.textContent = ambient === 'night' ? '长夜已至，谨慎行动'
-      : ambient === 'vote' ? '每一票，都将改变长夜'
-        : v.phase === 'over' ? '故事落幕，真相揭晓' : '倾听，也留下你的判断';
-    leadPhase.textContent = `第 ${v.day} 天 · ${PHASE_LABEL[v.phase] || v.phase}`;
-    leadAlive.textContent = `存活 ${(v.players || []).filter((player) => player.alive).length} / ${(v.players || []).length}`;
-    leadCaption.textContent = `${(v.players || []).length} 人对局 · 本局归属 ${state.game && state.game.ownerNickname ? state.game.ownerNickname : '当前档案'}`;
+    lead.textContent = phase;
+    leadPhase.textContent = I18N.t('game.day', { n: v.day });
+    leadAlive.textContent = `${I18N.t('game.aliveLabel')} ${(v.players || []).filter((player) => player.alive).length} / ${(v.players || []).length}`;
+    leadCaption.textContent = I18N.t('game.aliveCount', { n: (v.players || []).length });
   }
   document.body.dataset.phase = PHASE_AMBIENT[v.phase] || 'dusk';
   // 天数牌下沿的 DAY/NIGHT：与氛围同源，避免"画面是白天、文字说夜晚"的自相矛盾
   const kick = $('#g-day-kicker');
   if (kick) {
     const night = document.body.dataset.phase === 'night';
-    kick.textContent = v.day === 0 ? 'SETUP' : (night ? 'NIGHT' : 'DAY');
+    kick.textContent = v.finished ? I18N.t('game.finished') : v.day === 0 ? 'SETUP' : (night ? 'NIGHT' : 'DAY');
   }
-  const me = v.me;
-  // 玩家身份已在座位栏展示；观战仍需保留视角提示。
-  $('#g-me').hidden = !!(me && me.role) || !state.godMode;
-  $('#g-me').innerHTML = me && me.role
-    ? `你是 ${me.seat}号 ${escapeHtml(me.name)} · ${roleChipHtml(me.role)}${me.isSheriff ? ' 👑警长' : ''}${me.alive ? '' : ' 💀'}`
-    : (state.godMode ? '上帝视角' : '');
+  // God scope remains explicit even when tools are hidden and the player has a role.
+  $('#g-me').hidden = !state.godMode;
+  $('#g-me').textContent = state.godMode ? I18N.t('game.godView') : '';
   // 存活计：剩 3 人以下变红闪（那是"要收尾了"的强信号）
   const meter = $('#g-alive');
   if (meter && Array.isArray(v.players)) {
     const alive = v.players.filter((p) => p.alive).length;
-    meter.innerHTML = `存活 <b>${alive}</b> / ${v.players.length}`;
+    meter.innerHTML = `${I18N.t('game.aliveLabel')} <b>${alive}</b> / ${v.players.length}`;
     meter.classList.toggle('low', alive <= 3);
   }
 }
@@ -4321,20 +4341,23 @@ function updateSeats(v) {
   const noteCount = Object.keys(state.anno.seats || {}).length;
   const notesButton = $('#btn-notes');
   notesButton.dataset.count = String(noteCount);
-  notesButton.setAttribute('aria-label', `私人笔记（${noteCount} 个座位）`);
+  notesButton.setAttribute('aria-label', I18N.t('game.notesCount', { n: noteCount }));
   const box = $('#seats');
   if (!box || !Array.isArray(v.players)) return;
   const mySeat = v.me ? v.me.seat : 0;
   // 同步上帝面板的座位下拉（AI 座位）
   const godSel = $('#god-seat');
-  if (state.godMode && godSel && Number(godSel.dataset.count) !== v.players.length) {
-    godSel.dataset.count = v.players.length;
+  const godKey = `${I18N.getLocale()}|${v.players.map(p => `${p.seat}:${gamePlayerName(p)}:${p.isHuman}`).join('|')}`;
+  if (state.godMode && godSel && godSel.dataset.count !== godKey) {
+    const selectedSeat = godSel.value;
+    godSel.dataset.count = godKey;
     godSel.innerHTML = '';
     for (const p of v.players) {
       if (p.isHuman) continue;
       // 安全（SEC-02）：昵称用户可控，option 文本也要转义
-      godSel.appendChild(el('option', null, `${p.seat}号 ${escapeHtml(p.name)}`)).value = p.seat;
+      godSel.appendChild(elText('option', null, window.WWGameLocale.seatName(p.seat, p.name, I18N.getLocale(), p.englishName))).value = p.seat;
     }
+    if ([...godSel.options].some(option => option.value === selectedSeat)) godSel.value = selectedSeat;
   }
   state.lastView = v;
   const structKey = `${v.players.length}|${mySeat}|${state.godMode ? 1 : 0}`;
@@ -4385,9 +4408,9 @@ function buildSeatStructure(v, structKey) {
     const snum = el('span', 'snum');
     snum.appendChild(elText('span', 'seat-index', String(p.seat)));
     const bSheriff = el('span', 'badge badge-sheriff hidden', '👑');
-    bSheriff.title = '警长';
+    I18N.bind(bSheriff, 'game.sheriff', null, 'title');
     const bLost = el('span', 'badge badge-lost hidden', '🚫');
-    bLost.title = '失去投票权';
+    I18N.bind(bLost, 'game.lostVote', null, 'title');
     const roleChip = el('span', 'role-chip role-live hidden');
     const votes = el('span', 'votecount hidden');
     snum.append(bSheriff, bLost, roleChip, votes);
@@ -4396,9 +4419,11 @@ function buildSeatStructure(v, structKey) {
     const sname = el('span', 'sname');
     // 身份标注（NOTE-03）：常显入口（不能只在 hover 出现——计划 §4.3），与目标选择是兄弟节点
     const tagBtn = el('button', 'btn small ghost tag-btn', ico('tag'));
+    const tagIcon = tagBtn.querySelector('svg.ww-icon');
+    if (tagIcon) I18N.bind(tagIcon, 'icons.tag', null, 'aria-label');
     tagBtn.type = 'button';
-    tagBtn.title = '编辑 TA 的私人笔记（AI 看不到）';
-    tagBtn.setAttribute('aria-label', `${p.seat}号私人笔记`);
+    I18N.bind(tagBtn, 'game.editNoteTitle', null, 'title');
+    I18N.bind(tagBtn, 'game.seatNote', { seat: p.seat }, 'aria-label');
     tagBtn.addEventListener('click', (ev) => { ev.stopPropagation(); openTagModal(p.seat); });
     const tagChip = el('span', 'role-chip tag-chip hidden');
     s.append(snum, sname, tagBtn, tagChip);
@@ -4426,9 +4451,11 @@ function buildSeatStructure(v, structKey) {
     rmain.append(rname, rmeta);
     const rvotes = el('span', 'votecount hidden');
     const rtag = el('button', 'btn small ghost tag-btn', ico('tag'));
+    const rowTagIcon = rtag.querySelector('svg.ww-icon');
+    if (rowTagIcon) I18N.bind(rowTagIcon, 'icons.tag', null, 'aria-label');
     rtag.type = 'button';
-    rtag.title = '编辑 TA 的私人笔记（AI 看不到）';
-    rtag.setAttribute('aria-label', `${p.seat}号私人笔记`);
+    I18N.bind(rtag, 'game.editNoteTitle', null, 'title');
+    I18N.bind(rtag, 'game.seatNote', { seat: p.seat }, 'aria-label');
     rtag.addEventListener('click', (ev) => { ev.stopPropagation(); openTagModal(p.seat); });
     const rsum = el('span', 'role-chip tag-chip hidden');
     row.append(rnum, rmain, rvotes, rtag, rsum);
@@ -4453,13 +4480,13 @@ function updateRingCore(v) {
     .filter(([, k]) => k > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
-    .map(([s, k]) => `<span>${s === '0' ? '弃票' : s + '号'} ${k}</span>`);
-  const liveWho = liveSeat ? `${liveSeat}号 ${escapeHtml(String(state.seatNames[liveSeat] || '').trim())} 正在行动…` : '';
-  const sig = `${v.day}|${v.phase}|${aliveNow}|${v.players.length}|${liveWho}|${voteChips.join('')}`;
+    .map(([s, k]) => `<span>${s === '0' ? I18N.t('game.abstain') : I18N.t('game.seatOnly', { seat: s })} ${k}</span>`);
+  const liveWho = liveSeat ? `${seatLabel(liveSeat)} · ${I18N.t('game.acting')}` : '';
+  const sig = `${I18N.getLocale()}|${v.day}|${v.phase}|${aliveNow}|${v.players.length}|${liveWho}|${voteChips.join('')}`;
   if (core.dataset.sig === sig) return;
   core.dataset.sig = sig;
-  core.innerHTML = `<div class="rc-phase">第${v.day}天</div>`
-    + `<div class="rc-sub">${escapeHtml(PHASE_LABEL[v.phase] || v.phase || '')} · 存活 ${aliveNow}/${v.players.length}</div>`
+  core.innerHTML = `<div class="rc-phase">${I18N.t('game.day', { n: v.day })}</div>`
+    + `<div class="rc-sub">${escapeHtml(window.WWContentLocale.phase(v.phase, PHASE_LABEL, I18N.getLocale()))} · ${I18N.t('game.aliveLabel')} ${aliveNow}/${v.players.length}</div>`
     + (liveWho ? `<div class="rc-live">${liveWho}</div>` : '')
     + (voteChips.length ? `<div class="rc-vote">${voteChips.join('')}</div>` : '');
 }
@@ -4471,10 +4498,10 @@ function patchSeatNode(node, p, i, ctx) {
   // 身份标注入口（NOTE-03）：本人视角且座位未公开、未出局、不是自己
   const taggable = !!(ctx.me && !state.godMode && p.alive && !p.revealed && p.seat !== ctx.me.seat);
   const meSeat = ctx.mySeat || 0;
-  const info = p.role ? roleInfo(p.role) : null;
+  const info = p.role && (p.seat !== meSeat || state.roleRevealed || state.view?.finished) ? roleInfo(p.role) : null;
   const sum = !p.role ? seatTagSummary(p.seat) : null;
   const votes = ctx.tally[p.seat];
-  const sig = [p.name, p.alive ? 1 : 0, p.isSheriff ? 1 : 0, p.lostVote ? 1 : 0, p.role || '',
+  const sig = [I18N.getLocale(), state.roleRevealed, p.englishName || '', p.name, p.alive ? 1 : 0, p.isSheriff ? 1 : 0, p.lostVote ? 1 : 0, info?.id || '',
     votes || 0, ctx.liveSeat === p.seat ? 1 : 0, canPick ? 1 : 0,
     canPick && actionState.target === p.seat ? 1 : 0, taggable ? 1 : 0, i, sum || '', info ? info.id : ''].join('|');
   if (node.dataset.sig === sig) return;
@@ -4521,15 +4548,15 @@ function patchSeatNode(node, p, i, ctx) {
     }
   }
   const sname = node.querySelector('.sname');
-  if (sname) sname.textContent = `${p.name}${p.seat === meSeat ? '（你）' : ''}`;
+  if (sname) sname.textContent = `${gamePlayerName(p)}${p.seat === meSeat ? I18N.t('game.youSuffix') : ''}`;
   const tb = node.querySelector('.tag-btn');
   if (tb) tb.classList.toggle('hidden', !taggable);
   const tc = node.querySelector('.tag-chip');
   if (tc) {
     tc.classList.toggle('hidden', !sum);
-    if (sum) { tc.innerHTML = ico('tag') + escapeHtml(sum); tc.title = '我的私人笔记摘要（AI 看不到）'; }
+    if (sum) { tc.innerHTML = ico('tag') + escapeHtml(sum); tc.title = I18N.t('game.noteSummary'); }
   }
-  node.title = `${p.seat}号 ${p.name}${p.alive ? '' : '（已出局）'}${p.isSheriff ? ' · 警长' : ''}${info ? ` · ${info.name}` : ''}${canPick ? ' · 点击选为目标' : ''}`;
+  node.title = [window.WWGameLocale.seatName(p.seat, p.name, I18N.getLocale(), p.englishName), !p.alive && I18N.t('game.dead'), p.isSheriff && I18N.t('game.sheriff'), info?.name, canPick && I18N.t('game.pickTargetTitle')].filter(Boolean).join(' · ');
 }
 
 /** 列表行补丁：与圆桌同一份签名逻辑（共用选择状态），两视图互为镜像 */
@@ -4538,10 +4565,10 @@ function patchSeatRow(row, p, i, ctx) {
   const canPick = actionState.needTarget && actionState.candidates.includes(p.seat);
   const taggable = !!(ctx.me && !state.godMode && p.alive && !p.revealed && p.seat !== ctx.me.seat);
   const meSeat = ctx.mySeat || 0;
-  const info = p.role ? roleInfo(p.role) : null;
+  const info = p.role && (p.seat !== meSeat || state.roleRevealed || state.view?.finished) ? roleInfo(p.role) : null;
   const sum = !p.role ? seatTagSummary(p.seat) : null;
   const votes = ctx.tally[p.seat];
-  const sig = ['r', p.name, p.alive ? 1 : 0, p.isSheriff ? 1 : 0, p.lostVote ? 1 : 0, p.role || '',
+  const sig = ['r', I18N.getLocale(), state.roleRevealed, p.englishName || '', p.name, p.alive ? 1 : 0, p.isSheriff ? 1 : 0, p.lostVote ? 1 : 0, info?.id || '',
     votes || 0, ctx.liveSeat === p.seat ? 1 : 0, canPick ? 1 : 0,
     canPick && actionState.target === p.seat ? 1 : 0, taggable ? 1 : 0, sum || '', info ? info.id : ''].join('|');
   if (row.dataset.sig === sig) return;
@@ -4570,15 +4597,15 @@ function patchSeatRow(row, p, i, ctx) {
     }
   }
   const rname = row.querySelector('.row-name');
-  if (rname) rname.textContent = `${p.name}${p.seat === meSeat ? '（你）' : ''}`;
+  if (rname) rname.textContent = `${gamePlayerName(p)}${p.seat === meSeat ? I18N.t('game.youSuffix') : ''}`;
   const rmeta = row.querySelector('.row-meta');
   if (rmeta) {
     const bits = [];
-    if (!p.alive) bits.push('已出局');
-    if (p.isSheriff) bits.push('👑 警长');
-    if (p.lostVote) bits.push('🚫 失去投票权');
+    if (!p.alive) bits.push(I18N.t('game.dead'));
+    if (p.isSheriff) bits.push(I18N.t('game.sheriff'));
+    if (p.lostVote) bits.push(I18N.t('game.lostVote'));
     if (info) bits.push(`${info.emoji} ${info.name}`);
-    if (ctx.liveSeat === p.seat) bits.push('正在行动…');
+    if (ctx.liveSeat === p.seat) bits.push(I18N.t('game.acting'));
     rmeta.textContent = bits.join(' · ');
   }
   const rv = row.querySelector('.votecount');
@@ -4591,9 +4618,9 @@ function patchSeatRow(row, p, i, ctx) {
   const rsum = row.querySelector('.tag-chip');
   if (rsum) {
     rsum.classList.toggle('hidden', !sum);
-    if (sum) { rsum.innerHTML = ico('tag') + escapeHtml(sum); rsum.title = '我的私人笔记摘要（AI 看不到）'; }
+    if (sum) { rsum.innerHTML = ico('tag') + escapeHtml(sum); rsum.title = I18N.t('game.noteSummary'); }
   }
-  row.title = `${p.seat}号 ${p.name}${p.alive ? '' : '（已出局）'}${p.isSheriff ? ' · 警长' : ''}${info ? ` · ${info.name}` : ''}${canPick ? ' · 点击选为目标' : ''}`;
+  row.title = [window.WWGameLocale.seatName(p.seat, p.name, I18N.getLocale(), p.englishName), !p.alive && I18N.t('game.dead'), p.isSheriff && I18N.t('game.sheriff'), info?.name, canPick && I18N.t('game.pickTargetTitle')].filter(Boolean).join(' · ');
 }
 
 /** 桌沿内侧的刻度盘（纯装饰）。
@@ -4640,60 +4667,75 @@ let actionState = { target: null, explode: false, withdraw: false, antidote: fal
 function updateActionbar(v) {
   const hint = $('#pending-hint');
   const box = $('#action-controls');
+  if (v.finished) {
+    box.hidden = false;
+    actionState = { target: null, explode: false, withdraw: false, antidote: false, poison: 0, needTarget: false, candidates: [] };
+    hint.className = 'pending-hint waiting'; hint.textContent = I18N.t('game.finished');
+    const sig = `finished:${v.observation?.epoch || ''}:${I18N.getLocale()}`;
+    if (box.dataset.task === sig) return;
+    box.dataset.task = sig; box.dataset.done = ''; box.innerHTML = '';
+    const b = lb('btn primary', 'game.lobby', 'home'); b.addEventListener('click', backHome); box.appendChild(b);
+    return;
+  }
+  box.hidden = !!v.paused;
+  if (v.paused) {
+    hint.className = 'pending-hint waiting'; hint.textContent = I18N.t('game.pausedHint');
+    actionState.needTarget = false; actionState.candidates = []; return;
+  }
   const p = v.pending;
-  // 每一帧先撤销"可点目标"状态：真正带目标的控件会在 targetPicker 里重新置上。
-  // 不清会导致上一轮的目标（比如"守护 3 号"）残留在这一轮，圆桌上出现一堆不该点亮的虚线环。
-  actionState.needTarget = false;
-  actionState.candidates = [];
+  if (v.me?.role && !state.roleRevealed && !v.finished) {
+    actionState.needTarget = false; actionState.candidates = [];
+    box.innerHTML = ''; box.dataset.task = 'unrevealed';
+    hint.textContent = I18N.t('game.revealAria'); return;
+  }
   if (!p && v.wolfTalk && v.wolfTalk.active) {
+    const pend = freezePending(v, null);
+    actionState.needTarget = false; actionState.candidates = [];
     // 狼队讨论进行中：常驻插话栏（不因轮询重建，保护正在输入的文字）
-    const sig = `wt:${v.wolfTalk.round}/${v.wolfTalk.rounds}`;
+    const sig = `wt:${v.observation?.epoch || ''}:${v.wolfTalk.round}/${v.wolfTalk.rounds}`;
     if (box.dataset.task !== sig) {
       box.dataset.task = sig;
       box.innerHTML = '';
       hint.className = 'pending-hint';
-      hint.textContent = `🌙 狼队频道讨论中（第 ${v.wolfTalk.round}/${v.wolfTalk.rounds} 轮）：你可以随时插话，或给 AI 队友加一轮（立即生效）`;
+      hint.textContent = I18N.t('game.wolfRound', { round: v.wolfTalk.round, total: v.wolfTalk.rounds });
       const ta = el('textarea');
-      ta.placeholder = '插话给狼队队友…（例如：都别空刀，我建议刀 8 号，他像是女巫）';
+      I18N.bind(ta, 'game.interjectPlaceholder', null, 'placeholder');
       ta.style.minHeight = '44px';
       const btnRow = el('div', 'btnrow');
-      const say = el('button', 'btn primary', '插话');
-      say.addEventListener('click', () => wolfTalkAction('say', ta.value.trim(), ta));
-      const extra = el('button', 'btn', `+1 轮（当前 ${v.wolfTalk.rounds} 轮）`);
-      extra.addEventListener('click', () => wolfTalkAction('extra'));
-      const end = el('button', 'btn danger', '结束讨论，开始投刀');
-      end.addEventListener('click', () => wolfTalkAction('end'));
+      const say = lb('btn primary', 'game.interject');
+      say.addEventListener('click', () => wolfTalkAction('say', ta.value.trim(), ta, pend));
+      const extra = lb('btn', 'game.extraRoundTotal', null, { n: v.wolfTalk.rounds });
+      extra.addEventListener('click', () => wolfTalkAction('extra', undefined, undefined, pend));
+      const end = lb('btn danger', 'game.endTalk');
+      end.addEventListener('click', () => wolfTalkAction('end', undefined, undefined, pend));
       btnRow.append(say, extra, end);
       box.append(ta, btnRow);
     } else {
       // 仅刷新按钮上的轮数文案
       const extra = box.querySelector('.btnrow button:nth-child(2)');
-      if (extra) extra.textContent = `+1 轮（当前 ${v.wolfTalk.rounds} 轮）`;
+      if (extra) I18N.bind(extra, 'game.extraRoundTotal', { n: v.wolfTalk.rounds });
     }
     return;
   }
   if (!p) {
-    const finished = v.finished;
+    actionState.needTarget = false; actionState.candidates = [];
     hint.className = 'pending-hint waiting';
-    hint.textContent = finished ? '对局已结束。' : (queuedInterruptText(v) || waitingText(v));
-    box.innerHTML = '';
+    hint.textContent = queuedInterruptText(v) || waitingText(v);
+    const sig = `idle:${v.observation?.epoch || ''}:${v.phase}:${I18N.getLocale()}:${canExplodeNow(v)}:${canDuelNow(v)}`;
+    if (box.dataset.task === sig) return;
+    box.dataset.task = sig; box.innerHTML = '';
     mountExplodeBtn(v, box);
     mountDuelBtn(v, box);
-    if (finished && !box.dataset.done) {
-      box.dataset.done = '1';
-      const b = el('button', 'btn primary', '回到首页');
-      b.addEventListener('click', backHome);
-      box.appendChild(b);
-    }
     return;
   }
   box.dataset.done = '';
   hint.className = 'pending-hint';
-  hint.textContent = '⏳ 轮到你了（无时间限制，想好再发）';
-  if (box.dataset.task === p.task + JSON.stringify(p.candidates || '') + String(p.extra ? p.extra.killTarget : '')) return;
+  hint.textContent = I18N.t('game.taskHint', { task: window.WWGameLocale.task(p.task, null, I18N.getLocale()) });
+  const sig = `${v.observation?.epoch || ''}:${p.pendingId}:${p.task}:${JSON.stringify(p.candidates || '')}:${String(p.extra ? p.extra.killTarget : '')}`;
+  if (box.dataset.task === sig) return;
   actionState = { target: null, explode: false, withdraw: false, antidote: false, poison: 0, needTarget: false, candidates: [] };
   box.innerHTML = '';
-  box.dataset.task = p.task + JSON.stringify(p.candidates || '') + String(p.extra ? p.extra.killTarget : '');
+  box.dataset.task = sig;
   buildActionUI(v, p, box);
   if (p.task !== 'speech') mountExplodeBtn(v, box);
   mountDuelBtn(v, box);
@@ -4704,52 +4746,56 @@ function renderMyRoleCard(v) {
   const box = $('#my-role-card');
   if (!box) return;
   if (!v.me || !v.me.role || v.phase === 'setup') { box.classList.add('hidden'); return; }
-  const sig = `${v.me.role}/${v.me.alive}/${v.me.isSheriff}`;
+  const visible = !!(state.roleRevealed || v.finished);
+  const sig = `${I18N.getLocale()}/${visible ? v.me.role : 'unrevealed'}/${v.me.seat}/${v.me.alive}/${v.me.isSheriff}`;
   if (box.dataset.sig === sig) { box.classList.remove('hidden'); return; }
   box.dataset.sig = sig;
-  const r = roleInfo(v.me.role);
+  const r = visible ? roleInfo(v.me.role) : null;
   box.classList.remove('hidden');
   box.innerHTML = `
     <div class="mrc-art">${roleArtHtml()}</div>
     <div class="mrc-info">
-      <div class="mrc-role" style="color:${r.color}">${r.emoji} ${r.name}</div>
-      <div class="mrc-sub">${v.me.seat}号 · ${v.me.alive ? '存活' : '出局'}${v.me.isSheriff ? ' · 👑警长' : ''}</div>
+      <div class="mrc-role"${r ? ` style="color:${r.color}"` : ''}>${r ? `${r.emoji} ${escapeHtml(r.name)}` : I18N.t('game.hiddenCard')}</div>
+      <div class="mrc-sub">${I18N.t('game.seatOnly', { seat: v.me.seat })} · ${I18N.t(v.me.alive ? 'game.alive' : 'game.dead')}${v.me.isSheriff ? ' · ' + I18N.t('game.sheriff') : ''}</div>
       <div class="btnrow">
-        <button class="btn small ghost" id="mrc-inspect" title="检视卡牌">${ico('inspect')}</button>
-        <button class="btn small ghost" id="mrc-task" title="查看任务">${ico('task')}</button>
-        <button class="btn small ghost" id="mrc-strategy" title="查看策略卡">${ico('strategy')}</button>
+        <button class="btn small ghost" id="mrc-inspect" title="${I18N.t('game.inspectAction')}" aria-label="${I18N.t('game.inspectAction')}">${ico('inspect')}</button>
+        ${visible ? `<button class="btn small ghost" id="mrc-task" title="${I18N.t('game.taskAction')}" aria-label="${I18N.t('game.taskAction')}">${ico('task')}</button>
+        <button class="btn small ghost" id="mrc-strategy" title="${I18N.t('game.strategyAction')}" aria-label="${I18N.t('game.strategyAction')}">${ico('strategy')}</button>` : ''}
       </div>
     </div>`;
-  mountRoleArt(box, v.me.role, window.CardFrame.SIZES.desktop);
-  $('#mrc-inspect').addEventListener('click', () => openInspect(v.me.role));
-  $('#mrc-task').addEventListener('click', () => openMyTask(v));
-  $('#mrc-strategy').addEventListener('click', () => openStrategy(v.me.role));
+  if (visible) mountRoleArt(box, v.me.role, window.CardFrame.SIZES.desktop);
+  else window.CardFrame.mount(box.querySelector('.role-frame-host'), { revealed: false, locale: I18N.getLocale(), width: window.CardFrame.SIZES.desktop });
+  $('#mrc-inspect').addEventListener('click', () => visible ? openInspect(v.me.role) : maybeShowRole(v, true));
+  $('#mrc-task')?.addEventListener('click', () => openMyTask(state.playerView || v));
+  $('#mrc-strategy')?.addEventListener('click', () => openStrategy(v.me.role));
 }
 
 function openMyTask(v) {
-  const me = v.me; const r = roleInfo(me.role);
-  const win = r.team === 'wolf'
-    ? '🐺 狼阵营目标：屠边获胜——把所有神职或所有平民都送出局。'
-    : '🌱 好人阵营目标：放逐场上所有狼人即获胜。';
-  const mates = me.teammates && me.teammates.length ? `<p>🐺 你的狼队队友：${me.teammates.join('、')} 号（夜晚狼队频道可商议）</p>` : '';
+  if (!v.me?.role || (!state.roleRevealed && !v.finished)) { maybeShowRole(v, true); return; }
+  const me = v.me;
   const wrap = el('div');
-  wrap.innerHTML = `<div class="mhead"><h2>${ico('task')} 你的任务</h2></div><div class="mbody">
-    <p><b style="color:${r.color}">${r.emoji} ${r.name}</b> · 你是 ${me.seat} 号（${me.alive ? '存活' : '出局'}${me.isSheriff ? ' · 警长' : ''}）</p>
-    <p>${escapeHtml(r.description)}</p>${mates}
-    <p>${win}</p>
-    <p class="hint">小贴士：点角色卡上的 ${ico('strategy')} 策略 可查看参考打法。</p>
-  </div>`;
+  const head = el('div', 'mhead'); head.appendChild(ln('h2', null, 'game.taskTitle'));
+  const close = lb('btn ghost small', 'common.close', 'close'); close.addEventListener('click', closeModal); head.appendChild(close);
+  const body = el('div', 'mbody');
+  body.appendChild(ln('p', null, 'profile.text', () => ({ text: `${I18N.t('game.seatOnly', { seat: me.seat })} · ${roleInfo(me.role).name} · ${I18N.t(me.alive ? 'game.alive' : 'game.dead')}` })));
+  body.appendChild(ln('p', null, 'profile.text', () => ({ text: roleInfo(me.role).description })));
+  if (me.teammates?.length) body.appendChild(ln('p', null, 'game.teamList', { seats: me.teammates.join(', ') }));
+  body.appendChild(ln('p', null, me.role === 'admirer' ? 'game.winBond' : roleInfo(me.role).team === 'wolf' ? 'game.winWolfSide' : 'game.winGood'));
+  body.appendChild(ln('p', 'hint', 'game.taskTip')); wrap.append(head, body);
   openModal(wrap);
 }
 
 function openStrategy(rid) {
   const list = (state.meta.roleStrategies || {})[rid] || [];
-  const r = roleInfo(rid);
   const wrap = el('div');
-  wrap.innerHTML = `<div class="mhead"><h2>${ico('strategy')} ${r.name} · 策略参考</h2></div><div class="mbody">
-    <p class="hint">以下打法供参考，可灵活应变，不必照搬。</p>
-    ${list.map((t) => `<p><b>【${t.name}】</b>${escapeHtml(t.text)}</p>`).join('') || '<p>暂无策略卡。</p>'}
-  </div>`;
+  const head = el('div', 'mhead'); head.appendChild(ln('h2', null, 'game.strategyTitle', () => ({ role: roleInfo(rid).name })));
+  const close = lb('btn ghost small', 'common.close', 'close'); close.addEventListener('click', closeModal); head.appendChild(close);
+  const body = el('div', 'mbody'); body.appendChild(ln('p', 'hint', 'game.strategyIntro'));
+  for (const item of list) {
+    const part = el('p'); part.appendChild(ln('b', null, 'profile.text', () => ({ text: window.WWContentLocale.strategy(item, I18N.getLocale()).name })));
+    part.appendChild(ln('span', null, 'profile.text', () => ({ text: ' · ' + window.WWContentLocale.strategy(item, I18N.getLocale()).text }))); body.appendChild(part);
+  }
+  if (!list.length) body.appendChild(ln('p', null, 'game.strategyEmpty')); wrap.append(head, body);
   openModal(wrap);
 }
 
@@ -4763,27 +4809,28 @@ function canDuelNow(v) {
 /** 已排队未生效的打断请求提示（优先级高于普通等待文案，防误以为没提交上/卡死） */
 function queuedInterruptText(v) {
   const q = v && v.queued;
-  if (q && q.explode) return `🔮 自爆已就绪：当前发言结束后立即生效${q.explode.target ? `（带走 ${q.explode.target} 号）` : ''}…`;
-  if (q && q.duel) return `⚔️ 决斗已就绪：当前发言结束后立即生效（指定 ${q.duel.target} 号）…`;
+  if (q?.explode) return I18N.t('game.explodeQueued', { target: q.explode.target ? I18N.t('game.explodeTarget', { seat: q.explode.target }) : '' });
+  if (q?.duel) return I18N.t('game.duelQueued') + ` (${q.duel.target})`;
   return null;
 }
 
-async function confirmDuel(v) {
+async function confirmDuel(v, pend) {
   const aliveSeats = v.players.filter((p) => p.alive && p.seat !== v.me.seat).map((p) => p.seat);
-  const t = Number(window.prompt('⚔️ 骑士决斗：指定一名玩家——他是狼人则出局入夜，是好人则你以死谢罪。请输入座位号：' + aliveSeats.join('、')));
+  const t = Number(window.prompt(I18N.t('game.duelPrompt', { seats: aliveSeats.join(', ') })));
   if (!aliveSeats.includes(t)) return;
-  if (!window.confirm(`确定决斗 ${t} 号吗？`)) return;
+  if (!window.confirm(I18N.t('game.duelConfirm', { seat: t }))) return;
   try {
-    await api('POST', `/api/games/${state.game.gameId}/duel`, { token: state.game.playerToken, target: t });
-    setHint('⚔️ 决斗请求已提交，将在当前发言结束后的间隙生效…', 'ok');
-  } catch (e) { setHint(`✗ ${e.message}`, 'err'); }
+    await submitAuxiliaryAction(pend, 'duel', { target: t });
+    if (state.view?.finished || !getGameViewSync().current(pend?.viewTicket)) return;
+    setHint(I18N.t('game.duelQueued'), 'ok');
+  } catch (e) { await afterActionFailure(e, pend); }
 }
 
 function mountDuelBtn(v, box) {
   if (!canDuelNow(v) || box.querySelector('.duel-now-btn')) return;
-  const b = el('button', 'btn danger duel-now-btn', icoLabel('duel', '随时决斗'));
-  b.title = '骑士白天随时可决斗：决中狼人入夜，决错以死谢罪';
-  b.addEventListener('click', () => confirmDuel(v));
+  const b = lb('btn danger duel-now-btn', 'game.duel', 'duel');
+  const pend = freezePending(v, null);
+  b.addEventListener('click', () => confirmDuel(v, pend));
   box.appendChild(b);
 }
 
@@ -4795,47 +4842,39 @@ function canExplodeNow(v) {
     && ['speech', 'vote', 'pk'].includes(v.phase) && r && r.selfExplode); // 白天任意时刻，警长竞选不可
 }
 
-async function confirmExplode(v) {
-  const g = state.game;
+async function confirmExplode(v, pend) {
   let target = 0;
   if (v.me.role === 'whitewolfking') {
     const aliveSeats = v.players.filter((p) => p.alive && p.seat !== v.me.seat).map((p) => p.seat);
-    const t = Number(window.prompt('白狼王自爆将带走一名玩家。请输入座位号：' + aliveSeats.join('、')));
+    const t = Number(window.prompt(I18N.t('game.explodePrompt', { seats: aliveSeats.join(', ') })));
     if (!aliveSeats.includes(t)) return;
     target = t;
-  } else if (!window.confirm('确定随时自爆？将公开狼人身份并立即进入黑夜（在当前发言结束后的间隙生效）。')) return;
+  } else if (!window.confirm(I18N.t('game.explodeConfirm'))) return;
   try {
-    await api('POST', `/api/games/${g.gameId}/explode`, { token: g.playerToken, target });
-    setHint('🔮 自爆请求已提交，将在当前发言结束后的间隙生效…', 'ok');
-  } catch (e) { setHint('✗ ' + e.message, 'err'); }
+    await submitAuxiliaryAction(pend, 'explode', { target });
+    if (state.view?.finished || !getGameViewSync().current(pend?.viewTicket)) return;
+    setHint(I18N.t('game.explodeQueued', { target: target ? I18N.t('game.explodeTarget', { seat: target }) : '' }), 'ok');
+  } catch (e) { await afterActionFailure(e, pend); }
 }
 
 function mountExplodeBtn(v, box) {
   if (!canExplodeNow(v) || box.querySelector('.explode-now-btn')) return;
-  const b = el('button', 'btn danger explode-now-btn', icoLabel('explode', '随时自爆'));
-  b.title = '狼人白天随时可自爆：公开身份、立即天黑';
-  b.addEventListener('click', () => confirmExplode(v));
+  const b = lb('btn danger explode-now-btn', 'game.explode', 'explode');
+  const pend = freezePending(v, null);
+  b.addEventListener('click', () => confirmExplode(v, pend));
   box.appendChild(b);
 }
 
 function waitingText(v) {
-  if (v.phase === 'night' && state.lastNightStep) {
-    return `🌙 夜晚 · ${state.lastNightStep.label}（${state.lastNightStep.index}/${state.lastNightStep.total}）—— AI 们正在行动…`;
-  }
-  switch (v.phase) {
-    case 'night': return '🌙 夜晚进行中，AI 们正在行动…';
-    case 'sheriff': return '🎩 警长竞选进行中…';
-    case 'speech': return '💬 白天发言进行中…';
-    case 'vote': case 'pk': return '🗳 投票进行中…';
-    case 'dawn': return '🌅 天亮结算中…';
-    default: return '等待游戏推进…';
-  }
+  if (v.phase === 'night') return I18N.t('game.waitNight');
+  if (v.phase === 'speech') return I18N.t('game.waitSpeech');
+  return I18N.t('game.waitPhase', { phase: window.WWContentLocale.phase(v.phase, PHASE_LABEL, I18N.getLocale()) });
 }
 
 function chipSeat(seat, extraCls) {
-  const nm = state.seatNames[seat] || '';
-  const label = nm && nm !== `${seat}号` ? `${seat}<small>${escapeHtml(nm)}</small>` : `${seat}号`;
-  const c = el('button', `chip ${extraCls || ''}`, label);
+  const p = state.view?.players?.find(p => p.seat === Number(seat));
+  const c = elText('button', `chip ${extraCls || ''}`, seat);
+  c.appendChild(ln('small', null, 'profile.text', () => ({ text: gamePlayerName(p || { seat, name: state.seatNames[seat] }) })));
   c.dataset.seat = seat;
   c.addEventListener('click', () => {
     actionState.target = seat;
@@ -4851,7 +4890,10 @@ function targetPicker(candidates, opts = {}) {
   wrap.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
   for (const s of candidates || []) wrap.appendChild(chipSeat(s));
   if (opts.noneLabel) {
-    const none = el('button', 'chip', opts.noneLabel);
+    const none = el('button', 'chip');
+    none.dataset.seat = '0';
+    if (typeof opts.noneLabel === 'function') I18N.bind(none, 'profile.text', () => ({ text: opts.noneLabel() }));
+    else none.textContent = opts.noneLabel;
     none.addEventListener('click', () => {
       actionState.target = 0;
       [...wrap.children].forEach((x) => x.classList.remove('sel'));
@@ -4881,9 +4923,7 @@ function pickedTarget(label, noneLabel) {
   // 是同一个值，判空只能写 null/undefined —— 那条分支在真实操作里永远不会命中（FIX-15 的根因）。
   // 现在初值是 null，"没选"（null）与"显式放弃"（0）真正分开了。
   if (actionState.target === null || actionState.target === undefined) {
-    throw new Error(noneLabel
-      ? `请先点一个座位选出${label || '目标'}（想放弃这次操作就点「${noneLabel}」）`
-      : `请先点一个座位选出${label || '目标'}`);
+    throw new Error(I18N.t(noneLabel ? 'game.pickOrNone' : 'game.pickNeeded', { target: label || I18N.t('game.pickTargetTitle'), none: noneLabel }));
   }
   return actionState.target;
 }
@@ -4910,6 +4950,8 @@ function freezePending(v, p) {
     // 非等待态（未开局/未轮到你/已结束）本来就没有 pending ⇒ null，服务端对这类调用的行为逐字不变
     pendingId: (p && p.pendingId != null) ? p.pendingId : null,
     task: (p && p.task) || null,
+    viewEpoch: v?.observation?.epoch || null,
+    viewTicket: Object.freeze({ ...getGameViewSync().capture(), viewEpoch: v?.observation?.epoch || null }),
   });
 }
 
@@ -4918,10 +4960,28 @@ function freezePending(v, p) {
  * 凭据用调用方传入的**冻结快照**，函数内不读 state.game —— 不读就不可能读到"最新任务"的 ID。
  */
 async function submitHumanAction(pend, payload) {
+  if (state.view?.finished) throw Object.assign(new Error('SESSION_FINISHED'), { errorCode: 'SESSION_FINISHED', local: true });
   const body = { token: (pend && pend.token) || state.game.playerToken, payload };
   if (pend && pend.pendingId != null) body.pendingId = pend.pendingId; // 顶层为主（服务端顶层优先）
   const gid = (pend && pend.gameId) || (state.game && state.game.gameId);
-  return api('POST', `/api/games/${gid}/action`, body);
+  state.actionSubmitting = (state.actionSubmitting || 0) + 1;
+  try { return await getGameViewSync().action(pend?.viewTicket, () => api('POST', `/api/games/${gid}/action`, body)); }
+  finally {
+    state.actionSubmitting--;
+    if (!state.actionSubmitting && state.gameLanguageRefreshPending) relocalizeActionbar();
+  }
+}
+function actionPanelCurrent(pend) {
+  return !state.view?.finished && getGameViewSync().current(pend?.viewTicket) && state.view?.pending?.pendingId === pend?.pendingId
+    && state.view?.pending?.task === pend?.task && (state.view?.observation?.epoch || null) === pend?.viewEpoch;
+}
+function submitAuxiliaryAction(pend, path, payload) {
+  if (state.view?.finished) return Promise.reject(Object.assign(new Error('SESSION_FINISHED'), { errorCode: 'SESSION_FINISHED', local: true }));
+  state.actionSubmitting = (state.actionSubmitting || 0) + 1;
+  return getGameViewSync().action(pend?.viewTicket, () => api('POST', `/api/games/${pend.gameId}/${path}`, { token: pend.token, ...payload })).finally(() => {
+    state.actionSubmitting--;
+    if (!state.actionSubmitting && state.gameLanguageRefreshPending) relocalizeActionbar();
+  });
 }
 
 /** 失败瞬间抓草稿（已选目标 + 输入文本）；只在任务未变时才会被放回 */
@@ -4941,22 +5001,27 @@ function restoreDraft(d) {
  * 错误照样显示给用户，只是额外补上"已按真实状态刷新任务"。
  */
 async function afterActionFailure(e, pend) {
+  const sync = getGameViewSync();
+  if (state.view?.finished || !sync.current(pend?.viewTicket)) return;
+  if (e?.local) { setHint(I18N.errorMessage(e, 0), 'err'); return; }
   const status = e && e.status;
   const conflict = status === 409;      // 过期/已被处理/缺 ID
-  const unknown = !status;              // 网络结果不明
-  if (!conflict && !unknown) { setHint(`✗ ${e.message}`, 'err'); return; }
+  const unknown = !status || status >= 500; // 网络/服务端结果不明
+  if (!conflict && !unknown) { setHint(`✗ ${I18N.errorMessage(e, status)}`, 'err'); return; }
   const draft = captureDraft();
-  await poll().catch(() => {});         // 先同步真实状态，再谈重试（不盲目重发）
+  const refreshed = await poll({ fresh: true });
+  if (state.view?.finished || !sync.current(pend.viewTicket)) return;
   // 只有当服务端仍停在**同一个任务**上时才放回草稿；任务变了就丢弃，绝不跨任务复用答案
   const nowTask = (state.view && state.view.pending && state.view.pending.task) || null;
-  if (nowTask && pend && nowTask === pend.task) restoreDraft(draft);
-  setHint(conflict
-    ? `✗ ${e.message}（已刷新当前任务${nowTask && pend && nowTask === pend.task ? '，你的输入已保留' : ''}；请确认后重新提交）`
-    : `✗ ${(e && e.message) || '网络异常'}（网络结果不明，已同步最新状态，请确认后再提交）`, 'err');
+  const same = !!(refreshed.ok && nowTask && nowTask === pend.task && state.view.pending.pendingId === pend.pendingId);
+  if (same) restoreDraft(draft);
+  setHint(`✗ ${I18N.errorMessage(e, status)} ${I18N.t(!refreshed.ok ? 'game.actionUnverified' : conflict ? 'game.actionConflict' : 'game.actionUnknown',
+    { kept: same ? I18N.t('game.inputKept') : '' })}`, 'err');
 }
 
 function confirmBtn(text, buildPayload, pend) {
-  const b = el('button', 'btn primary', text || '确认');
+  const b = el('button', 'btn primary', typeof text === 'function' ? null : text || I18N.t('game.confirm'));
+  if (typeof text === 'function') I18N.bind(b, 'profile.text', () => ({ text: text() }));
   b.addEventListener('click', async () => {
     if (b.disabled) return; // 双击只产生一次业务提交
     let payload;
@@ -4969,9 +5034,10 @@ function confirmBtn(text, buildPayload, pend) {
     b.disabled = true; // 处理中：按钮禁用但宽度不变（.btn 保持 min-width/min-height）
     try {
       await submitHumanAction(pend, payload);
+      if (!actionPanelCurrent(pend)) return;
       $('#action-controls').innerHTML = '';
       $('#action-controls').dataset.task = '';
-      setHint('已提交 ✓', 'ok');
+      setHint(I18N.t('game.sent'), 'ok');
     } catch (e) {
       b.disabled = false; // 失败：恢复可点（草稿由 afterActionFailure 保留/放回）
       await afterActionFailure(e, pend);
@@ -4982,7 +5048,13 @@ function confirmBtn(text, buildPayload, pend) {
 
 function speechArea(placeholder) {
   const ta = el('textarea');
-  ta.placeholder = placeholder || '输入你的发言…（无时间限制）';
+  if (typeof placeholder === 'function') {
+    I18N.bind(ta, 'profile.text', () => ({ text: placeholder() }), 'placeholder');
+    I18N.bind(ta, 'profile.text', () => ({ text: placeholder() }), 'aria-label');
+  } else {
+    I18N.bind(ta, 'game.speechPlaceholder', null, 'placeholder');
+    I18N.bind(ta, 'game.speechPlaceholder', null, 'aria-label');
+  }
   return ta;
 }
 
@@ -4992,17 +5064,18 @@ function buildActionUI(v, p, box) {
   const pend = freezePending(v, p);
   const confirm = (text, buildPayload) => confirmBtn(text, buildPayload, pend);
   const simple = (payload, btn) => submitSimple(payload, btn, pend);
+  $('#pending-hint').textContent = I18N.t('game.taskHint', { task: window.WWGameLocale.task(p.task, null, I18N.getLocale()) });
+  const labels = () => window.WWGameLocale.targets(p.task, null, I18N.getLocale());
   switch (p.task) {
     case 'speech':
     case 'pk_speech':
     case 'lastwords':
     case 'sheriff_speech': {
-      const labels = { speech: '轮到你发言', pk_speech: '平票 PK 发言', lastwords: '请留遗言', sheriff_speech: '警长竞选演讲' };
-      $('#pending-hint').textContent = `⏳ ${labels[p.task]}（无时间限制）`;
-      const ta = speechArea();
+      const ta = speechArea(() => I18N.t(p.task === 'lastwords' ? 'game.lastwordsPlaceholder' : 'game.speechPlaceholder'));
       box.appendChild(ta);
       if (p.canExplode) {
-        const ex = el('label', 'checkline', '<input type="checkbox"> 自爆（公开狼身份，立即天黑）');
+        const ex = el('label', 'checkline', '<input type="checkbox" data-action="explode">');
+        ex.appendChild(ln('span', null, 'game.explodeCheck'));
         const cb = ex.querySelector('input');
         let targetPick = null;
         cb.addEventListener('change', () => {
@@ -5015,17 +5088,18 @@ function buildActionUI(v, p, box) {
         box.appendChild(ex);
       }
       if (p.canWithdraw) {
-        const wd = el('label', 'checkline', '<input type="checkbox"> 退水（退出竞选）');
+        const wd = el('label', 'checkline', '<input type="checkbox" data-action="withdraw">');
+        wd.appendChild(ln('span', null, 'game.withdrawCheck'));
         wd.querySelector('input').addEventListener('change', (e) => { actionState.withdraw = e.target.checked; });
         box.appendChild(wd);
       }
       const btnRow = el('div', 'btnrow');
-      const send = confirm(p.task === 'lastwords' ? '留下遗言' : '发送发言', () => {
+      const send = confirm(() => I18N.t(p.task === 'lastwords' ? 'game.lastwords' : 'game.send'), () => {
         const payload = { text: ta.value.trim() };
         if (p.canExplode && actionState.explode) {
           payload.explode = true;
-          // FIX-15：target 初值已改为 null，白狼王自爆这里要显式落成 0（与改动前发给服务端的字节一致）
-          if (me.role === 'whitewolfking') payload.target = Number(actionState.target) || 0;
+          // 白狼王带人必须显式选择目标，不把未选择误提交为 0。
+          if (me.role === 'whitewolfking') payload.target = pickedTarget(I18N.t('game.targetExplode'));
         }
         if (p.task === 'sheriff_speech') payload.withdraw = actionState.withdraw;
         return payload;
@@ -5035,72 +5109,64 @@ function buildActionUI(v, p, box) {
       break;
     }
     case 'wolf_propose': {
-      $('#pending-hint').textContent = '⏳ 狼队频道：表态今晚刀谁（仅狼队可见）';
-      const ta = speechArea('简短表态，如：刀 5 号，他发言太差…');
+      const ta = speechArea(() => I18N.t('game.interjectPlaceholder'));
       box.appendChild(ta);
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('发送', () => ({ text: ta.value.trim() })));
+      btnRow.appendChild(confirm(() => I18N.t('game.send'), () => ({ text: ta.value.trim() })));
       box.appendChild(btnRow);
       break;
     }
     case 'wolf_say': {
       // 按序轮到玩家的发言轮：可发言，可跳过
-      $('#pending-hint').textContent = '⏳ 狼队讨论·轮到你发言（可以选择不发言，无时间限制）';
-      const ta = speechArea('轮到你了：表态/带节奏/统一刀口…（留空或点跳过=不发话）');
+      const ta = speechArea(() => I18N.t('game.interjectPlaceholder'));
       box.appendChild(ta);
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('发言', () => ({ text: ta.value.trim() })));
-      const skip = el('button', 'btn', '跳过本轮');
+      btnRow.appendChild(confirm(() => I18N.t('game.send'), () => ({ text: ta.value.trim() })));
+      const skip = lb('btn', 'game.skipRound');
       skip.addEventListener('click', () => simple({ text: '' }, skip));
       btnRow.appendChild(skip);
       box.appendChild(btnRow);
       break;
     }
     case 'night_guard': {
-      $('#pending-hint').textContent = '⏳ 守卫行动：选择今晚守护对象';
-      box.appendChild(targetPicker(p.candidates, { noneLabel: '空守' }));
+      box.appendChild(targetPicker(p.candidates, { noneLabel: () => labels()[1] }));
       const btnRow = el('div', 'btnrow');
       // FIX-15：这里原来直接提交 actionState.target —— 没选目标时静默变成"空守"（玩家以为守了谁）。
       // 现在未选目标给可读提示；显式点「空守」照旧提交 0。
-      btnRow.appendChild(confirm('确认守护', () => ({ target: pickedTarget('守护对象', '空守') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2], labels()[1]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'night_dream': {
-      $('#pending-hint').textContent = '⏳ 摄梦人：选择今晚的摄梦对象（梦游者当夜免疫刀/毒；连摄两晚同一人则其死亡）';
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('确认摄梦', () => ({ target: pickedTarget('摄梦对象') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'wolfbeauty_charm': {
-      $('#pending-hint').textContent = '⏳ 狼美人：选择今晚的魅惑对象（你出局时他殉情，骑士决斗除外）';
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('确认魅惑', () => ({ target: pickedTarget('魅惑对象') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'crow_curse': {
-      $('#pending-hint').textContent = '⏳ 乌鸦：选择今晚的诅咒对象（明日放逐投票他+0.5票）';
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('确认诅咒', () => ({ target: pickedTarget('诅咒对象') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'admirer_crush': {
-      $('#pending-hint').textContent = '⏳ 暗恋者：暗选你的暗恋对象（胜负阵营与他终身绑定，对方不知情）';
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('确认心动', () => ({ target: pickedTarget('暗恋对象') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'wolf_kill': {
-      $('#pending-hint').textContent = '⏳ 狼队投票：选择今晚的刀口';
-      box.appendChild(targetPicker(p.candidates, { noneLabel: p.allowNone ? '空刀' : null }));
+      box.appendChild(targetPicker(p.candidates, { noneLabel: p.allowNone ? () => labels()[1] : null }));
       const btnRow = el('div', 'btnrow');
       // F5 修复（P4 实测缺口）：allowNone 时原先直接提交 actionState.target，
       // 于是"什么都没选"（null/undefined）与"显式点空刀"（0）无法区分 ——
@@ -5108,110 +5174,93 @@ function buildActionUI(v, p, box) {
       // 现在：未选目标 → 抛出可读提示（由 confirmBtn 的 catch 显示到 #pending-hint）；
       //       显式空刀（0）与正常目标照旧提交，空刀按钮的行为完全不变。
       // FIX-15：这条判断收进 pickedTarget()，与空守（night_guard）/不开枪（shoot）走同一份逻辑。
-      btnRow.appendChild(confirm('投刀', () => ({ target: pickedTarget('刀口', p.allowNone ? '空刀' : null) })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2], p.allowNone ? labels()[1] : null) })));
       box.appendChild(btnRow);
       break;
     }
     case 'seer_check': {
-      $('#pending-hint').textContent = '⏳ 预言家：选择今晚查验对象';
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('查验', () => ({ target: pickedTarget('查验对象') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
       box.appendChild(btnRow);
       break;
     }
     case 'witch': {
       const ex = p.extra || {};
-      $('#pending-hint').textContent = `⏳ 女巫用药（每晚限一瓶）`;
+      $('#pending-hint').textContent = I18N.t('game.witchHint');
       if (ex.canAntidote) {
-        const saveBtn = el('button', 'btn', icoLabel('antidote', `用解药救 ${ex.killTarget} 号`));
-        saveBtn.addEventListener('click', async () => {
-          try {
-            await submitHumanAction(pend, { antidote: true, poison: 0 });
-            $('#action-controls').innerHTML = ''; $('#action-controls').dataset.task = '';
-          } catch (e) { await afterActionFailure(e, pend); }
-        });
+        const saveBtn = lb('btn', 'game.antidoteAction', 'antidote', { seat: ex.killTarget });
+        saveBtn.addEventListener('click', () => simple({ antidote: true, poison: 0 }, saveBtn));
         box.appendChild(saveBtn);
       }
       if (ex.canPoison) {
-        box.appendChild(el('span', 'hint', '或选择毒杀：'));
+        box.appendChild(ln('span', 'hint', 'game.poisonChoice'));
         box.appendChild(targetPicker(v.players.filter((x) => x.alive).map((x) => x.seat)));
         const btnRow = el('div', 'btnrow');
-        btnRow.appendChild(confirm(icoLabel('poison', '使用毒药'), () => ({ antidote: false, poison: Number(actionState.target) || 0 }))); // FIX-15：null→0，与改动前一致
+        btnRow.appendChild(confirm(() => I18N.t('game.poisonAction'), () => ({ antidote: false, poison: pickedTarget(I18N.t('game.targetPoison')) })));
         box.appendChild(btnRow);
       }
-      const skip = el('button', 'btn ghost', '空过（都不用）');
-      skip.addEventListener('click', async () => {
-        try {
-          await submitHumanAction(pend, { antidote: false, poison: 0 });
-          $('#action-controls').innerHTML = ''; $('#action-controls').dataset.task = '';
-        } catch (e) { await afterActionFailure(e, pend); }
-      });
+      const skip = lb('btn ghost', 'game.noPotions');
+      skip.addEventListener('click', () => simple({ antidote: false, poison: 0 }, skip));
       box.appendChild(skip);
       break;
     }
     case 'sheriff_run': {
-      $('#pending-hint').textContent = '⏳ 警长竞选：是否上警？';
-      const run = el('button', 'btn primary', icoLabel('sheriff', '上警'));
-      const norun = el('button', 'btn', '不上警');
+      const run = lb('btn primary', 'game.runAction', 'sheriff');
+      const norun = lb('btn', 'game.noRun');
       run.addEventListener('click', () => simple({ run: true }, run));
       norun.addEventListener('click', () => simple({ run: false }, norun));
       box.append(run, norun);
       break;
     }
     case 'direction': {
-      $('#pending-hint').textContent = '⏳ 警长：决定今天发言方向';
-      const cw = el('button', 'btn primary', '顺时针');
-      const ccw = el('button', 'btn', '逆时针');
+      const cw = lb('btn primary', 'game.clockwise');
+      const ccw = lb('btn', 'game.counterclockwise');
       cw.addEventListener('click', () => simple({ direction: 'cw' }, cw));
       ccw.addEventListener('click', () => simple({ direction: 'ccw' }, ccw));
       box.append(cw, ccw);
       break;
     }
     case 'badge_pass': {
-      $('#pending-hint').textContent = '⏳ 警长离场：移交警徽或撕毁';
       box.appendChild(targetPicker(v.players.filter((x) => x.alive).map((x) => x.seat)));
       const btnRow = el('div', 'btnrow');
-      btnRow.appendChild(confirm('移交给该玩家', () => ({ target: pickedTarget('接任警长') })));
-      const tear = el('button', 'btn danger', '撕毁警徽');
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
+      const tear = lb('btn danger', 'game.discardBadge');
       tear.addEventListener('click', () => simple({ target: 0 }, tear));
       btnRow.appendChild(tear);
       box.appendChild(btnRow);
       break;
     }
     case 'vote': case 'pk_vote': case 'sheriff_vote': {
-      const labels = { vote: '放逐投票', pk_vote: 'PK 投票（限投 PK 者）', sheriff_vote: '警长竞选投票' };
-      $('#pending-hint').textContent = `⏳ ${labels[p.task]}（互相保密）`;
-      box.appendChild(targetPicker(p.candidates, { noneLabel: p.allowNone ? '弃票' : null }));
+      box.appendChild(targetPicker(p.candidates, { noneLabel: p.allowNone ? () => labels()[1] : null }));
       const btnRow = el('div', 'btnrow');
       // FIX-15：投票同样不许静默弃票 —— 没选目标就给可读提示，想弃票请点「弃票」
       // （引擎对 vote/pk_vote/sheriff_vote 一律 allowNone:true，所以以前这条分支必然是"静默按 0 提交"）。
-      btnRow.appendChild(confirm('投票', () => ({ target: pickedTarget('投票对象', p.allowNone ? '弃票' : null) })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2], p.allowNone ? labels()[1] : null) })));
       box.appendChild(btnRow);
       break;
     }
     case 'shoot': {
-      $('#pending-hint').textContent = '⏳ 开枪技能：选择带走目标';
-      box.appendChild(targetPicker(v.players.filter((x) => x.alive).map((x) => x.seat), { noneLabel: '不开枪' }));
+      box.appendChild(targetPicker(v.players.filter((x) => x.alive).map((x) => x.seat), { noneLabel: () => labels()[1] }));
       const btnRow = el('div', 'btnrow');
       // FIX-15：同 night_guard —— 没选目标不再静默变成"不开枪"；显式点「不开枪」照旧提交 0。
-      btnRow.appendChild(confirm('开枪', () => ({ target: pickedTarget('开枪目标', '不开枪') })));
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2], labels()[1]) })));
       box.appendChild(btnRow);
       break;
     }
     default:
-      box.appendChild(el('span', 'hint', `未知任务：${p.task}`));
+      box.appendChild(ln('span', 'hint', 'game.unsupportedTask'));
   }
 }
 
-async function wolfTalkAction(kind, text, ta) {
+async function wolfTalkAction(kind, text, ta, pend) {
   try {
-    if (kind === 'say' && !text) { setHint('✗ 插话内容不能为空', 'err'); return; }
-    const r = await api('POST', `/api/games/${state.game.gameId}/wolftalk`, { token: state.game.playerToken, kind, text });
-    if (kind === 'say' && ta) ta.value = '';
-    setHint(kind === 'say' ? '已发送 ✓'
-      : kind === 'extra' ? `已追加，当前 ${r.wolfTalk.rounds} 轮 ✓` : '已通知结束讨论 ✓', 'ok');
-  } catch (e) { setHint(`✗ ${e.message}`, 'err'); }
+    if (kind === 'say' && !text) { setHint('✗ ' + I18N.t('game.interjectEmpty'), 'err'); return; }
+    await submitAuxiliaryAction(pend, 'wolftalk', { kind, text });
+    if (state.view?.finished || !getGameViewSync().current(pend?.viewTicket)) return;
+    if (kind === 'say' && ta && ta.value.trim() === text) ta.value = '';
+    setHint(I18N.t('game.sent'), 'ok');
+  } catch (e) { await afterActionFailure(e, pend); }
 }
 
 async function submitSimple(payload, btn, pend) {
@@ -5219,8 +5268,9 @@ async function submitSimple(payload, btn, pend) {
   if (btn) btn.disabled = true;
   try {
     await submitHumanAction(pend, payload);
+    if (!actionPanelCurrent(pend)) return;
     $('#action-controls').innerHTML = ''; $('#action-controls').dataset.task = '';
-    setHint('已提交 ✓', 'ok');
+    setHint(I18N.t('game.sent'), 'ok');
   } catch (e) {
     if (btn) btn.disabled = false;
     await afterActionFailure(e, pend);
@@ -5229,9 +5279,8 @@ async function submitSimple(payload, btn, pend) {
 
 // ---------------- 身份翻牌 ----------------
 let roleRevealController = null;
-function maybeShowRole(v) {
-  if (state.roleShown || !v.me || !v.me.role || v.finished || v.phase === 'setup') return; // 已结束的对局直接看结算，不再播翻牌
-  if (v.day === 0 && !v.events.length) return;
+function maybeShowRole(v, reopen = false) {
+  if (!v.me?.role || v.phase === 'setup' || (!reopen && (state.roleShown || v.finished || v.day === 0 && !v.events.length))) return;
   state.roleShown = true;
   const overlay = $('#role-overlay');
   roleRevealController = window.WWPresentation.roleReveal({
@@ -5241,11 +5290,12 @@ function maybeShowRole(v) {
     renderCaption(caption) {
       const r = roleInfo(v.me.role);
       caption.innerHTML = `<div class="r-desc">${escapeHtml(r.short)}</div>
-        ${v.me.teammates?.length ? `<div class="r-desc tm">狼队：${v.me.teammates.map(escapeHtml).join('、')} 号</div>` : ''}`;
+        ${v.me.teammates?.length ? `<div class="r-desc tm">${escapeHtml(I18N.t('game.teamList', { seats: v.me.teammates.join(', ') }))}</div>` : ''}`;
     },
-    onReveal() { state.roleRevealed = true; },
+    onReveal() { state.roleRevealed = true; rerenderGameFlow(); scheduleGameRender(); },
     onDone() { roleRevealController.cancel(); overlay.classList.add('hidden'); syncModalLayerState(); $('#btn-gear').focus({ preventScroll: true }); },
     onInspect() { openInspect(v.me.role); },
+    initiallyRevealed: reopen && (state.roleRevealed || v.finished),
   });
   syncModalLayerState();
 }
@@ -5257,8 +5307,10 @@ function maybeShowRole(v) {
  * 关闭后焦点回到打开弹窗的来源元素。openModal/closeModal 成对使用，页面里
  * 不再直接 `modal-root.innerHTML = ''`（那会丢掉焦点归还）。
  */
-function openModal(inner, { onDismiss } = {}) {
+function openModal(inner, { onDismiss, onTeardown } = {}) {
   const root = $('#modal-root');
+  state.modalTeardown?.();
+  state.modalTeardown = onTeardown || null;
   // M2-d §5.2：全页只允许一个最上层模态（下面这行会清空 modal-root），所以任何一次
   // openModal 都意味着"上一个弹层已被销毁"——它的 dirty() 引用必须一起失效，
   // 否则切档守卫会拿着一个已经不存在于页面上的表单，一直弹"有未保存内容"。
@@ -5331,6 +5383,8 @@ new MutationObserver(syncModalLayerState).observe(document.getElementById('role-
 /** 关闭最上层模态并把焦点还给来源。链式打开下一个弹窗时来源保持不变。 */
 function closeModal() {
   const root = $('#modal-root');
+  state.modalTeardown?.();
+  state.modalTeardown = null;
   if (root) root.innerHTML = ''; // 遮罩与内容都在这一层里：一起清掉，不留只挡住画面的空遮罩
   state.modalDismiss = null;
   // M2-d §5.2：弹层关掉了 ⇒ 它登记的 dirty() 一并失效（切档守卫不该再看到"有草稿"）
@@ -5353,7 +5407,7 @@ function closeModal() {
  * 优先级按 z-index 从高到低：检视大卡(100) → 弹窗(75/76) → 笔记抽屉。
  * ⚠ 身份翻牌浮层（#role-overlay，80）**有意不在关闭之列**：它是"确认看到自己身份"的必经步骤，
  * 允许 Esc 跳过会让玩家没看到身份就被推进对局；它只由「我记住了，开始游戏」关闭。
- * 上帝面板（#god-drawer）同理不关：语义是"关面板 = 退上帝视角"，保持原入口操作。
+ * 上帝工具先收起，不退出当前视角；退出视角必须使用明确标注的按钮。
  */
 window.__wwEscClose = () => {
   const stage = document.querySelector('.inspect-stage');
@@ -5363,6 +5417,7 @@ window.__wwEscClose = () => {
   const notes = $('#notes-drawer');
   if (notes && !notes.classList.contains('hidden') && !notesDocked()) { toggleNotesDrawer(); return true; }
   if ($('#screen-game').classList.contains('seats-open')) { $('#btn-seats-close').click(); return true; }
+  if (state.godToolsOpen) { setGodToolsOpen(false); return true; }
   return false;
 };
 
@@ -5374,24 +5429,37 @@ function isComposing(e) { return !!(e.isComposing || e.keyCode === 229); }
  * 规则书：正文来自 web/rulebook.js（与手机端同一份内容与渲染器）。
  * 桌面端额外保留两个标签：角色图鉴（可视化卡牌）与本局生效的规则开关。
  */
+let desktopRuleReference = null;
+document.addEventListener('ww:languagechange', () => {
+  if (!desktopRuleReference?.body.isConnected) { desktopRuleReference = null; return; }
+  if (desktopRuleReference.index !== 0) {
+    const scroll = desktopRuleReference.body.scrollTop;
+    desktopRuleReference.paint(); desktopRuleReference.body.scrollTop = scroll;
+  }
+});
 function openRulebook() {
   const wrap = el('div');
-  const head = el('div', 'mhead', `<h2>${ico('rulebook')} 规则书</h2>`);
+  const head = el('div', 'mhead'); const title = el('h2'); I18N.bind(title, 'reference.title'); head.appendChild(title);
   const close = el('button', 'btn ghost small', '✕');
+  I18N.bind(close, 'common.close', null, 'aria-label');
   close.addEventListener('click', () => { closeModal(); });
   head.appendChild(close);
   const tabs = el('div', 'tabs');
   const body = el('div', 'mbody');
   const tabDefs = [
-    ['规则书', renderBookTab],
-    ['角色图鉴', renderCodexTab],
-    ['本局规则', renderRulesTab],
+    ['reference.guide', renderBookTab],
+    ['reference.codex', renderCodexTab],
+    [state.game && state.view ? 'reference.effective' : 'reference.draft', renderRulesTab],
   ];
+  const reference = { body, index: 0, paint() { tabDefs[reference.index][1](body); } };
+  desktopRuleReference = reference;
   tabDefs.forEach(([label, fn], i) => {
-    const b = el('button', i === 0 ? 'on' : '', label);
+    const b = el('button', i === 0 ? 'on' : ''); I18N.bind(b, label);
     b.addEventListener('click', () => {
       [...tabs.children].forEach((x) => x.classList.remove('on'));
       b.classList.add('on');
+      reference.index = i;
+      window.Rulebook?.render && reference.reader?.dispose();
       body.innerHTML = '';
       fn(body);
     });
@@ -5407,21 +5475,23 @@ function openRulebook() {
 function renderBookTab(box) {
   box.parentElement.classList.add('rulebook');
   if (window.Rulebook && window.Rulebook.render) {
-    window.Rulebook.render(box);
+    const reader = window.Rulebook.render(box);
+    if (desktopRuleReference?.body === box) desktopRuleReference.reader = reader;
   } else {
-    box.appendChild(el('p', 'hint', '规则书资源未加载（rulebook.js 缺失）。'));
+    const p = el('p', 'hint'); I18N.bind(p, 'reference.missing'); box.appendChild(p);
   }
 }
 
 function renderCodexTab(box) {
   const grid = el('div', 'codex');
-  for (const r of Object.values(state.meta.roles)) {
+  for (const meta of Object.values(state.meta.roles)) {
+    const r = window.WWContentLocale.role(meta.id, meta, I18N.getLocale());
     const c = el('div', 'r-card');
     c.innerHTML = `${roleArtHtml()}
-      <h4>${r.emoji} ${r.name} <small style="color:${r.color}">${{ wolf: '狼人', god: '神职', villager: '平民' }[r.category]}</small></h4>
-      <p>${r.short}</p>
-      <button class="btn small ghost">${icoLabel('inspect', '检视')}</button>`;
-    mountRoleArt(c, r.id);
+      <h4>${r.emoji} ${escapeHtml(r.name)} <small style="color:${r.color}">${I18N.t(r.categoryDynamic ? 'codex.catThird' : 'codex.cat' + { wolf: 'Wolf', god: 'God', villager: 'Villager' }[r.category])}</small></h4>
+      <p>${escapeHtml(r.short)}</p>
+      <button class="btn small ghost">${escapeHtml(I18N.t('codex.inspect'))}</button>`;
+    window.CardFrame.mount(c.querySelector('.role-frame-host'), { roleId: r.id, revealed: true, name: r.name, locale: I18N.getLocale() });
     c.querySelector('.btn').addEventListener('click', (e) => { e.stopPropagation(); openInspect(r.id); });
     grid.appendChild(c);
   }
@@ -5434,38 +5504,48 @@ function renderRulesTab(box) {
   const rules = v && v.rules ? v.rules : state.setup.rules;
   box.innerHTML = '';
   box.parentElement.classList.add('rulebook');
-  const h = el('h3', null, '本局生效的规则开关');
+  const h = el('h3'); I18N.bind(h, state.game && v ? 'reference.effective' : 'reference.draft');
   box.appendChild(h);
-  for (const m of state.meta.ruleMeta) {
-    let val;
-    const raw = getPath(rules, m.path || m.key);
-    if (m.type === 'bool') val = raw ? '开' : '关';
-    else if (m.type === 'enum') val = (m.options.find((o) => String(o.value) === String(raw)) || {}).label || String(raw);
-    else if (m.type === 'nightOrder') {
-      const labels = { admirer: '暗恋者', guard: '守卫', dreamer: '摄梦人', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
-      val = raw.map((s) => labels[s] || s).join(' → ');
-    }
-    box.appendChild(el('p', null, `<b>${m.label}</b>：${val}<br><span class="hint">${m.desc || ''}</span>`));
+  for (const meta of state.meta.ruleMeta) {
+    const m = window.WWContentLocale.rule(meta, I18N.getLocale());
+    const val = window.Rulebook.effectiveValue(meta, rules, I18N.getLocale(), state.meta.roles);
+    box.appendChild(el('p', null, `<b>${escapeHtml(m.label)}</b>: ${escapeHtml(val)}<br><span class="hint">${escapeHtml(m.desc || '')}</span>`));
   }
 }
 
 // ---------------- 上帝面板 ----------------
+function syncGodTools() {
+  const open = !!(state.godMode && state.godToolsOpen);
+  $('#god-drawer').classList.toggle('hidden', !open);
+  $('#screen-game').classList.toggle('god-tools-open', open);
+  const button = $('#btn-god-tools');
+  button.hidden = !state.godMode;
+  button.setAttribute('aria-expanded', String(open));
+}
+
+function setGodToolsOpen(open, focus = true) {
+  state.godToolsOpen = !!(state.godMode && open);
+  syncGodTools();
+  applyNotesMode(); applySeatsMode();
+  if (focus) (state.godToolsOpen ? $('#btn-god-hide') : state.godMode ? $('#btn-god-tools') : $('#btn-gear')).focus({ preventScroll: true });
+}
+
 function toggleGod() {
   state.godMode = !state.godMode;
-  $('#god-drawer').classList.toggle('hidden', !state.godMode);
+  setGodToolsOpen(state.godMode);
   // 重建消息流：上帝视角从 0 重新拉全量事件
   state.godAfter = 0;
   state.playerAfter = 0;
   state.playerView = null; state.godView = null;
+  state.displayedEvents = new Map(); state.nightQueue = []; state.godDebug = null; state.godLogRows = [];
   $('#stream').innerHTML = '';
+  $('#god-agent').textContent = ''; $('#log-rows').innerHTML = ''; state.godLogAfter = 0;
   if (state.godMode) { startLogPolling(); } else stopLogPolling();
-  // SSE 模式下要相应地开/关上帝流；轮询模式由下面的 poll() 自己处理
+  // Both stream callbacks freeze the read mode. Recreate both channels, without
+  // replacing the human task credentials/draft or unlocking a pending POST.
   if (state.stream || state.godStream) {
-    if (state.godStream) { try { state.godStream.es.close(); } catch (_) { /* ignore */ } state.godStream = null; }
-    if (state.godMode && state.game && state.game.godToken) {
-      state.godStream = openViewStream('god', state.game.godToken, () => state.godAfter || 0);
-      state.lastStreamAt = Date.now();
-    }
+    stopStream();
+    if (!startStream()) startPollFallback();
   }
   poll();
 }
@@ -5487,166 +5567,248 @@ function renderCoach(v) {
   // 复盘面板占中列下方：布局由 #screen-game.has-coach 决定（CSS grid，不靠 JS 算宽）
   const screen = document.getElementById('screen-game');
   if (!v || !v.finished) {
+    box._reviewDisplay?.dispose(); box._reviewDisplay = null;
     box.classList.add('hidden'); box.innerHTML = ''; state.coachSig = null;
     if (screen) screen.classList.remove('has-coach');
     return;
   }
-  const r = v.review || null;
+  const needsCheck = state.coachCheckRequired === state.game?.gameId;
+  const issue = needsCheck && state.coachIssue?.gameId === state.game?.gameId ? state.coachIssue.issue : null;
+  const r = issue ? null : v.review || null;
   // 签名：内容没变就不重绘，否则每次视图更新都会把用户正在读的文本重建一遍
-  const sig = `${r ? r.status : 'none'}|${r ? r.mode || '' : ''}|${r ? (r.text || '').length : 0}|${r ? r.fallbackReason || '' : ''}|${v.day}|${(v.players || []).filter((p) => p.alive).length}|${v.winner || ''}|${state.gameMeta && state.gameMeta.mock ? 1 : 0}`;
-  if (sig === state.coachSig) return;
-  state.coachSig = sig;
+  const sig = `${I18N.getLocale()}|${state.coachSubmitting || ''}|${needsCheck}|${state.coachReadPhase || ''}|${JSON.stringify(issue)}|${r ? r.status : 'none'}|${r?.persistence || ''}|${r ? r.mode || '' : ''}|${r ? r.text || '' : ''}|${r ? r.fallbackReason || '' : ''}|${v.day}|${(v.players || []).filter((p) => p.alive).length}|${v.winner || ''}|${state.gameMeta && state.gameMeta.mock ? 1 : 0}`;
+  if (sig + JSON.stringify([r?.displayCopy, r?.displayCopyStatus, r?.displayCopyError]) === state.coachSig) return;
+  state.coachSig = sig + JSON.stringify([r?.displayCopy, r?.displayCopyStatus, r?.displayCopyError]);
   box.classList.remove('hidden');
   if (screen) screen.classList.add('has-coach'); // 复盘面板出现时让出中列下方
+  const wasOpen = !!box.querySelector('details')?.open, oldScroll = box.scrollTop;
+  box._reviewDisplay?.dispose();
   box.innerHTML = '';
 
   const head = el('div', 'coach-head');
-  head.appendChild(el('h3', '', icoLabel('finish', '结算')));
-  if (r && r.status === 'done') {
-    const again = el('button', 'btn ghost small', r.mode === 'ai' ? '重新生成' : '用 AI 重新点评');
+  head.appendChild(ln('h3', null, 'review.title'));
+  if (!needsCheck && r && r.status === 'done' && !['failed', 'pending', 'recovery'].includes(r.persistence)) {
+    const again = lb('btn ghost small', 'review.regenerate');
+    again.disabled = state.coachSubmitting === state.game?.gameId;
     again.addEventListener('click', () => requestCoach(true));
     head.appendChild(again);
   }
   box.appendChild(head);
 
   // ---- 首层：结果速览（怎么结束的/谁赢/我是谁/我得分）----
-  const winners = { wolf: '🐺 狼人阵营获胜', good: '🕊 好人阵营获胜', third: '🎭 第三方获胜', draw: '🤝 平局（未分胜负）', none: '⏹ 对局终止' };
   const me = v.me || null;
   const mock = !!(state.gameMeta && state.gameMeta.mock);
   const spectate = !me || !me.role;
-  const endKind = v.winner === 'none' ? '手动终止（不计正式胜败）' : '自然结束（达成胜利条件）';
+  const endKind = I18N.t(v.winner === 'none' ? 'review.early' : 'review.natural');
   const info = me && me.role ? roleInfo(me.role) : null;
-  const myTeam = info ? info.team : null;
-  const outcome = !info ? (spectate ? '观战（不参与胜负）' : '—')
-    : v.winner === 'draw' ? '平局'
-      : v.winner === 'none' ? '—（终止局）'
-        : (myTeam === 'third' ? '随绑定对象' : ((myTeam === 'wolf') === (v.winner === 'wolf') ? '获胜 🏆' : '落败'));
   const myScore = me && v.score && Array.isArray(v.score.rows) ? v.score.rows.find((row) => row.seat === me.seat) : null;
+  const myTeam = myScore?.team || (me?.role === 'admirer' ? null : info?.team);
+  const outcome = I18N.t(!info ? 'review.spectating' : v.winner === 'draw' ? 'game.draw' : v.winner === 'none' ? 'review.early'
+    : !['good', 'wolf'].includes(v.winner) || !['good', 'wolf'].includes(myTeam) ? 'review.undetermined'
+      : (myTeam === 'wolf') === (v.winner === 'wolf') ? 'review.won' : 'review.lost');
+  const row = (key, value) => `<div class="cs-row"><span>${I18N.t(key)}</span><b>${escapeHtml(value)}</b></div>`;
   const facts = [
-    `<div class="cs-row"><span>结束方式</span><b>${endKind}</b></div>`,
-    `<div class="cs-row"><span>结果</span><b>${winners[v.winner] || (v.winner ? escapeHtml(String(v.winner)) : '—')}</b></div>`,
-    `<div class="cs-row"><span>局别</span><b>${mock ? 'Mock 试玩（不调用 API，不计正式战绩）' : '真实对局'}${spectate ? ' · 观战视角' : ''}</b></div>`,
-    `<div class="cs-row"><span>天数</span><b>第 ${v.day} 天</b></div>`,
-    `<div class="cs-row"><span>存活</span><b>${(v.players || []).filter((p) => p.alive).length} / ${(v.players || []).length}</b></div>`,
+    row('review.endKind', endKind), row('game.result', window.WWGameLocale.winner(v.winner, I18N.getLocale())),
+    row('review.type', I18N.t(mock ? 'review.practice' : 'review.real') + (spectate ? ' · ' + I18N.t('review.spectating') : '')),
+    row('game.days', I18N.t('game.day', { n: v.day })), row('game.aliveLabel', `${(v.players || []).filter(p => p.alive).length} / ${(v.players || []).length}`),
   ];
   if (info) {
-    facts.push(`<div class="cs-row"><span>我的身份</span><b style="color:${info.color}">${info.emoji}${info.name} · ${outcome}${me.alive ? '' : ' · 已出局'}</b></div>`);
+    facts.push(row('game.myRole', `${info.emoji} ${info.name} · ${outcome}${me.alive ? '' : ' · ' + I18N.t('game.dead')}`));
   }
   if (myScore) {
-    facts.push(`<div class="cs-row"><span>我的得分</span><b>${myScore.score} 分</b></div>`);
-    facts.push(`<div class="cs-row"><span>得分依据</span><b class="cs-basis">${escapeHtml(String(v.score.title || '本局评分体系'))}</b></div>`);
+    facts.push(row('game.myScore', I18N.t('game.points', { n: myScore.score })));
+    if (myScore.detailEntries?.length) facts.push(row('game.scoreDetails', myScore.detailEntries.map(e => window.WWGameLocale.scoreDetail(e, I18N.getLocale())).join(' · ')));
   }
   const stat = el('div', 'coach-stat', facts.join(''));
   box.appendChild(stat);
 
   // ---- 第二层：展开后的复盘详情 ----
   const more = el('details', 'coach-more');
-  more.appendChild(el('summary', null, '展开复盘详情（全员信息 · 时间线 · 个人标注 · AI 复盘）'));
+  more.open = wasOpen;
+  more.appendChild(ln('summary', null, 'review.more'));
 
   // 全员信息表
   const table = el('div', 'coach-players');
-  table.appendChild(el('h4', null, '全员信息'));
-  table.appendChild(el('div', 'cp-row cp-head', '<span>座位</span><span>昵称</span><span>身份</span><span>状态</span><span>得分</span>'));
+  table.appendChild(ln('h4', null, 'review.allPlayers'));
+  const columns = el('div', 'cp-row cp-head');
+  for (const key of ['review.seat', 'review.name', 'review.role', 'review.state', 'review.score']) columns.appendChild(ln('span', null, key));
+  table.appendChild(columns);
   const rowsHtml = (v.players || []).slice().sort((a, b) => a.seat - b.seat).map((p) => {
     const ri = p.role ? roleInfo(p.role) : null;
     const sr = v.score && Array.isArray(v.score.rows) ? v.score.rows.find((x) => x.seat === p.seat) : null;
-    return `<div class="cp-row"><span class="cp-seat">${p.seat}号</span>`
-      + `<span class="cp-name">${escapeHtml(p.name)}${me && p.seat === me.seat ? '（你）' : ''}</span>`
-      + `<span class="cp-role"${ri ? ` style="color:${ri.color}"` : ''}>${ri ? `${ri.emoji}${ri.name}` : '未公开'}</span>`
-      + `<span class="cp-state">${p.alive ? '存活' : '出局'}</span>`
-      + `<span class="cp-score">${sr ? `${sr.score} 分` : ''}</span></div>`;
+    return `<div class="cp-row"><span class="cp-seat">${p.seat}</span>`
+      + `<span class="cp-name">${escapeHtml(gamePlayerName(p))}${me && p.seat === me.seat ? I18N.t('game.youSuffix') : ''}</span>`
+      + `<span class="cp-role"${ri ? ` style="color:${ri.color}"` : ''}>${ri ? `${ri.emoji}${escapeHtml(ri.name)}` : I18N.t('notes.unknown')}</span>`
+      + `<span class="cp-state">${I18N.t(p.alive ? 'game.alive' : 'game.dead')}</span>`
+      + `<span class="cp-score">${sr ? sr.score : ''}</span></div>`;
   }).join('');
   table.insertAdjacentHTML('beforeend', rowsHtml);
   more.appendChild(table);
 
   // 时间线回看 + 个人标注入口（复用现有流程，不重复发起付费生成）
   const tools = el('div', 'btnrow');
-  const timelineBtn = el('button', 'btn ghost small', icoLabel('timeline', '回看完整时间线'));
+  const timelineBtn = lb('btn ghost small', 'review.timeline', 'timeline');
   timelineBtn.addEventListener('click', () => {
     const s = $('#stream');
     if (s) { s.scrollTop = 0; hideNewMsgPill(); }
   });
   tools.appendChild(timelineBtn);
-  const annoBtn = el('button', 'btn ghost small', icoLabel('notes', '我的标注'));
+  const annoBtn = lb('btn ghost small', 'notes.heading', 'notes');
   annoBtn.addEventListener('click', () => toggleNotesDrawer());
   tools.appendChild(annoBtn);
   more.appendChild(tools);
 
   // AI 复盘入口（已有结果优先读取；生成中状态可恢复；失败明确重试；页面切换/刷新不自动重复发起）
-  more.appendChild(el('h4', null, icoLabel('coach', 'AI 复盘')));
+  more.appendChild(ln('h4', null, 'review.coaching'));
+  if (needsCheck) {
+    const warning = ln('p', 'coach-warn', issue ? 'review.issueStatus' : state.coachReadPhase === 'timeout' ? 'game.reviewTimeout' : 'review.readFailed');
+    warning.setAttribute('role', 'status');
+    const check = lb('btn', 'review.checkStatus'); check.disabled = state.coachSubmitting === state.game?.gameId;
+    check.addEventListener('click', () => requestCoach(false, true)); more.append(warning, check);
+    if (issue) window.WWReviewReader.mountIssue({ host: more }, { I18N, el, ln }).show(issue);
+  }
   if (!r) {
-    const btn = el('button', 'btn', '让教练点评这一局');
-    const row = el('div', 'btnrow');
-    row.appendChild(btn);
-    more.append(row, el('div', 'hint', '会调用一次 AI（占用同一通道，约十几秒到一分钟）；点评会存档，重复打开不会重复花钱。'));
-    btn.addEventListener('click', () => requestCoach(false));
+    if (!needsCheck) {
+      const btn = lb('btn', state.coachSubmitting === state.game?.gameId ? 'game.reviewLoading' : v.mock ? 'review.ruleAction' : 'game.coach');
+      btn.disabled = state.coachSubmitting === state.game?.gameId;
+      const row = el('div', 'btnrow');
+      row.appendChild(btn);
+      more.append(row, ln('div', 'hint', v.mock ? 'review.mockReason' : 'review.paidHint'));
+      btn.addEventListener('click', () => requestCoach(false));
+    }
   } else if (r.status === 'running') {
-    more.appendChild(el('div', 'coach-body', '教练正在看这局的记录…（同一时间只跑一个 AI 调用，其他对局会稍等一下）'));
+    more.appendChild(ln('div', 'coach-body', 'game.reviewLoading'));
+  } else if (r.status === 'interrupted') {
+    const warning = ln('p', 'coach-body coach-warn', r.mayHaveCharged === false ? 'review.interruptedMock' : 'review.interrupted'); warning.setAttribute('role', 'status');
+    more.appendChild(warning);
   } else if (r.status === 'error') {
-    more.appendChild(elText('div', 'coach-body coach-warn', `点评失败：${r.fallbackReason || '未知原因'}`));
-    const retry = el('button', 'btn', '重试');
-    retry.addEventListener('click', () => requestCoach(true));
-    more.appendChild(retry);
+    more.appendChild(ln('div', 'coach-body coach-warn', 'game.reviewFailed', () => ({ error: I18N.displayText(r.fallbackReason, 'common.unknownError') })));
+    if (!needsCheck) {
+      const retry = lb('btn', 'game.retryAction');
+      retry.disabled = state.coachSubmitting === state.game?.gameId;
+      retry.addEventListener('click', () => requestCoach(true));
+      more.appendChild(retry);
+    }
   } else {
     // 安全（审核 P1-5）：复盘文本是模型输出，必须 textContent；el() 的第三参走 innerHTML
-    more.appendChild(elText('div', 'coach-body', r.text || '（空点评）'));
-    const tag = r.mode === 'ai'
-      ? '由 AI 生成；事实来自服务端统计，不含推测。'
-      : `规则点评，未使用 AI${r.fallbackReason ? `（原因：${r.fallbackReason}）` : ''}。`;
-    // tag 含 fallbackReason（服务端详情）→ 也走 textContent
-    more.appendChild(elText('div', `coach-tag${r.mode === 'ai' ? '' : ' coach-warn'}`, tag));
+    more.appendChild(ln('div', 'coach-body', 'profile.text', () => ({ text: window.WWGameLocale.reviewText(r, I18N.getLocale()) })));
+    more.appendChild(ln('div', `coach-tag${r.mode === 'ai' ? '' : ' coach-warn'}`, r.mode === 'ai' ? 'review.aiTag' : 'review.ruleTag', () => ({ reason: window.WWGameLocale.reviewReason(r, I18N.getLocale()) })));
+    const ticket = getGameViewSync().capture();
+    const display = window.WWReviewReader.mountDisplay({ host: more, pid: v.ownerProfileId || state.game?.ownerProfileId || state.profileId,
+      gameId: state.game.gameId, isAlive: () => getGameViewSync().current(ticket),
+      onSaved: () => requestCoach(false, true) }, { api, I18N, el, ln, lb, state });
+    box._reviewDisplay = display;
+    // The new subtree is connected after this render finishes.
+    Promise.resolve().then(() => display.update(r));
+    if (['failed', 'pending', 'recovery'].includes(r.persistence)) {
+      const status = ln('p', 'coach-warn', r.persistence === 'failed' ? 'review.saveFailed' : r.persistence === 'recovery' ? 'review.recoverySaved' : 'review.saving');
+      status.setAttribute('role', 'status'); more.appendChild(status);
+      if (!needsCheck && ['failed', 'recovery'].includes(r.persistence)) {
+        const retry = lb('btn primary', 'review.retrySave');
+        retry.disabled = state.coachSubmitting === state.game?.gameId;
+        retry.addEventListener('click', retryCoachSave); more.appendChild(retry);
+      }
+    }
   }
   box.appendChild(more);
+  box.scrollTop = oldScroll;
 }
 
-async function requestCoach(regenerate) {
-  const g = state.game;
-  if (!g) return;
-  const box = $('#coach-panel');
-  const btn = box && box.querySelector('button');
-  if (btn) { btn.disabled = true; btn.textContent = '请求中…'; }
-  try {
-    // 显式带座位：全 AI 局（观战/试玩）没有"人类座位"，服务端需要知道点评谁
-    const me = state.view && state.view.me;
-    const godSel = $('#god-seat');
-    const godSeat = godSel && godSel.value ? Number(godSel.value) : 1;
-    await api('POST', `/api/games/${g.gameId}/review`, {
-      token: g.playerToken || g.godToken,
-      seat: (me && me.seat) || godSeat || 1,
-      regenerate: !!regenerate,
-    });
-    appendSys(regenerate ? '🎓 已请求重新生成教练点评…' : '🎓 已请求教练点评，完成后显示在下方。');
-    state.coachSig = null; // 强制下次视图更新重绘
-    poll(); // 立刻刷一次；后续更新走 SSE（没有 SSE 时走轮询）
-  } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = '让教练点评这一局'; }
-    appendSys(`⚠ 教练点评请求失败：${e.message}`);
+async function requestCoach(regenerate, readOnly = false) {
+  const g = state.game, token = g?.playerToken || g?.godToken;
+  if (!g || !token || state.coachSubmitting === g.gameId || !readOnly && state.coachCheckRequired === g.gameId) return;
+  if (!readOnly && regenerate && !state.view?.mock && !window.confirm(I18N.t('review.regenerateConfirm'))) return;
+  if (!readOnly && !window.crypto?.randomUUID) { appendSys(() => I18N.t('review.readFailed')); return; }
+  const ticket = getGameViewSync().capture();
+  const current = () => getGameViewSync().current(ticket) && state.game?.gameId === g.gameId
+    && (state.game?.playerToken || state.game?.godToken) === token;
+  const godSeat = Number($('#god-seat')?.value) || 1;
+  const body = readOnly ? null : { token, seat: state.view?.me?.seat || godSeat, regenerate: !!regenerate, requestId: window.crypto.randomUUID() };
+  state.coachReader?.dispose(); state.coachSubmitting = g.gameId;
+  let announced = false;
+  const reader = window.WWReviewReader.create({ api, isAlive: current,
+    readUrl: `/api/games/${g.gameId}/review?token=${encodeURIComponent(token)}`,
+    postUrl: `/api/games/${g.gameId}/review`, postBody: body, onState: (phase, review, issue) => {
+      state.coachIssue = issue ? { gameId: g.gameId, issue } : null;
+      state.coachReadPhase = phase;
+      if (!readOnly && !announced && ['running', 'done', 'error', 'interrupted'].includes(phase)) {
+        announced = true; appendSys(() => I18N.t('review.requested'));
+      }
+      if (['submit-error', 'read-error', 'timeout'].includes(phase)) state.coachCheckRequired = g.gameId;
+      else if (!['checking', 'submitting'].includes(phase)) state.coachCheckRequired = null;
+      if (review && !issue) state.view.review = review;
+      state.coachSig = null; renderCoach(state.view);
+    } });
+  state.coachReader = reader;
+  try { if (readOnly) await reader.read(); else await reader.generate(); }
+  finally {
+    reader.dispose();
+    if (state.coachReader === reader) { state.coachReader = null; state.coachSubmitting = null; }
+    if (current()) { state.coachSig = null; renderCoach(state.view); }
+  }
+}
+
+async function retryCoachSave() {
+  const g = state.game, token = g?.playerToken || g?.godToken;
+  if (!g || !token || state.coachSubmitting === g.gameId || state.coachCheckRequired === g.gameId) return;
+  const ticket = getGameViewSync().capture();
+  const current = () => getGameViewSync().current(ticket) && state.game?.gameId === g.gameId
+    && (state.game?.playerToken || state.game?.godToken) === token;
+  state.coachSubmitting = g.gameId; state.coachSig = null; renderCoach(state.view);
+  const reader = window.WWReviewReader.create({ api, isAlive: current,
+    readUrl: `/api/games/${g.gameId}/review?token=${encodeURIComponent(token)}`,
+    saveUrl: `/api/games/${g.gameId}/review/save`, saveBody: { token }, onState: (phase, review, issue) => {
+      state.coachReadPhase = phase; state.coachIssue = issue ? { gameId: g.gameId, issue } : null;
+      if (['submit-error', 'read-error', 'timeout'].includes(phase)) state.coachCheckRequired = g.gameId;
+      else if (!['checking', 'submitting'].includes(phase)) state.coachCheckRequired = null;
+      if (review && !issue) state.view.review = review;
+      state.coachSig = null; renderCoach(state.view);
+      if (['submit-error', 'read-error', 'timeout'].includes(phase)) appendSys(() => I18N.t('review.readFailed'));
+    } });
+  try { await reader.retrySave(); await reader.read(); }
+  finally {
+    reader.dispose();
+    if (state.coachSubmitting === g.gameId) state.coachSubmitting = null;
+    if (current()) { state.coachSig = null; renderCoach(state.view); }
   }
 }
 
 function renderGodStats() {
   const v = state.view;
   const s = v && v.llmStats;
-  if (!s) { $('#god-stats').innerHTML = '<span class="hint">等待对局数据…</span>'; return; }
+  const t = I18N.t;
+  if (!s) { $('#god-stats').innerHTML = `<span class="hint">${t('godstats.waiting')}</span>`; return; }
   const hit = s.promptTokens ? Math.round(100 * s.cachedTokens / s.promptTokens) : 0;
-  const ttft = s.ttftCount ? `${Math.round(s.ttftMsTotal / s.ttftCount)}ms（最大 ${(s.ttftMsMax / 1000).toFixed(1)}s）` : '-';
-  const tierNames = { minimal: '极简', low: '低', normal: '常规', high: '高', critical: '关键', flat: '按任务名' };
+  const ttft = s.ttftCount ? `${Math.round(s.ttftMsTotal / s.ttftCount)}ms (${t('godstats.max', { value: (s.ttftMsMax / 1000).toFixed(1) })})` : '-';
+  const tierNames = Object.fromEntries(['minimal', 'low', 'normal', 'high', 'critical', 'flat'].map(key => [key, t('godstats.' + key)]));
   const tierStr = s.byTier
-    ? Object.entries(s.byTier).map(([k, n]) => `${tierNames[k] || k} ${n}`).join(' · ')
+    ? Object.entries(s.byTier).map(([k, n]) => `${escapeHtml(tierNames[k] || k)} ${Number(n) || 0}`).join(' · ')
     : '-';
   const sched = v.scheduler
-    ? `<div class="gs-row"><span>调度器</span><b>队列 ${v.scheduler.depth}${v.scheduler.busy ? ' · 忙' : ' · 闲'}`
-      + `${v.scheduler.current ? ` · ${escapeHtml(String(v.scheduler.current.label || ''))}` : ''}`
-      + ` ｜ 等待 ${v.scheduler.avgWaitMs}ms / 峰值 ${v.scheduler.maxWaitMs}ms</b></div>`
+    ? `<div class="gs-row"><span>${t('godstats.scheduler')}</span><b>${t('godstats.queue', { value: v.scheduler.depth })} · ${t(v.scheduler.busy ? 'godstats.busy' : 'godstats.idle')}`
+      + `${v.scheduler.current ? ` · ${escapeHtml(I18N.getLocale() === 'en-US' ? t('godstats.active') : String(v.scheduler.current.label || ''))}` : ''}`
+      + ` ｜ ${t('godstats.wait', { avg: v.scheduler.avgWaitMs, max: v.scheduler.maxWaitMs })}</b></div>`
     : '';
+  const row = (key, value) => `<div class="gs-row"><span>${t(key)}</span><b>${escapeHtml(String(value))}</b></div>`;
+  const ledger = s.requestLedger;
+  const ledgerTokens = values => t('godstats.tokens', { input: values.promptTokens, output: values.completionTokens, cached: values.cachedTokens });
+  const accounting = ledger ? row('godstats.reservations', ledger.requests) + row('godstats.sent', ledger.sentRequests)
+    + row('godstats.outcomes', `${ledger.succeeded} / ${ledger.failed} / ${ledger.cancelled}`)
+    + row('godstats.retries', `${ledger.retries} / ${ledger.protocolFallbacks}`)
+    + row('godstats.unknown', `${ledger.uncertain} / ${ledger.unknownUsageRequests}`)
+    + row('godstats.reported', ledgerTokens(ledger.reported)) + row('godstats.estimated', ledgerTokens(ledger.estimated))
+    + `<p class="hint">${t('godstats.scope')}</p>`
+    + (ledger.legacyRequests ? `<p class="hint">${t('godstats.legacy', { value: ledger.legacyRequests })}</p>` : '')
+    + (ledger.storageStatus === 'pending' ? `<p class="hint" role="status">${t('godstats.storagePending')}</p>` : '') : '';
   // 一行一项的键值表：原来是一串 <p> 塞进网格，"LLM 调用：0 次 ｜ 报错 0 次…" 会各自折行成一大坨读不下去
   $('#god-stats').innerHTML = `
-    <div class="gs-row"><span>LLM 调用</span><b>${s.calls} 次</b></div>
-    <div class="gs-row"><span>报错 / 流式</span><b>${s.errors} / ${s.streamedCalls || 0}</b></div>
-    <div class="gs-row"><span>输入 tokens</span><b>${s.promptTokens}<i>缓存命中 ${hit}%</i></b></div>
-    <div class="gs-row"><span>输出 tokens</span><b>${s.completionTokens}</b></div>
-    <div class="gs-row"><span>首字延迟 TTFT</span><b>${ttft}</b></div>
-    <div class="gs-row"><span>思考预算档位</span><b>${tierStr}</b></div>${sched}`;
+    ${accounting}
+    <div class="gs-row"><span>${t('godstats.decisions')}</span><b>${s.calls}</b></div>
+    <div class="gs-row"><span>${t('godstats.errors')}</span><b>${s.errors} / ${s.streamedCalls || 0}</b></div>
+    <div class="gs-row"><span>${t('godstats.input')}</span><b>${s.promptTokens}<i>${t('godstats.cache', { value: hit })}</i></b></div>
+    <div class="gs-row"><span>${t('godstats.output')}</span><b>${s.completionTokens}</b></div>
+    <div class="gs-row"><span>${t('godstats.ttft')}</span><b>${ttft}</b></div>
+    <div class="gs-row"><span>${t('godstats.tiers')}</span><b>${tierStr}</b></div>${sched}`;
 }
 
 let logTimer = null;
@@ -5661,45 +5823,71 @@ async function pollLogs() {
   if (!state.godMode || !state.game) return;
   const level = $('#log-level').value;
   const mod = $('#log-module').value;
+  const g = state.game, ticket = getGameViewSync().captureRead();
   try {
-    const r = await api('GET', `/api/games/${state.game.gameId}/logs?token=${state.game.godToken}&after=${state.godLogAfter}${level ? `&level=${level}` : ''}${mod ? `&module=${mod}` : ''}`);
-    const box = $('#log-rows');
+    const r = await api('GET', `/api/games/${g.gameId}/logs?token=${g.godToken}&after=${state.godLogAfter}${level ? `&level=${level}` : ''}${mod ? `&module=${mod}` : ''}`);
+    if (!state.godMode || !getGameViewSync().currentRead(ticket) || $('#log-level').value !== level || $('#log-module').value !== mod) return;
+    state.godLogRows ||= [];
     for (const row of r.rows) {
+      if (row.seq <= state.godLogAfter) continue;
       state.godLogAfter = Math.max(state.godLogAfter, row.seq);
-      // 三个显式单元格（级别 / 模块 / 正文）：CSS 网格是 3 列，正文必须是**独立元素**——
-      // 之前 `[模块] 正文` 是一段连续文本，会被当成同一个网格项塞进窄列，长行折成一条竖线
-      const line = el('div', 'log-row',
-        `<span class="lv-${row.level.toUpperCase()}">${row.level.toUpperCase()}</span>`
-        + `<span class="lm">[${escapeHtml(String(row.module || ''))}]</span>`
-        + `<span class="lmsg">${escapeHtml(row.msg)}${row.data && row.data.stack ? `<br><span class="lstk">${escapeHtml(String(row.data.stack).slice(0, 400))}</span>` : ''}</span>`);
-      box.appendChild(line);
+      state.godLogRows.push(row);
     }
-    while (box.children.length > 400) box.removeChild(box.firstChild);
-    box.scrollTop = box.scrollHeight;
+    state.godLogRows = state.godLogRows.slice(-400);
+    paintGodLogs();
     renderGodStats();
   } catch (_) { /* ignore */ }
 }
 
+function paintGodLogs() {
+  const box = $('#log-rows');
+  if (!box || !state.godMode) return;
+  const pinned = streamNearBottom(box), oldScroll = box.scrollTop;
+  box.replaceChildren();
+  for (const row of state.godLogRows || []) {
+    const level = ['debug', 'info', 'warn', 'error'].includes(row.level) ? row.level : 'info';
+    const line = el('div', 'log-row');
+    line.append(elText('span', 'lv-' + level.toUpperCase(), level.toUpperCase()),
+      elText('span', 'lm', '[' + I18N.displayText(String(row.module || ''), 'game.debugOriginal') + ']'));
+    const message = elText('span', 'lmsg', I18N.displayText(row.msg, 'game.debugOriginal'));
+    if (row.data?.stack) message.append(el('br'), elText('span', 'lstk', I18N.displayText(String(row.data.stack).slice(0, 400), 'game.debugOriginal')));
+    line.appendChild(message); box.appendChild(line);
+  }
+  box.scrollTop = pinned ? box.scrollHeight : oldScroll;
+}
+
 $('#god-agent-refresh').addEventListener('click', pollAgent);
 async function pollAgent() {
-  if (!state.game) return;
+  if (!state.game || !state.godMode) return;
+  const g = state.game, ticket = getGameViewSync().captureRead();
+  const requestId = state.godDebugRequest = (state.godDebugRequest || 0) + 1;
   const seat = Number($('#god-seat').value || 1);
+  const current = () => state.godMode && getGameViewSync().currentRead(ticket) && state.godDebugRequest === requestId && Number($('#god-seat').value || 1) === seat;
   try {
-    const r = await api('GET', `/api/games/${state.game.gameId}/agent?token=${state.game.godToken}&seat=${seat}`);
-    $('#god-agent').textContent = `座位${seat} · 轮次${r.turns} · 上下文消息数 ${r.contextLen}\n\n` +
-      r.tail.map((m) => `【${m.role}】${m.content}`).join('\n\n———\n\n');
-  } catch (e) { $('#god-agent').textContent = `✗ ${e.message}`; }
+    const r = await api('GET', `/api/games/${g.gameId}/agent?token=${g.godToken}&seat=${seat}`);
+    if (!current()) return;
+    state.godDebug = { gameId: g.gameId, seat, ...r }; paintAgentDebug();
+  } catch (e) {
+    if (!current()) return;
+    state.godDebug = { gameId: g.gameId, seat, error: e }; paintAgentDebug();
+  }
+}
+
+function paintAgentDebug() {
+  const r = state.godDebug, box = $('#god-agent');
+  if (!box || !state.godMode || !r || r.gameId !== state.game?.gameId) return;
+  box.textContent = r.error ? '✗ ' + I18N.errorMessage(r.error, r.error.status)
+    : I18N.t('game.debugHeader', { seat: r.seat, turns: r.turns, n: r.contextLen }) + '\n\n'
+      + (r.tail || []).map(m => `[${I18N.displayText(m.role, 'game.debugOriginal')}] ${I18N.displayText(m.content, 'game.debugOriginal')}`).join('\n\n———\n\n');
 }
 
 // ---------------- 启动 ----------------
 /** 未揭示牌背：所有真实角色共用同一中性素材和朗读名称。 */
 function ensureCardBacks() {
   for (const node of document.querySelectorAll('.flip-back')) {
-    if (node.querySelector('.flip-back-frame')) continue;
-    const host = el('div', 'flip-back-frame');
-    node.querySelector('.cb-img')?.remove();
-    node.insertBefore(host, node.firstChild);
-    window.CardFrame.mount(host, { revealed: false });
+    let host = node.querySelector('.flip-back-frame');
+    if (!host) { host = el('div', 'flip-back-frame'); node.querySelector('.cb-img')?.remove(); node.insertBefore(host, node.firstChild); }
+    window.CardFrame.mount(host, { revealed: false, locale: I18N.getLocale() });
   }
 }
 ensureCardBacks();
@@ -5717,10 +5905,16 @@ window.WWIcons.ensureDefs(document);
 function mountNavIcons() { window.WWIcons.mount(document); }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountNavIcons);
 else mountNavIcons();
-document.addEventListener('ww:languagechange', () => {
-  if (state.meta) {
+document.addEventListener('ww:languagechange', event => {
+  ensureCardBacks();
+  if (state.game && state.view) refreshGameLanguage();
+  void getProfileLocaleController().changed(event.detail.locale, event.detail.source);
+  renderProfileStrip();
+  if (state.meta && state.setupDraftProfileId === state.profileId) {
     renderBoardTemplateSelect();
     renderBoardEditor();
+    renderRulesEditor();
+    renderAiNames(); renderPersonas();
     renderSetupDigest();
   }
   if (!state.game && $('#screen-setup') && !$('#screen-setup').classList.contains('hidden')) checkResume().catch(() => {});
@@ -5743,8 +5937,121 @@ document.addEventListener('ww:languagechange', () => {
     $('#setup-page-title').textContent = I18N.t(view === 'settings' ? 'home.settingsPage' : 'home.wizardPage');
     $('#setup-page-description').textContent = I18N.t(view === 'settings' ? 'home.settingsDescription' : 'home.wizardDescription');
     updateWizardMode();
-    if (view === 'wizard') applySetupStep(Number($('#setup-section').dataset.step || 0));
+    if (view === 'wizard' && state.setupDraftProfileId === state.profileId) applySetupStep(Number($('#setup-section').dataset.step || 0));
   }
+});
+
+/** Repaint only the already-displayed, authorized events. No stage side effects or broadcaster restart. */
+function rerenderGameFlow() {
+  const stream = $('#stream');
+  if (!stream || !state.displayedEvents) return;
+  if (state.timelineReader) { state.timelineReader.repaint(); state.liveSig = ''; state.liveSkel = ''; renderLive(state.view); state.timelineViewport?.remember(); return; }
+  const pinned = streamNearBottom(stream), top = stream.getBoundingClientRect().top;
+  const anchor = [...stream.querySelectorAll('[data-event-seq]')].find(node => node.getBoundingClientRect().bottom > top);
+  const seq = anchor?.dataset.eventSeq, offset = anchor ? anchor.getBoundingClientRect().top - top : 0, oldScroll = stream.scrollTop;
+  const fragment = document.createDocumentFragment();
+  for (const e of [...state.displayedEvents.values()].sort((a, b) => a.seq - b.seq)) {
+    const node = renderEventNode(e, true);
+    if (node) {
+      node.dataset.eventSeq = String(e.seq);
+      if (state.view?.publicDisplays?.[e.seq] || state.view?.privateDisplays?.[e.seq]) window.WWPublicHistoryUI.decorateGameEvent(e, node, gameDisplayEnv());
+      fragment.appendChild(node);
+    }
+  }
+  const transient = [...stream.children].filter(node => !node.dataset.eventSeq && node.id !== 'live-typing');
+  stream.replaceChildren(fragment, ...transient);
+  showRecoveredInput();
+  state.liveSig = ''; state.liveSkel = ''; renderLive(state.view);
+  if (pinned) scrollBottomInstant(stream);
+  else {
+    const replacement = seq && stream.querySelector(`[data-event-seq="${seq}"]`);
+    stream.scrollTop = replacement ? stream.scrollTop + replacement.getBoundingClientRect().top - top - offset : oldScroll;
+  }
+}
+
+function gameDisplayEnv() {
+  return { state, I18N, el, ln, lb, renderEventNode, openEditor: openLiveHistoryTranslation,
+    getPrivateToken: scope => scope === 'god' && state.godMode ? state.game?.godToken
+      : !state.godMode && scope === 'player:' + state.view?.me?.seat ? state.game?.playerToken : null,
+    getEventNode: seq => $('#stream').querySelector('[data-event-seq="' + seq + '"]'),
+    isGameVisible: () => !$('#screen-game').classList.contains('hidden'),
+    eventText: e => window.WWGameLocale.event({ ...state.view, roles: state.meta.roles }, e, I18N.getLocale()) };
+}
+
+async function openLiveHistoryTranslation(options) {
+  let child;
+  const closeModalTop = (force = false) => { if (force !== true && child?.vetoClose?.()) return; closeModal(); };
+  const launch = (inner, opts) => {
+    child = opts;
+    const modal = openModal(inner, { onDismiss: closeModalTop, onTeardown: opts.onTeardown });
+    modal.classList.add('public-history-modal', 'history-editing');
+  };
+  return window.WWPublicHistoryUI.openEditor(options, { state, getRequestGuard, I18N, el, elText, ln, lb, api,
+    closeModalTop, openModal: launch, sessionStorage, document, confirm, WWIcons: window.WWIcons, DraftStore: window.WWDraftStore });
+}
+function relocalizeActionbar() {
+  const v = state.playerView || state.view;
+  if (!v) return;
+  if (state.actionSubmitting) {
+    state.gameLanguageRefreshPending = true;
+    $('#pending-hint').textContent = I18N.t('game.submitting');
+    return;
+  }
+  state.gameLanguageRefreshPending = false;
+  const p = v.pending, task = p?.task || null, old = { ...actionState }, ta = $('#action-controls textarea');
+  const draft = ta ? { text: ta.value, start: ta.selectionStart, end: ta.selectionEnd, focused: document.activeElement === ta } : null;
+  const focusedAction = document.activeElement?.dataset?.action;
+  $('#action-controls').dataset.task = ''; updateActionbar(v);
+  const same = (state.playerView || state.view)?.pending?.pendingId === p?.pendingId && (state.playerView || state.view)?.pending?.task === task;
+  if (!same) return;
+  const explode = $('#action-controls [data-action="explode"]'), withdraw = $('#action-controls [data-action="withdraw"]');
+  if (explode && old.explode) { explode.checked = true; explode.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (withdraw) { withdraw.checked = !!old.withdraw; actionState.withdraw = !!old.withdraw; }
+  if (old.target === 0 && $('#action-controls .chip[data-seat="0"]')) {
+    actionState.target = 0;
+    document.querySelectorAll('#action-controls .chip').forEach(c => c.classList.toggle('sel', c.dataset.seat === '0'));
+    if (state.lastView) updateSeats(state.lastView);
+  } else if (actionState.candidates.includes(old.target)) selectTarget(old.target);
+  const next = $('#action-controls textarea');
+  if (next && draft) {
+    next.value = draft.text;
+    next.setSelectionRange(draft.start, draft.end);
+    if (draft.focused) next.focus({ preventScroll: true });
+  } else if (focusedAction) $('#action-controls [data-action="' + focusedAction + '"]')?.focus({ preventScroll: true });
+  paintActionSync();
+}
+function refreshGameLanguage() {
+  updateHeader(state.view); updateSeats(state.view); renderMyRoleCard(state.playerView || state.view);
+  updatePausedBanner(state.view); updateMemoryChip(state.view); relocalizeActionbar(); rerenderGameFlow();
+  if (state.newMsgCount) showNewMsgPill();
+  if (!$('#notes-drawer').classList.contains('hidden')) renderNotesList();
+  const overlay = $('#role-overlay'), me = state.view.me;
+  if (me?.role && !overlay.classList.contains('hidden') && $('#flip-front').childElementCount) {
+    $('#flip-front').innerHTML = roleArtHtml(); mountRoleArt($('#flip-front'), me.role);
+    if (state.roleRevealed) $('#flip-caption').innerHTML = `<div class="r-desc">${escapeHtml(roleInfo(me.role).short)}</div>${me.teammates?.length ? `<div class="r-desc tm">${escapeHtml(I18N.t('game.teamList', { seats: me.teammates.join(', ') }))}</div>` : ''}`;
+  }
+  const inspection = document.querySelector('.inspect-stage');
+  if (inspection?.dataset.roleId) {
+    const rid = inspection.dataset.roleId, r = roleInfo(rid), card = inspection.querySelector('.inspect-card');
+    window.CardFrame.mount(card, { roleId: rid, revealed: true, name: r.name, locale: I18N.getLocale(), width: card.getBoundingClientRect().width });
+    inspection.querySelector('.inspect-desc').textContent = r.short;
+    inspection.setAttribute('aria-label', I18N.t('game.inspectAria', { name: r.name }));
+  }
+  state.coachSig = null; renderCoach(state.view);
+  if (state.godMode) { renderGodStats(); paintAgentDebug(); paintGodLogs(); }
+  const dot = $('#conn-dot');
+  if (dot) dot.title = I18N.t(dot.classList.contains('conn-ok') ? 'game.connected' : 'game.pollFallback');
+}
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  void window.WWProfileState.refreshCurrentProfile({ api, state, guard: getRequestGuard(),
+    beforeRead: () => getProfileLocaleController().whenSettled(),
+    onUpdated: profile => {
+      void getProfileLocaleController().activate(profile);
+      applyProfilePrefs(profile.preferences);
+      renderProfileStrip();
+    },
+  });
 });
 window.addEventListener('storage', async (e) => {
   if (!window.WWProfileState.isSelectionKey(e.key)) return;
@@ -5773,7 +6080,7 @@ initSetup().then(async () => {
     try {
       const g = window.WWGameDraft.parseHandle(saved);
       const v = await api('GET', `/api/games/${g.gameId}/session?token=${g.playerToken || g.godToken}`);
-      if (v && !v.finished && v.inMemory) await resumeGame();
+      if (v && v.started && !v.finished && v.inMemory) await resumeGame();
     } catch (_) { /* noop */ }
   }
 }).catch((e) => {
@@ -5793,51 +6100,7 @@ initSetup().then(async () => {
  *   · 迟到响应一律丢弃：请求自带世代号，且**当前档案**必须还是发起时那个（切档不串数据）。
  * 失败只影响 moreBox：已读内容保留，按钮变「重试」。
  */
-async function historyPager({ pid, gameId, listBox, moreBox, mkRow }) {
-  const PAGE = 100;
-  const seen = new Set();
-  let cursor = 0;   // 下一页的 after（取自服务端 nextAfter）
-  let loaded = 0;   // 已渲染条数（去重后）
-  let gen = 0;      // 世代号：只有最新一次请求有权改页面
-  const stale = (my) => my !== gen || state.profileId !== pid;
-  const setMore = (hasMore, remaining, err) => {
-    moreBox.textContent = '';
-    if (err) moreBox.appendChild(elText('p', 'hint', `加载更多失败：${err}（已读内容保留，可直接重试）`));
-    if (hasMore || err) {
-      const b = el('button', 'btn ghost', err ? '重试' : `加载更多（已读 ${loaded} 条，还有 ${remaining} 条）`);
-      b.id = 'pc-history-more';
-      b.addEventListener('click', () => { b.disabled = true; void page(); });
-      moreBox.appendChild(b);
-    } else if (loaded) {
-      moreBox.appendChild(elText('p', 'hint', `已到末尾（共 ${loaded} 条公开事件）。`));
-    }
-  };
-  const page = async (first) => {
-    const my = ++gen;
-    const url = `/api/profiles/${pid}/games/${encodeURIComponent(gameId)}/history?limit=${PAGE}${cursor ? `&after=${cursor}` : ''}`;
-    try {
-      const r = await api('GET', url);
-      if (stale(my)) return; // 档案已切走 / 已发起新一轮：这份响应作废，绝不动页面
-      if (first) listBox.textContent = '';
-      for (const e of (r.rows || [])) {
-        const seq = Number(e.seq);
-        if (!Number.isFinite(seq) || seen.has(seq)) continue; // 以 seq 去重
-        seen.add(seq); loaded++;
-        listBox.appendChild(mkRow(e));
-      }
-      if (Number.isFinite(Number(r.nextAfter))) cursor = Number(r.nextAfter);
-      if (first && !loaded) listBox.appendChild(el('p', 'hint', '这条历史里没有可展示的公开事件。'));
-      // 服务端 total = 该游标之后的**全部**公开事件数（含本页）⇒ 真正"还没读到"的要减掉本页条数，
-      // 否则按钮上"已读 N 条，还有 M 条"会自相矛盾（N+M 大于总数）。
-      setMore(!!r.hasMore, Math.max(0, (Number(r.total) || 0) - (r.rows || []).length), null);
-    } catch (e) {
-      if (stale(my)) return;
-      if (first) {
-        listBox.textContent = '';
-        listBox.appendChild(elText('p', 'hint', `历史加载失败：${e.message}`));
-      }
-      setMore(true, 0, e.message); // 失败：已读内容保留，按钮变「重试」
-    }
-  };
-  await page(true);
+async function historyPager(options) {
+  return window.WWPublicHistoryUI.paginate({ ...options, moreId: 'pc-history-more' },
+    { state, getRequestGuard, I18N, ln, lb, api });
 }

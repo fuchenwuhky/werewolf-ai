@@ -126,7 +126,7 @@ test('NEW-17：X.tmpdir() 只能与 mkdtemp 同行（禁止把固定的 %TEMP% �
 
 /** 复制一份"全新检出"：没有 profiles/、migrations/、saves/（= 迁移还没跑过的状态） */
 function freshCheckout(dest) {
-  for (const rel of ['src', 'scripts', 'test']) {
+  for (const rel of ['src', 'scripts', 'test', 'content']) {
     fs.cpSync(path.join(ROOT, rel), path.join(dest, rel), { recursive: true });
   }
   // src 侧在**加载期**就要 require web/ai-cast（src/ai/personalities.js、src/names.js），

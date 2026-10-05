@@ -4,7 +4,7 @@
  * 只有数据，没有 DOM 依赖：浏览器 <script> 直接加载后读 window.Rulebook.SECTIONS，
  * Node 里 require 可拿到同一份结构（便于单测校验章节与块结构）。
  *
- * 内容口径以引擎实现为准（默认规则 = 12 人守卫局 / 网易进阶场）。
+ * 本项目玩家规则书：公开资料核验版，非网易官方出品；未核清细则单列。
  * 每个 block 只有五种形态：p / steps / ul / table / note。
  */
 'use strict';
@@ -14,6 +14,7 @@
       id: 'flow',
       title: '一局怎么走',
       blocks: [
+        { t: 'note', text: '适用：2026-10-01 新局规则集。本项目非网易官方出品，只兼容已核验的部分公开规则。旧局与自定义局以「本局规则」为准：旧版可保留死亡翻牌、乌鸦半票与隐狼不接刀；未核清交互不会宣称完全官方兼容。' },
         { t: 'p', text: '一局由「夜晚 → 天亮 → 白天发言 → 放逐投票 → 夜晚」循环组成，直到一方达成胜利条件。' },
         {
           t: 'steps',
@@ -21,7 +22,7 @@
             '① 发牌：身份随机分发。狼人当夜就知道队友是谁（隐狼例外：他认识狼队，狼队不认识他）。',
             '② 首夜：各角色按固定顺序睁眼行动（见「夜晚行动顺序」）。',
             '③ 警长竞选：首夜之后、死讯公布之前进行，可关掉。',
-            '④ 天亮：公布这一夜谁出局、因何出局；平安夜就是无人出局。',
+            '④ 天亮：公布这一夜谁出局；默认暗牌不公开死因和身份。平安夜就是无人出局。',
             '⑤ 白天发言：存活玩家依次发言，轮到自己时可以自爆。',
             '⑥ 放逐投票：存活玩家各投一票，最高票者被放逐；并列最高则上 PK 台重投。',
             '⑦ 结算：处理遗言、警徽移交、出局技能，然后判定胜负；未分胜负进入下一夜。',
@@ -67,7 +68,7 @@
         },
         {
           t: 'note',
-          text: '别把「狼全灭」和「屠边」搞反：好人只要杀光狼就赢；狼人则必须把神职清空或把平民清空，只杀一边的人不够。',
+          text: '别把「狼全灭」和「屠边」搞反：好人只要杀光狼就赢；狼人则必须把神职清空或把平民清空，仅人数占优还不够。',
         },
       ],
     },
@@ -156,14 +157,14 @@
             [
               '乌鸦',
               '好人（神职）',
-              '每晚诅咒一名其他玩家：他次日的放逐投票额外多 0.5 票。',
-              '不能自咒；只影响次日放逐投票（含 PK 重投），警长竞选投票不算；新诅咒覆盖旧诅咒。',
+              '每晚诅咒一名其他玩家：他次日的放逐投票额外多 1 票，不可连续两晚同目标。',
+              '不能自咒；只影响次日放逐投票，警长竞选投票不算；新诅咒覆盖旧诅咒。PK 重投沿用项目约定，官方作用范围尚待补证。',
             ],
             [
               '隐狼',
               '狼人',
               '知道全部狼队友，与狼队共享胜负；被查验永远是「好人」。',
-              '夜里不睁眼：不参与狼队讨论、不投刀口、也看不到今夜刀口；狼队不知道他的存在；不能自爆；狼人全灭时他还在，好人仍然不算赢。',
+              '其他狼人尚在时不参与狼聊、不投刀口，也看不到刀口；其他狼人全出局后接刀。狼队不知道他，查验恒为好人，不能自爆。',
             ],
             [
               '暗恋者',
@@ -191,7 +192,7 @@
             '⑤ 狼美人行动：魅惑一名非狼玩家。',
             '⑥ 预言家查验：验一名玩家的阵营。',
             '⑦ 女巫用药：看刀口，决定救、毒或不用。',
-            '⑧ 乌鸦诅咒：诅咒一人，其次日放逐投票多 0.5 票。',
+            '⑧ 乌鸦诅咒：诅咒一人，其次日放逐投票多 1 票；不可连续同目标。',
           ],
         },
         {
@@ -201,7 +202,7 @@
             '暗恋者只在第一夜行动，之后不再有她的步骤。',
             '狼队讨论默认 2 轮：按座位顺序，每人给一个建议刀口和理由。人类狼随时可以插话、加一轮、或提前结束讨论。',
             '讨论之后每只狼各投一刀，票多者当选，并列时随机；默认允许空刀，全员弃刀就没人被袭击。',
-            '隐狼夜里不参与讨论、不投刀口、也看不到刀口。',
+            '隐狼在其他狼人尚在时不参与讨论、不投刀口、不知刀口；新局在其他狼人全出局后接刀，旧局按本局规则执行。',
             '刀口只有狼队和上帝视角能看到；女巫每晚都会看到刀口，即使两瓶药都已经用完。',
           ],
         },
@@ -266,7 +267,7 @@
           t: 'ul',
           items: [
             '存活玩家各投一票（失去投票权的白痴除外），可以弃票；每张票只对本人和上帝视角可见，收齐后公开亮票与票型。',
-            '警长 1.5 票（默认）；被乌鸦诅咒的人额外多 0.5 票。',
+            '警长 1.5 票（默认）；被乌鸦诅咒的人额外多 1 票（旧版变体为半票）。',
             '最高票唯一 → 该玩家被放逐；多人并列最高 → 进入 PK；全员弃票 → 当天无人出局。',
             'PK 流程：平票者按当天发言顺序的逆序依次发言（可以自爆），然后由没上 PK 台的其他存活玩家重投，只能投平票者；再平票或全员弃票则当天无人出局。',
           ],
@@ -401,11 +402,11 @@
         {
           t: 'ul',
           items: [
-            '每晚诅咒一名其他玩家，不能是自己。',
-            '只在次日的放逐投票里生效：他额外多 0.5 票，PK 重投也算。',
+            '每晚诅咒一名其他玩家，不能是自己；新局不可连续两晚同目标。',
+            '只在次日的放逐投票里生效：新局额外多 1 票，旧版变体为半票。PK 重投沿用项目既有加成约定，其官方作用范围尚待补证。',
             '警长竞选投票不受诅咒影响。',
             '每晚重新诅咒会覆盖上一次的诅咒。',
-            '被诅咒者只要票数最高就会被放逐——哪怕他只有 0.5 票（全员弃票时也会发生）。',
+            '全员弃票时是否仍按附加票放逐，是项目当前约定；本轮尚未核清官方处理，不能据此当作官方裁判标准。',
           ],
         },
 
@@ -431,7 +432,7 @@
           items: [
             '被毒死的猎人、狼王不能开枪；被连摄致死、被摄梦连带、殉情、被决斗致死的也不能。',
             '白狼王只有自爆时能带人：被放逐、被毒、被枪、被决斗都不能发动技能。反过来，被他自爆带走的人算「被枪带走」，若是猎人/狼王反而可以开枪。',
-            '隐狼被查验永远是好人、夜里也不参与刀人，但狼人全灭时他还在，好人仍然不算赢——必须把他也放逐或带走。',
+            '隐狼查验恒为好人；其他狼人全部出局后新局隐狼接刀。他仍属于狼人阵营，不把他带走就不满足清狼胜利。旧局可保留不接刀规则。',
             '暗恋者被查验永远是好人，可她的胜负阵营跟着暗恋对象走：绑到狼人随狼人获胜，绑到神职就算神职（屠神时要算上她）。绑定不因对象死亡失效。',
             '「同守同救」默认是奶穿死亡，而且死因算作被狼人袭击，所以死者是猎人/狼王可以开枪。',
             '骑士决斗按牌面阵营判定：决斗隐狼算成功（直接天黑），决斗暗恋者算失败（骑士以死谢罪），跟她绑了谁无关。',
@@ -440,7 +441,7 @@
             '白痴只能挡一次放逐，之后永久失去投票权；他夜里被杀、被毒都正常死亡，技能不会触发。',
             '报过名上警的人（含退水者、竞选期间自爆出局者）都失去警长竞选的投票权，只有全程没上警的存活玩家能投。',
             '首夜出局的人仍会参加警长竞选（死讯在竞选之后公布）；首夜死者有遗言，第 2 夜起的夜间死者没有遗言，被枪带走者默认也没有。',
-            '被乌鸦诅咒的人即使只有 0.5 票，也可能是最高票被放逐。',
+            '乌鸦新局附加 1 票且禁止连续同目标；PK 与全员弃票的细则暂按项目约定，不冒称官方已核清。',
           ],
         },
       ],
@@ -465,7 +466,8 @@
             '狼人允许自爆（允许）：关掉后白天没人能自爆，白狼王也不能带人。',
             '自爆遗言（仅首日有）：改自爆的狼有没有遗言，可选「无」。',
             '遗言开关（首夜有 / 放逐有 / 被枪带走无）：分别控制这三类死亡有没有遗言。',
-            '死亡翻牌（翻牌公开）：关掉后死者身份不公开、死因也不公布，但自爆、开枪、骑士决斗、白痴免疫这些主动亮牌仍然公开。',
+            '死亡翻牌（默认关闭）：暗牌不公开普通死者身份及死因；自爆、开枪、骑士决斗、白痴免疫仍公开。开启时为训练明牌或自定义规则。',
+            '乌鸦附加票（1 票）与禁止连续同目标（开）；隐狼接刀（开）。旧存档保留原有半票、连咒与不接刀行为。',
             '无警长时发言起点（固定起点）：默认有人出局的日子顺时针从编号最小的存活玩家开始、平安夜随机；改成「随机」则每天都随机挑一位存活玩家开始。',
             '警长压轴（开）：关掉后警长不再保证最后发言，按正常顺序轮到就说。',
             '夜晚行动顺序（暗恋者→守卫→摄梦人→狼人→狼美人→预言家→女巫→乌鸦）：可以调整各步骤先后；板子里没有的角色照样跳过。',
@@ -475,64 +477,380 @@
     },
   ];
 
+  // Same stable chapter/block structure as SECTIONS. These describe this implementation,
+  // not an official English rulebook or unverified official interaction rules.
+  const p = text => ({ t: 'p', text });
+  const note = text => ({ t: 'note', text });
+  const ul = (...items) => ({ t: 'ul', items });
+  const steps = (...items) => ({ t: 'steps', items });
+  const table = (head, rows) => ({ t: 'table', head, rows });
+  const SECTIONS_EN = [
+    { id: 'flow', title: 'How a match works', blocks: [
+      note('Applies to the new-match ruleset dated 2026-10-01. This is an independent project, not a NetEase product. It implements only a verified subset of public rules. Older and custom matches use their effective match settings, which may retain death reveals, half-vote Crow curses or a Hidden Wolf without an attack. Unverified interactions are not claimed to be fully official-compatible.'),
+      p('Repeat Night → Dawn → Daytime speeches → Exile vote → Night until a team meets its win condition.'),
+      steps('1. Deal random role cards. Wolves learn their teammates at night, except that the Hidden Wolf knows the other wolves but they do not know the Hidden Wolf.',
+        '2. First night: present roles act in the configured night order.',
+        '3. Sheriff election: held after the first night but before deaths are announced; it can be disabled.',
+        '4. Dawn: announce the eliminated players. Hidden-role play does not disclose their roles or death causes. A peaceful night means nobody was eliminated.',
+        '5. Daytime speeches: living players speak in order. An eligible wolf may self-reveal on its speaking turn.',
+        '6. Exile vote: eligible living players vote. A unique highest total eliminates that player; a highest-total tie leads to a runoff.',
+        '7. Resolve last words, badge transfer and death abilities, then check the win conditions. If neither team wins, proceed to night.',
+        '8. Continue until a team wins. This project declares a draw if no team has won by Day 40.'),
+      ul('Night: wolves choose an attack and other roles use their abilities privately. Deaths are announced together at dawn.',
+        'Day: announce deaths and last words, conduct speeches, then vote to exile a player.',
+        'Speaking order: the Sheriff chooses clockwise or counterclockwise and speaks last by default. Without a Sheriff, speeches proceed clockwise from the starting seat.',
+        'Voting: eligible living players may vote or abstain. The Sheriff has 1.5 votes by default. A unique highest total causes exile; a tie causes a runoff. Normally, all abstentions cause no exile; the Crow exception uses project conventions described below.',
+        'Runoff: tied players speak in reverse order of the day’s speeches. Other eligible living players vote again, only for those tied players. Another tie or all abstentions normally means no exile that day; the Crow exception is not an official ruling.',
+        'Votes are private to the voter and god view until all votes have been collected, then the votes and totals are revealed.'),
+      note('The first Sheriff election precedes the first death announcement. First-night victims still participate and vote when eligible: their deaths have not yet been announced.'),
+    ] },
+    { id: 'win', title: 'Winning and draws', blocks: [
+      p('After each death resolution, check in this fixed order: all wolves eliminated, all good power roles eliminated, then all villagers eliminated.'),
+      ul('Good wins when all wolf-team players are eliminated. This check has priority: if both teams are wiped out in the same resolution, good wins.',
+        'Wolves win by eliminating every player counted as a good power role.',
+        'Wolves also win by eliminating every player counted as a villager.',
+        'The power-role category includes Seer, Witch, Hunter, Guard, Idiot, Knight, Dreamer, Crow and an Admirer bonded to a power role.',
+        'The villager category includes Villagers and an Admirer bonded to a villager.',
+        'The wolf category includes Werewolf, Wolf King, White Wolf King, Wolf Beauty, Hidden Wolf and an Admirer bonded to a wolf. The Admirer still registers as good to checks.',
+        'Checks happen immediately after a death resolution, including at night before the announcement. Poisoning the last wolf can end the match before dawn.',
+        'If neither team has won by Day 40, the project declares a draw.',
+        'Manually ending a match before either win condition is met produces no winner, not a win for either team.'),
+      note('Good must eliminate all wolves. Wolves must clear either the entire power-role category or the entire villager category. Having a numerical majority alone is not enough.'),
+    ] },
+    { id: 'roles', title: 'Role reference', blocks: [
+      p('There are 15 implemented roles. Your selected board determines which roles appear and how many of each are dealt; wolves and villagers often have several copies. English names are project translations, not official NetEase English names.'),
+      table(['Role', 'Team', 'Ability', 'Restrictions'], [
+        ['Villager', 'Good · villager', 'Reason, speak and vote to help good win; no active ability.', 'No night action. Counts toward the villager elimination win condition.'],
+        ['Werewolf', 'Wolf', 'Join the team night attack. A self-reveal on an eligible daytime speaking turn ends the day.', 'An ordinary self-reveal takes no other player. Attack targets must be living non-wolf players. Skipping the attack is allowed by default.'],
+        ['Wolf King', 'Wolf', 'May shoot a living player after an eligible elimination.', 'A wolf attack, exile or shot permits shooting, including a White Wolf King’s self-reveal victim. Poison, consecutive dreams, dream bonds, charm bonds, ordinary self-reveal and duels do not.'],
+        ['White Wolf King', 'Wolf', 'Must eliminate another living player when self-revealing during the day.', 'Only self-reveal activates this ability, not exile, poison, shots or duels. Its victim has no last words by default, but a Hunter or Wolf King victim may shoot.'],
+        ['Seer', 'Good · power role', 'Privately check whether another living player registers as good or wolf each night.', 'Cannot check yourself. Hidden Wolf and Admirer always register as good. Only you see your result.'],
+        ['Witch', 'Good · power role', 'See the wolf victim each night. One antidote saves that night’s victim; one poison targets a living player.', 'Each potion is single-use, at most one per night. No attack means no antidote target. Self-save is disabled by default. Potions used on the dreamwalker are consumed even when they have no effect.'],
+        ['Hunter', 'Good · power role', 'May shoot a living player after an eligible elimination.', 'Wolf attack, lethal Guard + antidote interaction, exile or a shot permits shooting, including a White Wolf King’s victim. Poison, dreams, dream or charm bonds, self-reveal and duels do not.'],
+        ['Guard', 'Good · power role', 'Protect one player from the wolf attack, including yourself, or skip protection.', 'No consecutive target by default. Does not stop poison. Protecting and saving the same wolf victim follows the effective setting; default: that victim dies.'],
+        ['Idiot', 'Good · power role', 'Reveal your role to survive the first exile.', 'Works only once, then permanently removes your voting rights. You may still speak and be voted for. Attacks, poison, shots and consecutive dreams still eliminate you normally.'],
+        ['Knight', 'Good · power role', 'Reveal to duel: a wolf target dies and night starts; a good target makes the Knight die instead.', 'Daytime speeches only, outside the Sheriff election. Cannot duel yourself. Uses the role card: Hidden Wolf is wolf, Admirer is good even with a wolf bond.'],
+        ['Dreamer', 'Good · power role', 'Choose another player nightly. They resist attack and poison. Consecutive dreams kill them; your night death also kills that night’s dreamwalker.', 'Cannot skip or choose yourself. Neither antidote nor protection prevents dream deaths. Those victims have no last words or final shots.'],
+        ['Wolf Beauty', 'Wolf', 'Join the wolf attack and charm a non-wolf player nightly. Poison, exile, shots or dream-related death can take the charmed player with you.', 'Cannot charm yourself or a wolf-team player. A duel cancels the charm. A charm-bond victim has no last words or death ability. No self-reveal. A new charm replaces the old one.'],
+        ['Crow', 'Good · power role', 'Curse another player to add one exile vote against them the next day; no consecutive target in new matches.', 'Cannot curse yourself. Sheriff election votes are unaffected; a new curse replaces the previous one. Runoff scope follows a project convention pending official evidence. Older matches retain their effective bonus and repeat settings.'],
+        ['Hidden Wolf', 'Wolf', 'Know the wolves and win with them. Always register as good to checks.', 'While other wolves remain: no wolf discussion, attack vote or victim information. New matches grant an attack after all other wolves are eliminated; legacy matches follow their settings. Other wolves do not know you. No self-reveal.'],
+        ['Admirer', 'Initially good; bond determines win category', 'Act first on the first night and secretly choose a bond. Follow that player’s power-role, villager or wolf win category.', 'No other active ability. The bond persists after the chosen player dies. That player is not told. Always register as good to checks.'],
+      ]),
+    ] },
+    { id: 'night', title: 'Night actions', blocks: [
+      p('Roles act in the configured order, which can be changed before starting. The default order is:'),
+      steps('1. Admirer: secretly choose another player, first night only.',
+        '2. Guard: protect a player, yourself or nobody.', '3. Dreamer: you must choose another player.',
+        '4. Wolves: discuss and then vote on the attack.', '5. Wolf Beauty: charm a non-wolf player.',
+        '6. Seer: check a player’s registration.', '7. Witch: view the victim; save, poison or pass.',
+        '8. Crow: curse another player for one extra exile vote the next day; no consecutive target by default.'),
+      ul('A role absent from the board has no step or announcement. A present role’s step is still announced after its player dies, so timing does not reveal which role died.',
+        'The Admirer acts only on the first night.',
+        'Wolf discussion defaults to two rounds. Each wolf gives an attack suggestion and reason in seat order. Human wolves can interject, add a round or finish early.',
+        'Each eligible wolf then votes for a victim. The highest total wins; a tie is resolved randomly. Skipping is allowed by default; if all abstain, nobody is attacked.',
+        'The Hidden Wolf does not join discussion, vote or see the victim while other wolves remain. New matches allow takeover after they are all eliminated; older matches use their effective rules.',
+        'Only the wolf team and god view see the attack choice. The Witch learns the victim every night, even after both potions are used.'),
+      note('Night ability results are not public. Dawn announces who died; hidden-role play withholds death causes and roles. Protection, rescue and dreams must be inferred from authorized information, not revealed by the UI.'),
+    ] },
+    { id: 'day', title: 'Daytime flow', blocks: [
+      p('The day consists of the first Sheriff election where applicable, death announcements, ordered speeches and an exile vote.'),
+      p('Sheriff election · after the first night, before death announcements'),
+      steps('1. Sign-up: players publicly state whether they will run.',
+        '2. Candidate speeches: candidates speak in seat order and may withdraw before finishing. Withdrawal is not allowed during runoff speeches.',
+        '3. One remaining candidate wins immediately, without a vote.',
+        '4. Only eligible players who never signed up may vote; abstention is allowed. Votes remain private until all are collected.',
+        '5. Tied candidates speak in reverse order of their first speeches. Eligible non-candidates vote again, only for the tied candidates.',
+        '6. Another tie or all abstentions leaves the match without a Sheriff; there is no later replacement election.'),
+      ul('If nobody runs, the match has no Sheriff and does not hold a later election.',
+        'Signing up removes election voting rights even if the candidate later withdraws or self-reveals during the election.',
+        'Default badge cancellation requires two wolf self-reveals during elections. The first interrupts the election and ends the day; the election restarts the next day. The second cancels the badge for the match. Single-reveal mode cancels after one; Off never cancels the badge, but an interrupted election still restarts the next day.',
+        'First-night victims still participate because deaths are announced after the election.'),
+      p('Sheriff privileges'),
+      ul('The Sheriff’s exile vote has weight 1.5 by default, adjustable to 1 or 2.',
+        'Choose clockwise or counterclockwise daytime speeches.',
+        'Speak last and recommend the exile target by default; this can be disabled.',
+        'Upon elimination, including night death, pass the badge to a living player or destroy it. Destroying it leaves the match without a Sheriff.'),
+      p('Speeches'),
+      ul('Living players speak in order; eliminated players are skipped. An eligible wolf may self-reveal on its turn.',
+        'After a peaceful night, start after the Sheriff when present; without a Sheriff, choose a random living starting seat.',
+        'After a night with deaths, this implementation starts clockwise at the lowest-numbered living seat or counterclockwise at the highest-numbered living seat. The starting seat cannot be an eliminated player.'),
+      p('Exile voting and runoff'),
+      ul('Living players with voting rights may vote or abstain. An exposed Idiot without voting rights cannot vote. Votes are private to the voter and god view until collection ends.',
+        'The Sheriff has 1.5 votes by default. A Crow curse adds one exile vote in new matches; legacy variants may add half a vote.',
+        'A unique highest total causes exile. A highest-total tie causes a runoff. Normally all abstentions mean no exile; the Crow exception follows project conventions, not a verified official ruling.',
+        'Tied players speak in reverse order of the day’s speeches and may self-reveal when eligible. Other eligible living players vote again, only for the tied players. Another tie or all abstentions normally means no exile; see the Crow convention.'),
+      p('Resolving exile'),
+      ul('The Idiot survives its first exile by revealing, then permanently loses voting rights.',
+        'Other exiled players die and receive last words by default.',
+        'An eliminated Sheriff transfers or destroys the badge first.',
+        'An eligible Hunter or Wolf King may then shoot. Shot victims have no last words by default, but a Hunter or Wolf King victim may shoot again.'),
+      p('Last words · default settings'),
+      table(['Elimination', 'Last words'], [
+        ['First-night wolf attack or poison', 'Yes'],
+        ['Night deaths from Night 2 onward, including attack, poison, consecutive dream, dream bond or charm bond', 'No'],
+        ['Exile', 'Yes'], ['Shot, including a White Wolf King’s self-reveal victim', 'No'],
+        ['A self-revealing wolf', 'First day only'], ['Duel: the defeated wolf or the Knight who chose a good target', 'No'],
+      ]),
+      note('Use the effective last-word settings chosen before the match. Shot victims, including a White Wolf King’s victim, have no last words by default. Dream, charm and duel deaths have separate restrictions described in the abilities chapter.'),
+    ] },
+    { id: 'skills', title: 'Abilities and timing', blocks: [
+      p('Wolf self-reveal'),
+      ul('Only Werewolf, Wolf King and White Wolf King may self-reveal. Wolf Beauty and Hidden Wolf cannot.',
+        'AI timing: its daytime speaking turn, including election and runoff speeches. A human wolf may request it during speeches or voting; it is applied at the next resolution boundary, not in the middle of a speech.',
+        'The remaining speeches and votes of that day are discarded and night begins.',
+        'A self-reveal during the Sheriff election follows the badge cancellation rules in Daytime flow.',
+        'The White Wolf King must eliminate another living player. Other wolf self-reveals take no other player.',
+        'The self-revealing wolf’s role is public immediately. Last words are limited to the first day by default.'),
+      p('Knight duel'),
+      ul('Use during daytime speeches outside the Sheriff election. A human may request a duel during speeches or voting; it takes effect at the next safe speech boundary.',
+        'Starting a duel publicly reveals the Knight. Choose another living player, never yourself.',
+        'A wolf role card loses the duel: that player dies, remaining speeches and votes are skipped, and night begins.',
+        'A good role card makes the Knight die. During speeches the day continues; if requested while exile voting is underway, the vote is discarded and night begins in this implementation.',
+        'Use the role card’s team: Hidden Wolf is wolf; Admirer is good even if bonded to a wolf.',
+        'Duel deaths grant neither last words nor death abilities. A Wolf King cannot shoot, and a Wolf Beauty’s charm is cancelled.'),
+      p('Hunter / Wolf King final shot'),
+      table(['Death cause', 'May shoot?'], [
+        ['Wolf attack, including lethal Guard + antidote interaction', 'Yes'], ['Exile', 'Yes'],
+        ['Shot, including a White Wolf King’s self-reveal victim', 'Yes'], ['Witch poison', 'No'],
+        ['Two consecutive dreams', 'No'], ['Dreamer’s night-death bond', 'No'],
+        ['Wolf Beauty’s charm bond', 'No'], ['Knight duel', 'No'], ['Own self-reveal', 'No'],
+      ]),
+      ul('You may decline to shoot or choose any living player.', 'If the victim is another Hunter or Wolf King, an eligible final shot may chain into another shot.'),
+      p('Witch potions'),
+      ul('One antidote and one poison per match; at most one potion per night.',
+        'The antidote can save only that night’s wolf victim. No attack means no antidote target.',
+        'Poison may target any living player.',
+        'Self-save is disabled by default. Other settings allow only the first night, every night except the first, or every night.',
+        'A potion used on the immune dreamwalker is still consumed even if it does not change the outcome.'),
+      p('Guard and antidote interaction'),
+      ul('Protect a player, including yourself, or skip. Protection stops the wolf attack that night.',
+        'Protection does not stop poison.', 'No consecutive target by default; the previous target is excluded unless this restriction is disabled.'),
+      table(['Same victim protected and saved', 'Outcome'], [
+        ['Lethal interaction · default', 'The victim dies with a wolf-attack cause. A Hunter or Wolf King may shoot.'],
+        ['Both effects cancel', 'The target survives.'],
+        ['Guard dies', 'Only a Guard who protects themself while attacked and saved dies. Other targets survive.'],
+      ]),
+      p('Dreamer'),
+      ul('You must dream another player each night. Cannot skip or choose yourself.',
+        'The dreamwalker is immune to attack and poison that night; Witch potions are still consumed.',
+        'Two consecutive dreams on the same player kill them. Antidote and protection cannot prevent it.',
+        'If the Dreamer dies at night, that night’s dreamwalker also dies. Antidote and protection cannot prevent this bond death.',
+        'Consecutive-dream and dream-bond victims have no last words. Hunters and Wolf Kings killed this way cannot shoot.'),
+      p('Crow'),
+      ul('Curse another player, never yourself. New matches prohibit consecutive repeats.',
+        'The curse adds one exile vote the following day in new matches, or half a vote in a legacy variant. Runoff application uses the existing project convention; its official scope still needs evidence.',
+        'Sheriff election votes are unaffected.', 'A new curse replaces the previous one.',
+        'Whether the bonus can cause exile when everyone abstains follows the current project convention. Official handling is not verified, so this is not an official adjudication standard.'),
+      p('Idiot'),
+      ul('Reveal to survive your first exile only. Your role becomes public.',
+        'Permanently lose voting rights after immunity, but you may still speak and be voted for.',
+        'A second exile eliminates you normally. Attacks, poison, shots, dreams, charm bonds and duels also eliminate you normally; immunity does not trigger.'),
+    ] },
+    { id: 'mistakes', title: 'Common mistakes', blocks: [
+      p('Keep these easily confused interactions in mind.'),
+      ul('A Hunter or Wolf King cannot shoot after poison, consecutive dreams, a dream bond, a charm bond or a duel.',
+        'The White Wolf King eliminates another player only by self-reveal, never by exile, poison, a shot or a duel death. Its victim counts as shot, so a Hunter or Wolf King victim may shoot.',
+        'Hidden Wolf always registers as good, but remains a wolf for victory. New matches grant attack takeover after other wolves die; older matches may retain no takeover. Good has not cleared the wolves while the Hidden Wolf lives.',
+        'Admirer always registers as good. Its win category follows the bond: wolf wins with wolves, power-role counts toward power-role elimination, and villager counts toward villager elimination. The bond remains after the chosen player dies.',
+        'The default Guard + antidote interaction kills the protected-and-saved victim with a wolf-attack cause, permitting an eligible Hunter or Wolf King shot.',
+        'A Knight duel uses the role card, not a dynamic winning category: Hidden Wolf loses, while Admirer makes the Knight lose regardless of the bond.',
+        'The Witch can save only that night’s wolf victim. No attack means no antidote use; each potion is single-use, at most one per night.',
+        'The Guard does not stop poison and cannot repeat consecutive targets by default. Adding an antidote to protection can be lethal.',
+        'Idiot immunity prevents only the first exile and permanently removes voting rights. Night attacks and poison still kill normally.',
+        'Anyone who signed up for Sheriff, including withdrawn or self-revealed candidates, cannot vote in that election. Only eligible players who never ran may vote.',
+        'First-night victims still participate in the Sheriff election because deaths are announced afterward. First-night attack/poison victims have last words by default; later night victims and shot victims do not.',
+        'New-match Crow defaults are one extra vote and no consecutive target. Runoff and all-abstain handling remain project conventions, not verified official rulings.'),
+    ] },
+    { id: 'settings', title: 'Customizing rules', blocks: [
+      p('Change these settings before starting. The values in parentheses are new-match defaults; existing saves retain their own effective settings.'),
+      ul('Sheriff election (On): Off removes the election, badge transfer and weighted Sheriff vote; use the no-Sheriff speaking order.',
+        'Badge cancellation (Two self-reveals): the first interrupts the election until the next day; the second removes the badge for the match. Single-reveal mode removes it after one. Off keeps the badge available, but interrupted elections still restart the next day.',
+        'Sheriff vote weight (1.5): choose 1, 1.5 or 2 exile votes.',
+        'Witch self-save (Never): choose never, first night only, every night except the first, or every night.',
+        'Guard + antidote (Victim dies): alternatives let the target survive or kill only a Guard who protects themself while attacked and saved.',
+        'No consecutive Guard target (On): Off permits repeated protection, including always protecting the same player.',
+        'Wolves may skip attack (On): Off requires a living non-wolf target each night.',
+        'Wolf discussion (Two rounds): zero skips discussion and goes directly to the attack vote. Human wolves can still interject, add a round or finish early.',
+        'Wolf self-reveal (On): Off prevents all self-reveals, including the White Wolf King’s elimination ability.',
+        'Self-reveal last words (First day only): can be set to none.',
+        'Last words (First-night attack/poison: On; exile: On; shot victims: Off): configure these categories individually. Other death types retain their ability-specific restrictions.',
+        'Reveal roles on death (Off): hidden-role play withholds ordinary death roles and causes. Self-reveals, shots, duels and Idiot immunity are still public. On is training/open-role or a custom setting.',
+        'Crow bonus (One vote), no consecutive Crow target (On), Hidden Wolf takeover (On): legacy saves retain half-vote, repeated-curse or no-takeover behavior where applicable.',
+        'No-Sheriff starting seat (Fixed): after a death, clockwise speeches begin at the lowest living seat; a peaceful night uses a random seat. Random mode picks a living starting seat each day.',
+        'Sheriff speaks last (On): Off places the Sheriff in normal speaking order.',
+        'Night order (Admirer → Guard → Dreamer → Wolves → Wolf Beauty → Seer → Witch → Crow): reorder steps before starting. Roles absent from the board are skipped.'),
+    ] },
+  ];
+  const COPY = {
+    title: ['项目规则书', 'Project rulebook'], close: ['关闭', 'Close'], back: ['返回资料卡', 'Back to role'],
+    guide: ['规则指南', 'Rules guide'], codex: ['角色图鉴', 'Role reference'], effective: ['本局生效规则', 'Effective match rules'],
+    draft: ['开局草稿规则', 'Setup draft rules'], frozen: ['以此对局保存的规则为准；下方指南描述新局默认值，可能与本局不同。', 'Use the settings saved in this match. The guide below describes new-match defaults, which may differ.'],
+    draftHint: ['这是尚未开局的草稿，不是进行中对局的规则快照。', 'These are preparation settings, not a running match’s saved rules.'],
+    version: ['规则集版本', 'Ruleset version'], legacy: ['旧版或未记录版本', 'Legacy or unrecorded version'],
+    unset: ['未记录', 'Not recorded'], on: ['开', 'On'], off: ['关', 'Off'],
+    table: ['可横向滚动的规则表格', 'Scrollable rule table'], chapters: ['规则书章节', 'Rulebook chapters'],
+    tableHint: ['左右滑动表格查看其余列。', 'Swipe sideways to read the other columns.'],
+    projectNames: ['角色英文名为项目译名；战术是本项目示例，不是官方规则。', 'English role names are project translations. Tactics are project examples, not official rules.'],
+    missing: ['规则书资源未加载，请刷新重试。', 'The rulebook is not loaded. Refresh and try again.'],
+  };
+  function localeOf() { return root.I18N?.getLocale?.() || 'zh-CN'; }
+  function text(key, locale = localeOf()) { return COPY[key]?.[String(locale).startsWith('en') ? 1 : 0] || ''; }
+  function sections(locale = localeOf()) { return String(locale).startsWith('en') ? SECTIONS_EN : SECTIONS; }
+
   /**
    * 两端共用渲染器（桌面 #modal-root 与手机 #m-modal 都调它，避免各写一份）。
    * @param {HTMLElement} host 承接内容的容器
-   * @returns {void}
+   * @returns {object} in-place update/dispose controller; live language changes keep focus and chapter anchor
    */
-  function render(host) {
+  let serial = 0;
+  const readers = new Set();
+  const mounts = new WeakMap();
+  function render(host, options = {}) {
     const d = root.document;
     if (!host || !d) return;
+    for (const reader of readers) if (!reader.host.isConnected) { readers.delete(reader); mounts.delete(reader.host); }
+    if (mounts.has(host)) {
+      const reader = mounts.get(host);
+      if ([...host.children].includes(reader.body) && !!reader.options.effective === !!options.effective) {
+        reader.options = options; reader.update(options.locale); return reader;
+      }
+      reader.dispose(); // The caller may have cleared the host or switched from a guide to effective settings.
+    }
     host.innerHTML = '';
+    host.style.overflowAnchor = 'none'; // We own the reading anchor; do not also apply browser scroll anchoring.
+    const prefix = `rb-${++serial}-`;
+    const bindings = [];
+    const bind = (node, value, attr) => bindings.push(locale => {
+      const next = value(locale); if (attr) node.setAttribute(attr, next); else node.textContent = next;
+    });
+    if (options.effective) {
+      const effective = d.createElement('section'); effective.className = 'rb-sec rb-effective';
+      const h = d.createElement('h3'); h.className = 'rb-h';
+      bind(h, l => text(reader.options.effective.active ? 'effective' : 'draft', l));
+      const hint = d.createElement('p'); hint.className = 'rb-p';
+      bind(hint, l => text(reader.options.effective.active ? 'frozen' : 'draftHint', l));
+      const version = d.createElement('p'); version.className = 'hint';
+      bind(version, l => `${text('version', l)}: ${/^[a-z0-9._-]+$/i.test(String(reader.options.effective.version || '')) ? reader.options.effective.version : text('legacy', l)}`);
+      const list = d.createElement('dl'); list.className = 'rb-settings';
+      for (const meta of options.effective.meta || []) {
+        const dt = d.createElement('dt'), dd = d.createElement('dd');
+        bind(dt, l => root.WWContentLocale.rule(meta, l).label);
+        bind(dd, l => effectiveValue(meta, reader.options.effective.rules, l, reader.options.effective.roles));
+        list.append(dt, dd);
+      }
+      effective.append(h, hint); if (options.effective.active) effective.appendChild(version);
+      const details = d.createElement('details'); details.className = 'rb-effective-details';
+      const summary = d.createElement('summary'); bind(summary, l => text(reader.options.effective.active ? 'effective' : 'draft', l));
+      details.append(summary, list); effective.appendChild(details); host.appendChild(effective);
+    }
     const nav = d.createElement('div');
     nav.className = 'rb-nav';
+    nav.setAttribute('role', 'navigation'); bind(nav, l => text('chapters', l), 'aria-label');
     const body = d.createElement('div');
     body.className = 'rb-body';
+    const cards = [];
     SECTIONS.forEach((sec, i) => {
       const chip = d.createElement('button');
       chip.className = 'rb-chip';
       chip.type = 'button';
-      chip.textContent = `${i + 1}. ${sec.title}`;
+      bind(chip, l => `${i + 1}. ${sections(l)[i].title}`);
+      chip.setAttribute('aria-controls', prefix + sec.id);
       chip.addEventListener('click', () => {
-        const t = d.getElementById(`rb-${sec.id}`);
-        if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        for (const button of nav.children) button.removeAttribute('aria-current');
+        chip.setAttribute('aria-current', 'true');
+        card.style.scrollMarginTop = `${nav.offsetHeight + 16}px`;
+        const reduced = root.WWPresentation?.reducedMotion?.() || root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        card.scrollIntoView?.({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+        h.focus?.({ preventScroll: true });
       });
       nav.appendChild(chip);
 
       const card = d.createElement('section');
       card.className = 'rb-sec';
-      card.id = `rb-${sec.id}`;
+      card.id = prefix + sec.id; card.dataset.chapter = sec.id; cards.push(card);
       const h = d.createElement('h3');
-      h.className = 'rb-h';
-      h.textContent = `${i + 1}. ${sec.title}`;
+      h.className = 'rb-h'; h.tabIndex = -1;
+      bind(h, l => `${i + 1}. ${sections(l)[i].title}`);
       card.appendChild(h);
-      for (const b of sec.blocks) card.appendChild(blockEl(d, b));
+      sec.blocks.forEach((b, j) => card.appendChild(blockEl(d, b, bind, l => sections(l)[i].blocks[j])));
       body.appendChild(card);
     });
     host.append(nav, body);
+    let scrollFrame = null;
+    let activeChapter = -1;
+    function markChapter() {
+      scrollFrame = null;
+      const edge = nav.getBoundingClientRect?.().bottom || 0;
+      const index = cards.findIndex(card => card.getBoundingClientRect?.().bottom > edge + 1);
+      for (const [i, chip] of [...nav.children].entries()) {
+        if (i === index) chip.setAttribute('aria-current', 'true'); else chip.removeAttribute('aria-current');
+      }
+      if (index !== activeChapter && index >= 0) {
+        const rect = nav.children[index].getBoundingClientRect(), rail = nav.getBoundingClientRect();
+        if (rect.left < rail.left) nav.scrollLeft += rect.left - rail.left;
+        else if (rect.right > rail.right) nav.scrollLeft += rect.right - rail.right;
+      }
+      activeChapter = index;
+    }
+    const onScroll = () => {
+      if (scrollFrame != null) return;
+      if (root.requestAnimationFrame) scrollFrame = root.requestAnimationFrame(markChapter); else markChapter();
+    };
+    host.addEventListener('scroll', onScroll, { passive: true });
+    const reader = { host, body, options, update(locale = localeOf()) {
+      const top = Math.max(host.getBoundingClientRect?.().top || 0, nav.getBoundingClientRect?.().bottom || 0);
+      const focused = d.activeElement?.closest?.('[data-chapter]');
+      const anchor = cards.includes(focused) && focused.getBoundingClientRect().bottom > top ? focused : cards.find(card => card.getBoundingClientRect?.().bottom > top + 1);
+      const offset = anchor?.getBoundingClientRect?.().top || 0;
+      const scroll = host.scrollTop;
+      for (const apply of bindings) apply(locale);
+      body.lang = String(locale).startsWith('en') ? 'en-US' : 'zh-CN';
+      if (anchor && scroll > 0) host.scrollTop = scroll + anchor.getBoundingClientRect().top - offset;
+      markChapter();
+    }, dispose() {
+      host.removeEventListener?.('scroll', onScroll);
+      if (scrollFrame != null) root.cancelAnimationFrame?.(scrollFrame);
+      readers.delete(reader); mounts.delete(host);
+    } };
+    mounts.set(host, reader); readers.add(reader); reader.update(options.locale);
+    return reader;
   }
+  function effectiveValue(meta, rules, locale, roles = {}) {
+    const raw = (meta.path || meta.key).split('.').reduce((value, key) => value?.[key], rules);
+    if (raw == null) return text('unset', locale);
+    if (meta.type === 'bool') return text(raw ? 'on' : 'off', locale);
+    if (meta.type === 'enum') return root.WWContentLocale.rule(meta, locale).options?.find(o => String(o.value) === String(raw))?.label || text('unset', locale);
+    if (meta.type === 'nightOrder' && Array.isArray(raw)) return raw.map(id => root.WWContentLocale.roleName(id, roles[id], locale)).join(' → ');
+    return typeof raw === 'number' ? String(raw) : text('unset', locale);
+  }
+  // One global listener, not one per opening. Detached readers are pruned; no accumulating dialog listeners.
+  root.document?.addEventListener('ww:languagechange', event => {
+    for (const reader of readers) {
+      if (!reader.host.isConnected) reader.dispose(); else reader.update(event.detail?.locale);
+    }
+  });
 
   /** 单个内容块 → DOM（table 一律套横向滚动壳：390px 屏幕上 4 列表格必然超宽） */
-  function blockEl(d, b) {
+  function blockEl(d, b, bind, current) {
     if (!b || !b.t) return d.createElement('div');
     if (b.t === 'p') {
       const p = d.createElement('p');
       p.className = 'rb-p';
-      p.textContent = b.text || '';
+      bind(p, l => current(l).text || '');
       return p;
     }
     if (b.t === 'note') {
       const n = d.createElement('p');
       n.className = 'rb-note';
-      n.textContent = b.text || '';
+      bind(n, l => current(l).text || '');
       return n;
     }
     if (b.t === 'steps' || b.t === 'ul') {
       const l = d.createElement(b.t === 'steps' ? 'ol' : 'ul');
       l.className = b.t === 'steps' ? 'rb-steps' : 'rb-ul';
-      for (const it of b.items || []) {
+      for (const [i] of (b.items || []).entries()) {
         const li = d.createElement('li');
-        li.textContent = it;
+        bind(li, l => current(l).items[i]);
         l.appendChild(li);
       }
       return l;
@@ -540,40 +858,49 @@
     if (b.t === 'table') {
       const wrap = d.createElement('div');
       wrap.className = 'rb-tw';
+      wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); bind(wrap, l => text('table', l), 'aria-label');
       const t = d.createElement('table');
       t.className = 'rb-table';
       const thead = d.createElement('thead');
       const hr = d.createElement('tr');
-      for (const h of b.head || []) {
+      for (const [i] of (b.head || []).entries()) {
         const th = d.createElement('th');
-        th.textContent = h;
+        th.setAttribute('scope', 'col'); bind(th, l => current(l).head[i]);
         hr.appendChild(th);
       }
       thead.appendChild(hr);
       t.appendChild(thead);
       const tb = d.createElement('tbody');
-      for (const row of b.rows || []) {
+      for (const [i, row] of (b.rows || []).entries()) {
         const tr = d.createElement('tr');
-        for (const c of row) {
-          const td = d.createElement('td');
-          td.textContent = c == null ? '' : String(c);
+        for (const [j] of row.entries()) {
+          const td = d.createElement(j === 0 ? 'th' : 'td');
+          if (j === 0) td.setAttribute('scope', 'row');
+          bind(td, l => String(current(l).rows[i][j] ?? ''));
           tr.appendChild(td);
         }
         tb.appendChild(tr);
       }
       t.appendChild(tb);
-      wrap.appendChild(t);
-      return wrap;
+      const outer = d.createElement('div'); outer.className = 'rb-table-block';
+      const hint = d.createElement('p'); hint.className = 'hint rb-table-hint'; bind(hint, l => text('tableHint', l));
+      wrap.appendChild(t); outer.append(hint, wrap);
+      return outer;
     }
     const p = d.createElement('p');
     p.className = 'rb-p';
-    p.textContent = b.text || '';
+    bind(p, l => current(l).text || '');
     return p;
   }
 
-  const api = { SECTIONS, render };
+  const api = { SECTIONS, SECTIONS_EN, COPY, sections, text, render, effectiveValue };
 
   root.Rulebook = api;
+  // In the browser this script may load after i18n.js; register the same shared UI copy then.
+  if (root.I18N?.DICT) for (const [key, copy] of Object.entries(COPY)) {
+    root.I18N.DICT['zh-CN']['reference.' + key] = copy[0];
+    root.I18N.DICT['en-US']['reference.' + key] = copy[1];
+  }
   if (root.module && root.module.exports) root.module.exports = api;
   // CommonJS：直接 require 时也要拿到 { SECTIONS }。
   // 被 require 的模块里 globalThis.module 是 undefined（浏览器同样没有 module），

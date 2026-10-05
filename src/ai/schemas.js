@@ -111,6 +111,17 @@ function schemaFor(task, request = {}, opts = {}) {
   const b = BUILDERS[task];
   if (!b) return null;
   const schema = b(request, { aliveSeats: opts.aliveSeats || [], seat: opts.seat });
+  if (opts.decisionEvidence) {
+    const { PUBLIC_TASKS, INTENTS } = require('./decision-evidence');
+    if (PUBLIC_TASKS.has(task)) {
+      const { MAX_ZH_CHARS, MAX_SCAN_CHARS } = require('./speech-guard');
+      schema.properties.text = { type: 'string', maxLength: opts.decisionEvidence.contentLocale === 'en-US' ? MAX_SCAN_CHARS : MAX_ZH_CHARS };
+      schema.properties.intent = { type: 'string', enum: INTENTS };
+      const ids = opts.decisionEvidence.records.map(row => row.id);
+      schema.properties.evidenceIds = { type: 'array', items: ids.length ? { type: 'integer', enum: ids } : { type: 'integer' } };
+      schema.required.push('intent', 'evidenceIds');
+    }
+  }
   return {
     type: 'json_schema',
     json_schema: { name: `ww_${task}`, strict: true, schema },

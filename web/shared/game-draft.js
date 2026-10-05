@@ -63,11 +63,13 @@
   /** 写回未解决的旧版座位标记（无损容纳失败时保留待确认记录，绝不静默丢弃） */
   function writeTags(storage, prefix, gameId, tags) {
     storage.setItem(tagsKey(prefix, gameId), JSON.stringify(tags));
+    return true;
   }
 
   /** 全部座位都确认落盘后才允许清理旧 key */
   function clearTags(storage, prefix, gameId) {
     storage.removeItem(tagsKey(prefix, gameId));
+    return true;
   }
 
   /** 座位偏好：没存过/读不到一律「随机」（老坐 1 号很难受）；storage 异常静默回落 */

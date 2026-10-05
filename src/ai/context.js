@@ -67,9 +67,10 @@ function taskTimeoutMs(task, cfg) {
 }
 
 /** 聚合某玩家视角的全部可见事件 → 结构化账本（隔离性由 visibleEvents 保证） */
-function aggregate(game, player) {
+function aggregate(game, player, { visibleEvents, visibleUntilSeq = Infinity } = {}) {
   // day 0 = 发牌阶段：身份在 system、队友在私密账本中另行给出，事件本身不进任何上下文分区
-  const events = game.visibleEvents(player.seat, 0).filter((e) => !NOISE_TYPES.has(e.type) && e.day !== 0);
+  const events = (visibleEvents || game.visibleEvents(player.seat, 0))
+    .filter((e) => e.seq <= visibleUntilSeq && !NOISE_TYPES.has(e.type) && e.day !== 0);
   const byDay = new Map(); // day -> [events]
   for (const e of events) {
     const d = e.day;
@@ -93,6 +94,13 @@ function privateLedger(game, player, events) {
     const dead = game.matesOf(player).filter((w) => !w.alive).map((w) => `${w.seat}号${w.name}`);
     const label = role === 'hiddenwolf' ? '你已知的狼队队友（他们不知道你）' : '狼队队友';
     lines.push(`${label}：${mates.join('、') || '（无存活）'}${dead.length ? `（已出局：${dead.join('、')}）` : ''}`);
+  }
+  if (role === 'hiddenwolf') {
+    const hasKnife = game.nightWolves().some(p => p.seat === player.seat);
+    lines.push(`隐狼刀权：${hasKnife ? '其他狼人已全部出局，你已接刀；本夜目标只以系统任务为准' : '当前未接刀，不能参与狼聊或得知狼刀目标'}`);
+  }
+  if (role === 'crow' && game.lastCurseMap[player.seat]) {
+    lines.push(`上夜诅咒目标：${game.lastCurseMap[player.seat]}号${game.rules.crowNoRepeat ? '（本夜不可再选）' : ''}`);
   }
   if (game.crush && game.crush[player.seat]) {
     const t = game.player(game.crush[player.seat]);
@@ -205,9 +213,8 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
     .join('；');
   const secret = privateLedger(game, player, ledger.events);
   const susEntries = suspicion ? Object.entries(suspicion).filter(([, v]) => Number.isFinite(v)) : [];
-  if (susEntries.length) {
-    secret.push(`你对各座位的怀疑度（+100 确定是狼 / 0 未知 / -100 确定好人，随每日反思更新）：${susEntries.map(([s, v]) => `${s}号${v > 0 ? '+' : ''}${v}`).join('、')}`);
-  }
+  const belief = susEntries.length
+    ? `你当前的信念（可错，不是引擎事实或私密查验；+100 极怀疑狼 / 0 未知 / -100 极倾向好人，随反思更新）：${susEntries.map(([s, v]) => `${s}号${v > 0 ? '+' : ''}${v}`).join('、')}` : '';
   const youKnow = secret.length ? secret.map((s) => `  · ${s}`).join('\n') : '  · （暂无私密信息）';
   const notKnow = [];
   notKnow.push('未翻牌玩家的真实身份——夜里你只获得系统明确告诉你的信息，其余一概不知');
@@ -248,13 +255,15 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
     head,
     `座位与状态：${seatLine}`,
     '你确知（私密）：\n' + youKnow,
+    belief,
     '你不知道（不要臆测）：\n' + notKnow.map((s) => `  · ${s}`).join('\n'),
     spineBlock,
     // 宣称区进结构区：它是"谁说过什么"的唯一索引，被裁掉就等于把 AI 的判断依据抽走
     claimSection,
   ].filter(Boolean);
+  if (opts.essentialOnly) return structural.join('\n');
   const budget = opts.tokenBudget;
-  const fixedTokens = structural.reduce((a, s) => a + estimateTokens(s), 0);
+  const fixedTokens = estimateTokens(structural.join('\n'));
   const room = budget != null ? Math.max(0, budget - fixedTokens) : Infinity;
   // ③ 明细：从最新的一天往前放，放不下就整段丢
   //    （最新一天在放得下时总是保留 —— 那是正在讨论的现场）
@@ -262,14 +271,14 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
     const f = dayFacts(game, ledger.byDay.get(d) || []);
     return f.length ? `  第${d}天：\n${f.join('\n')}` : '';
   };
-  const detailBudget = room === Infinity ? Infinity : Math.max(150, Math.floor(room * 0.5));
+  const detailBudget = room === Infinity ? Infinity : Math.floor(room * 0.5);
   const keptDays = [];
   let detailTokens = 0;
   for (let i = days.length - 1; i >= 0; i--) {
     const block = detailOf(days[i]);
     if (!block) continue;
     const cost = estimateTokens(block);
-    if (keptDays.length && detailTokens + cost > detailBudget) break;
+    if (detailTokens + cost > detailBudget) continue;
     keptDays.unshift(days[i]);
     detailTokens += cost;
   }
@@ -301,7 +310,7 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
       let used = 0;
       for (let i = freshLines.length - 1; i >= 0; i--) {
         const cost = estimateTokens(freshLines[i]) + 1;
-        if (kept.length && used + cost > freshRoom) break;
+        if (used + cost > freshRoom) continue;
         kept.unshift(freshLines[i]);
         used += cost;
       }
@@ -310,7 +319,7 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
         : `自你上次行动后的新事件：共 ${freshLines.length} 条，预算不足未展开（见上方实录）。`;
     }
   }
-  return [head, `座位与状态：${seatLine}`, '你确知（私密）：\n' + youKnow, '你不知道（不要臆测）：\n' + notKnow.map((s) => `  · ${s}`).join('\n'), factSection, claimSection, freshText]
+  return [head, `座位与状态：${seatLine}`, '你确知（私密）：\n' + youKnow, belief, '你不知道（不要臆测）：\n' + notKnow.map((s) => `  · ${s}`).join('\n'), factSection, claimSection, freshText]
     .filter(Boolean)
     .join('\n');
 }
@@ -374,14 +383,43 @@ function memoryQuery(game, player, request, ledger, suspicion) {
   // 上限：线索必须比"全体座位"小得多，否则相关度没有区分力
   const focused = new Set([...seats].filter((s) => s > 0).slice(0, QUERY_MAX_SEATS));
   const terms = [];
+  const englishTerms={vote:['vote','ballot'],pk_vote:['vote','ballot'],sheriff_vote:['vote','ballot','sheriff'],
+    speech:['speech','said','claim'],pk_speech:['speech','said','claim'],sheriff_speech:['speech','claim','sheriff'],
+    seer_check:['check','seer'],witch:['antidote','poison','save'],night_guard:['guard','protect'],
+    wolf_kill:['attack','kill'],wolf_chat:['attack','kill'],night_dream:['dream']};
   const taskLabel = { vote: '投票', pk_vote: '投票', sheriff_vote: '投票', speech: '发言', pk_speech: '发言', sheriff_speech: '发言', seer_check: '查验', witch: '用药', night_guard: '守护', wolf_kill: '刀口', wolf_chat: '刀口', night_dream: '摄梦' }[request.task];
-  if (taskLabel) terms.push(taskLabel);
+  if(game.contentLocale==='en-US')terms.push(...(englishTerms[request.task]||[]));
+  else if (taskLabel) terms.push(taskLabel);
   return { seats: focused, terms, nowDay: today };
 }
 
 /** 反思失败时的确定性骨架（当天的公开硬事实 + 私密行动） */
 function skeletonDigest(game, ledger, day) {
   const evs = ledger.byDay.get(day) || [];
+  if (game.contentLocale === 'en-US') {
+    const types = new Set(['death', 'deaths', 'role_reveal', 'sheriff_elected', 'sheriff_none', 'vote_result', 'vote_cast',
+      'wolf_kill', 'seer_check', 'witch_action', 'night_guard', 'night_dream', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush']);
+    // ledger is already seat-filtered. Keep only typed facts, never free speech or arbitrary payload text.
+    const facts = evs.filter(e => types.has(e.type)).map(e => {
+      const data = Object.fromEntries(Object.entries(e.data || {}).filter(([key, value]) =>
+        ['target', 'result', 'to', 'seat', 'role', 'cause', 'antidote', 'poison', 'winner'].includes(key)
+        && (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string' && /^[a-z_]+$/.test(value))));
+      if(e.type==='deaths'){
+        const seats=[...new Set((Array.isArray(e.data?.deaths)?e.data.deaths:[]).map(item=>item?.seat)
+          .filter(seat=>Number.isInteger(seat)&&seat>0&&seat<=game.players.length))];
+        if(!seats.length)return null;
+        for(const key of Object.keys(data))delete data[key];data.seats=seats;
+      }
+      if(e.type==='seer_check'){
+        const result=typeof e.data?.isWolf==='boolean'?(e.data.isWolf?'wolf':'good')
+          :e.data&&!Object.hasOwn(e.data,'isWolf')&&['wolf','good'].includes(e.data.result)?e.data.result:null;
+        if(!Number.isInteger(e.data?.target)||e.data.target<1||e.data.target>game.players.length||!result)return null;
+        for(const key of Object.keys(data))delete data[key];data.target=e.data.target;data.result=result;
+      }
+      return `Event ${e.seq}: ${e.type}, actor ${e.actor || 'system'}, ${JSON.stringify(data)}`;
+    }).filter(Boolean);
+    return `Day ${day} factual fallback. Beliefs are not reconstructed.\n${facts.join('\n') || 'No visible structured facts.'}`;
+  }
   const facts = dayFacts(game, evs);
   const mine = [];
   for (const e of evs) {
@@ -400,11 +438,12 @@ function skeletonDigest(game, ledger, day) {
 
 /** 组装各分区（digests / transcript / snapshot / task），供拼装与裁剪共用 */
 function assembleParts(game, player, request, state) {
-  const ledger = aggregate(game, player);
+  const ledger = aggregate(game, player, state);
   const today = game.day || 0;
   const days = state.transcriptDays != null ? state.transcriptDays : [today - 1, today].filter((d) => d >= 1);
   // memoryBudget 由调用方给出（trimToBudget 里按剩余预算算）；不传则退回全量拼接（与旧行为逐字一致）
   const mem = selectMemory(state.digests || new Map(), {
+    locale:game.contentLocale,
     nowDay: today,
     query: state.memoryBudget != null ? memoryQuery(game, player, request, ledger, state.suspicion) : null,
     budgetTokens: state.memoryBudget != null ? state.memoryBudget : Infinity,
@@ -413,7 +452,9 @@ function assembleParts(game, player, request, state) {
   const transcriptText = renderTranscript(game, ledger, days);
   const snapshotText = renderSnapshot(game, player, ledger, request, state.lastSeq || 0, state.suspicion || null);
   const { taskInstruction } = require('./prompts');
-  const taskText = `## 当前任务（你是 ${player.seat}号）\n${taskInstruction(game, player, request)}`;
+  const evidence = require('./decision-evidence');
+  const contract = state.decisionEvidence || evidence.build(game, player, request, state);
+  const taskText = `## 当前任务（你是 ${player.seat}号）\n${taskInstruction(game, player, request, contract)}`;
   return { ledger, digestsText, transcriptText, snapshotText, taskText, memory: mem };
 }
 
@@ -431,7 +472,8 @@ function assemble(game, player, request, state) {
 }
 
 /**
- * 预算裁剪：快照与任务永远完整，只裁记忆区。
+ * Strict user allocation: mandatory snapshot/task stay intact; optional complete events
+ * and retrieved memories are removed until the allocation fits. Overflow is explicit.
  *
  * 顺序：① 昨日实录降级 → ② 先压旧记忆（按 recency × importance × relevance 检索）
  *      → ③ 实录按天保尾 → ④ 极端兜底。
@@ -448,21 +490,32 @@ function trimToBudget(game, player, request, state, budgetTokens) {
   // 快照的独立上限：以前预算只约束"记忆+实录"，而快照（含**全部天数**的逐条事实）没有上界，
   // 长局里它能把 avail 压到 500 → 当天的发言被裁光、十天前的死讯却一条不少。
   // 超限时重渲染：脊柱仍保留每一天，只折叠早期的逐条明细。
-  const snapshotCap = Math.max(400, Math.floor(budgetTokens * 0.25));
+  const snapshotCap = Math.max(0, Math.floor(budgetTokens * 0.25));
   let snapshotText = P.snapshotText;
   if (estimateTokens(snapshotText) > snapshotCap) {
     snapshotText = renderSnapshot(game, player, P.ledger, request, state.lastSeq || 0, state.suspicion || null, {
       tokenBudget: snapshotCap,
     });
   }
-  const fixedTokens = estimateTokens(snapshotText) + estimateTokens(P.taskText);
-  const avail = Math.max(500, budgetTokens - fixedTokens);
+  const essential = renderSnapshot(game, player, P.ledger, request, state.lastSeq || 0, state.suspicion || null, { essentialOnly: true });
+  const join = (memoryText, transcript, snapshot) => [memoryText, transcript, snapshot, P.taskText].filter(Boolean).join('\n\n');
+  const minimumTokens = estimateTokens(join('', '', essential));
+  // Mandatory identity/private facts/legal actions never get cut. If even these do not fit,
+  // callers receive explicit overflow and must not submit the returned diagnostic context.
+  if (estimateTokens(join('', '', snapshotText)) > budgetTokens) snapshotText = essential;
+  // Optional fresh-event duplication must not displace the complete current speech chain.
+  const currentTranscript = renderTranscript(game, P.ledger, [game.day || 0]);
+  const preferTranscript = estimateTokens(join('', currentTranscript, snapshotText)) > budgetTokens
+    && estimateTokens(join('', currentTranscript, essential)) <= budgetTokens;
+  if (preferTranscript) snapshotText = essential;
+  const fixedTokens = estimateTokens(join('', '', snapshotText));
+  const avail = Math.max(0, budgetTokens - fixedTokens);
   const today = game.day || 0;
   let days = state.transcriptDays != null ? state.transcriptDays.slice() : [today - 1, today].filter((d) => d >= 1);
   let digestsText = P.digestsText;
   let transcriptText = P.transcriptText;
   let memory = P.memory;
-  let trimmed = false;
+  let trimmed = preferTranscript;
   const over = () => estimateTokens(digestsText) + estimateTokens(transcriptText) > avail;
   // 1) 昨日实录降级：只留今日逐字（昨日事实仍在快照时间线里）
   if (over() && days.includes(today - 1)) {
@@ -473,11 +526,16 @@ function trimToBudget(game, player, request, state, budgetTokens) {
   // 2) 先压**旧记忆**（可检索、可省），再动实录 —— 旧顺序反了：
   //    实录是正在讨论的现场（当天的发言链），旧纪要是可检索的历史，必须先省后者。
   if (over() && state.digests && state.digests.size) {
-    const memoryBudget = Math.max(200, Math.floor(avail * 0.4));
+    // Historical guesses may use only what remains after the current transcript.
+    // A fixed 40% quota would displace complete current-day speeches even when
+    // those speeches fit after dropping old memory. Separators count as well.
+    const memoryBudget = Math.max(0, Math.min(Math.floor(avail * 0.4), avail - estimateTokens(transcriptText) - 2));
     memory = selectMemory(state.digests, {
+      locale:game.contentLocale,
       nowDay: today,
       query: memoryQuery(game, player, request, P.ledger, state.suspicion),
       budgetTokens: memoryBudget,
+      strictBudget: true,
     });
     digestsText = memory.text;
     trimmed = true;
@@ -498,17 +556,27 @@ function trimToBudget(game, player, request, state, budgetTokens) {
     days = kept.map((b) => b.d);
     trimmed = true;
   }
-  // 4) 极端情况：当天实录本身就超预算 —— 只能从句首截，但**明确标注截断**（不静默）
+  // 4) Extreme cases still keep only COMPLETE events, including spotlight delimiters.
+  // Never manufacture a partial quotation by slicing the final characters of a speech.
   if (over() && transcriptText) {
-    transcriptText = '（当天的早期发言已因预算截断）\n' + transcriptText.slice(-Math.max(200, Math.floor(avail * 1.2)));
+    const selected = trimTranscript(game, P.ledger, days, Math.max(0, avail - estimateTokens(digestsText)));
+    transcriptText = selected.text;
     trimmed = true;
   }
-  const text = [digestsText, transcriptText, snapshotText, P.taskText].filter(Boolean).join('\n\n');
+  // Account for separators and omission notes as well as the content itself.
+  if (estimateTokens(join(digestsText, transcriptText, snapshotText)) > budgetTokens && digestsText) {
+    memory = selectMemory(state.digests || new Map(), { locale:game.contentLocale, nowDay: today, budgetTokens: 0, strictBudget: true });
+    digestsText = ''; trimmed = true;
+  }
+  if (estimateTokens(join(digestsText, transcriptText, snapshotText)) > budgetTokens && transcriptText) {
+    transcriptText = trimTranscript(game, P.ledger, days, Math.max(0, budgetTokens - fixedTokens - 2)).text;
+    trimmed = true;
+  }
+  const text = join(digestsText, transcriptText, snapshotText);
   return {
     text,
     sections: { digests: digestsText, transcript: transcriptText, snapshot: snapshotText },
-    // 分区体积（应用自报，供上帝面板/评测查看）：预算只约束"记忆+实录"，
-    // 快照与任务永不裁剪 —— 没有这几个数，"为什么上下文 3000 tok 而预算是 900"就只能靠猜。
+    // Agent adds system/schema/output/safety to this user-message breakdown.
     sectionTokens: {
       memory: estimateTokens(digestsText),
       transcript: estimateTokens(transcriptText),
@@ -518,14 +586,47 @@ function trimToBudget(game, player, request, state, budgetTokens) {
     },
     tokens: estimateTokens(text),
     trimmed,
+    overBudget: estimateTokens(text) > budgetTokens,
+    minimumTokens,
+    budgetTokens,
     // 记忆检索的可观测结果（上帝面板/评测可直接看到"这一轮检索掉了几条"）
     memory: { kept: memory.kept, total: memory.total, omitted: memory.omitted, retrieved: memory.retrieved },
     ledger: P.ledger,
   };
 }
 
+/** Tail selection by complete authorized event, never by characters or sentence fragments. */
+function trimTranscript(game, ledger, days, budgetTokens) {
+  const rows = ledger.events.filter(event => days.includes(event.day)).map(event => ({ event,
+    text: spotlightEvent(game, event, renderEvent(game, event)) })).filter(row => row.text?.trim());
+  const kept = [];
+  const includedDays = new Set();
+  let used = estimateTokens(`（预算已省略 ${rows.length} 条完整事件；以下没有截断发言）\n`) + 4;
+  const build = selected => {
+    const events = selected.map(row => row.event);
+    const byDay = new Map();
+    for (const event of events) { if (!byDay.has(event.day)) byDay.set(event.day, []); byDay.get(event.day).push(event); }
+    const note = selected.length < rows.length ? `（预算已省略 ${rows.length - selected.length} 条完整事件；以下没有截断发言）\n` : '';
+    return note + renderTranscript(game, { events, byDay }, days);
+  };
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i], cost = estimateTokens(row.text) + 2 + (includedDays.has(row.event.day) ? 0
+      : estimateTokens(`──── 第${row.event.day}天实录 ────\n`) + 2);
+    if (used + cost <= budgetTokens) { kept.unshift(row); includedDays.add(row.event.day); used += cost; }
+  }
+  let text = build(kept);
+  while (kept.length && estimateTokens(text) > budgetTokens) { kept.shift(); text = build(kept); }
+  return { text: estimateTokens(text) <= budgetTokens ? text : '', kept: kept.length, omitted: rows.length - kept.length };
+}
+
+function minimumTokens(game, player, request, state) {
+  const P = assembleParts(game, player, request, state);
+  return estimateTokens([renderSnapshot(game, player, P.ledger, request, state.lastSeq || 0, state.suspicion || null,
+    { essentialOnly: true }), P.taskText].filter(Boolean).join('\n\n'));
+}
+
 module.exports = {
   FAST_TASKS, NOISE_TYPES, taskEffort, taskMaxTokens, taskTimeoutMs, taskModel, estimateTokens, aggregate,
   renderSnapshot, renderTranscript, renderDigests, skeletonDigest, dayFacts, daySpine,
-  privateLedger, memoryQuery, assemble, trimToBudget,
+  privateLedger, memoryQuery, assemble, trimToBudget, trimTranscript, minimumTokens,
 };

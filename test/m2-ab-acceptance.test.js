@@ -344,7 +344,8 @@ test('M2-AB ②列表契约：status 白名单 / 分页 rows-total-hasMore / 内
   assert.strictEqual(dup.inMemory, true);
   // 行字段集 = 公开摘要白名单（多一个字段都算漂移，§6「只返回公开摘要」）
   assert.deepStrictEqual(Object.keys(rows[0]).sort(),
-    ['day', 'finished', 'id', 'inMemory', 'mock', 'ownerNickname', 'ownerProfileId', 'phase', 'resumable', 'savedAt', 'started', 'winner']);
+    ['contentLocale', 'day', 'finished', 'id', 'inMemory', 'mock', 'ownerNickname', 'ownerProfileId', 'phase', 'resumable', 'savedAt', 'started', 'terminated', 'terminationReason', 'winner']);
+  assert.strictEqual(rows[0].contentLocale, 'zh-CN', '旧存档公开摘要必须显式标识原对局语言');
   for (const secret of SECRETS) assert.ok(!cap.text.includes(secret), `列表响应泄漏了哨兵 ${secret}`);
 
   // --- B 的视角：任何分页/筛选下都只有 B 自己的两局 ---

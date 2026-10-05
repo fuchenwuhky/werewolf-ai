@@ -1,0 +1,632 @@
+{
+  "schemaVersion": 1,
+  "packVersion": "judge-core-1",
+  "locale": "en-US",
+  "voiceId": "choose-in-Gemini",
+  "cues": [
+    {
+      "eventId": "match-start",
+      "transcript": "The match has begun. Role cards have been dealt.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:phase.setup;initial-view-primes-cursor-without-history-playback",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "416da7f4616a5a0502f6d31b4051822b50259660bd027542b3c1c2f84709e89c"
+    },
+    {
+      "eventId": "night-open",
+      "transcript": "Night has fallen. Please close your eyes.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "9535bb59b90c64fbed095bd9ecfc7daab05d034c232f56f4ba09f86fb64317ce"
+    },
+    {
+      "eventId": "day-open",
+      "transcript": "Day has dawned. Please open your eyes.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "d8186ee5f5c38049a84801398e027acfb934083579265ac2b0f251db1552baf4"
+    },
+    {
+      "eventId": "sheriff-open",
+      "transcript": "The Sheriff election now begins.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "3f0f1ed74ae8f825b289658c8e69e67981db86d14135219dbfa29783bbe2c15b"
+    },
+    {
+      "eventId": "speech-open",
+      "transcript": "Daytime speeches now begin. Please speak in order.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "0d5bd8f17240a4421ce9cb007fe2160087ed0c8ab61be1e4b8e5fe44463ec9c2"
+    },
+    {
+      "eventId": "vote-open",
+      "transcript": "Exile voting now begins.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "2581c85a2fca620252191bdaccb60db38ac645a858de412b8c3e9a41d60c703b"
+    },
+    {
+      "eventId": "pk-open",
+      "transcript": "The tied players will now give another speech.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "ba9dab21197d1136443e4ed1ab65969ed66365b81ce53502657e2ea28c25df03"
+    },
+    {
+      "eventId": "night-admirer",
+      "transcript": "Admirer, please choose your target.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "f0230f1e84cd3edba8fbd15070de077cbf96e41751df647d4d7498daf889c986"
+    },
+    {
+      "eventId": "night-guard",
+      "transcript": "Guard, please choose whom to protect.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "ae40e8591beaf9747707b2c2426af0328011693123763bea03df5e159f755ed1"
+    },
+    {
+      "eventId": "night-dreamer",
+      "transcript": "Dreamer, please choose your dream target.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "c81dd31263a1b3b6f05d8417c0d1518a90079d947d8ecfc4d0113c1e1ba57d1c"
+    },
+    {
+      "eventId": "night-wolfbeauty",
+      "transcript": "Wolf Beauty, please choose whom to charm.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "f241faa698969f08ced4239c2d74e6faa730686a5089f0cc06ab4fba952de70a"
+    },
+    {
+      "eventId": "night-crow",
+      "transcript": "Crow, please choose whom to curse.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "1988cb7ce5d8a329dcf4dc610cb35e0cdff301d78e7225c1876aa3f6dcefb207"
+    },
+    {
+      "eventId": "night-wolf",
+      "transcript": "Werewolves, discuss and choose your attack target.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "e2185c2c8c9c3ebaede984af9ec797691ec00e752879356c46b6b61dee69ce80"
+    },
+    {
+      "eventId": "night-seer",
+      "transcript": "Seer, please choose whom to inspect.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "3b0fd702e7a08c35d8690a18f0ae655edd85f3b46708cdffd156aa49bb8f188c"
+    },
+    {
+      "eventId": "night-witch",
+      "transcript": "Witch, please decide whether to use a potion.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "45ffd83965b514dccacba46ccac893974606a6efbaafe3021d58447abe1dcf37"
+    },
+    {
+      "eventId": "peaceful-night",
+      "transcript": "It was a peaceful night. No player was eliminated.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "5b3a6c80abd59b8b66867099eb43e68d5db79333da2d8b55b1850ee919c31b1f"
+    },
+    {
+      "eventId": "deaths-announced",
+      "transcript": "The night's eliminations have been announced. Please check the record.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "f847acae3ac98e20dfe3329408a2a2835d608cc9a2c2bd8482f93314e8633df3"
+    },
+    {
+      "eventId": "sheriff-join",
+      "transcript": "A player has joined the Sheriff election.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "d79d0a25bc392509b2cf56ee67bd0e0db9ea0a22d37a1031f4a1f71bd2b88ffe"
+    },
+    {
+      "eventId": "sheriff-decline",
+      "transcript": "A player has chosen not to run for Sheriff.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "4b3cfe312fe705481ddb0d297aeb35c18f134ce7b402e3fc1711f977a5abeab3"
+    },
+    {
+      "eventId": "sheriff-withdraw",
+      "transcript": "A candidate has withdrawn.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "01a1d30d58eb0f83201a1b31aacc7298c04f38550f2e697a33f510a8cd205520"
+    },
+    {
+      "eventId": "sheriff-none",
+      "transcript": "No Sheriff was elected.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "e820ecc44f913418f9cdcbdd678e005dc7db17bcd03135fe4562d45b674d6bba"
+    },
+    {
+      "eventId": "sheriff-elected",
+      "transcript": "The Sheriff has been elected.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "12a079fd081f09ad536176a9e564bd347ea06b5c9e531431c50da3b89ba2ec0b"
+    },
+    {
+      "eventId": "badge-transfer",
+      "transcript": "The Sheriff's badge has been passed on.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "dea8f4b4b660e31f7c1673902003d878a03a72cd5074c2da173b0f88281fa877"
+    },
+    {
+      "eventId": "badge-destroy",
+      "transcript": "The Sheriff's badge has been destroyed.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "d47040bb2d9444e935f9baa483b0420c3ab96bf44658de93580658c0f9382e66"
+    },
+    {
+      "eventId": "order-cw",
+      "transcript": "Please speak in clockwise order.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "4022bf0f15341eb65377d73a33f703a7f67d879f0df803b0f93ff8ae3f8b9399"
+    },
+    {
+      "eventId": "order-ccw",
+      "transcript": "Please speak in counterclockwise order.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "8fa60aed020009fbf6db5942fa259546e3645af6d6ed7a3d5dedc0cb8cff730e"
+    },
+    {
+      "eventId": "explode",
+      "transcript": "A Werewolf has revealed themselves, interrupting the daytime round.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a43a346e687a689fbb1b3cf9e0f3e1dc88cf8fe6cb8526a1c80577794dc52941"
+    },
+    {
+      "eventId": "shoot-hit",
+      "transcript": "The shot target has been confirmed.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "75e44bff130880e1d652e7340abb37180a62264cc64bb747495f5e2dfa7faa58"
+    },
+    {
+      "eventId": "shoot-skip",
+      "transcript": "The player has chosen not to shoot.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "caebcfdb89d2633a120ca6a8571d7f67cd4e2748d6c85225df4a4546e406dbc9"
+    },
+    {
+      "eventId": "duel",
+      "transcript": "The Knight has initiated a duel.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "3819cdff52ef4fdf3c0549bdcdc9c6116146c088e936088c883030e0df845087"
+    },
+    {
+      "eventId": "idiot-save",
+      "transcript": "The Fool has revealed their card, avoids this exile and loses their vote.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "88fe229e6b14ad91427ddb82f1e5e131b28fb9a8063c8ab0d56b0cb0e8301d15"
+    },
+    {
+      "eventId": "vote-results",
+      "transcript": "The votes are now public. Please check the voting record.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "447e9dca6243d57b9b1ef1c216b1719b61487d7d7c545843dd993d2f76b4af97"
+    },
+    {
+      "eventId": "exile-tie",
+      "transcript": "The exile vote is tied. The tied players will speak again.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "a6cf1ea102c72b677163c680fba5a060d64375f824217ed4e28e3c45fdb261c9"
+    },
+    {
+      "eventId": "exile-none",
+      "transcript": "No player is exiled this round.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "63262258d20145a234d38aff26858a763cc6afa8a4099d94a49562963be8dac9"
+    },
+    {
+      "eventId": "exile-result",
+      "transcript": "The exile result has been announced.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "79f089c707b4ed12163d105ccbf0950297f6fff067b9051ac0d361d8ec2c61de"
+    },
+    {
+      "eventId": "sheriff-tie",
+      "transcript": "The Sheriff vote is tied. The tied candidates will speak again.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "5bc050d0e4f45af7f2ed448d61d350f426b70c0f074cefa30ff3ed070c0a57e2"
+    },
+    {
+      "eventId": "sheriff-retie",
+      "transcript": "The Sheriff vote is tied again. No Sheriff is elected.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "reserved-script:no-current-engine-trigger",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "982a1be9faaa0d134f93d7a746e796ebef534dea692b0a6c5b26b793ca286354"
+    },
+    {
+      "eventId": "sheriff-candidates",
+      "transcript": "The Sheriff candidate list has been announced.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "d64fde34e909f0f981ab3b1fd3f368ed1e09bbe2b378d123c8ef7b99c299f654"
+    },
+    {
+      "eventId": "badge-swallowed",
+      "transcript": "The badge has been removed. This match will have no Sheriff.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "898959de49bea6d7e0ff37cce2db1cb0a7eaa667c7ddc9e9dcfddb08a0b486a8"
+    },
+    {
+      "eventId": "election-interrupted",
+      "transcript": "The election was interrupted. Follow the next steps shown in the match record.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "e9d8535517f6d7f121c183f92085a73152a26b683eccfd6a0bf4b9807c0db16d"
+    },
+    {
+      "eventId": "duel-win",
+      "transcript": "The duel succeeded. The target player is eliminated.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "5cb0f9d316942cf57ed5e439ec3245ca1e5b6dce55e320f002148005218c71ba"
+    },
+    {
+      "eventId": "duel-fail",
+      "transcript": "The duel failed. The Knight is eliminated.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "54ef31c913e55167e07402875062cbb7d66eb09afd8512ec8eec641eaace777a"
+    },
+    {
+      "eventId": "game-paused",
+      "transcript": "The match is paused. Progress has been kept.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "0b088a697d5ba7de03d3546517a8066b7510274ec11cc7ddba93f0ef8e06db90"
+    },
+    {
+      "eventId": "game-ended",
+      "transcript": "The match has ended early.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "19717fcca7fe10bf854edc8393031e2543e61a5037e73ddbe0f300254c4c6dd9"
+    },
+    {
+      "eventId": "good-win",
+      "transcript": "The Town wins. The match is over.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "270e70ab87e6440b87c5887bf39efda72bd6a9daa4eee3d470e9a1997da0fc34"
+    },
+    {
+      "eventId": "wolf-win",
+      "transcript": "The Werewolves win. The match is over.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "c7d39ab77129e4ba922e3d677856967d3eae81332e4943393fae5c9c6df56d0c"
+    },
+    {
+      "eventId": "draw",
+      "transcript": "The match is over with no winning faction.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "committed-public-event:WWAudioCatalog.cueFor",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "bf9319ede156b0b55250317fc7cb219d6e94f9b5b516a1608a5067b5bac6a6a1"
+    },
+    {
+      "eventId": "sound-check",
+      "transcript": "Welcome to the Moonlit Council. The judge's voice is ready.",
+      "visibility": "public",
+      "style": "A composed adult judge. Clear, neutral English, slightly measured pace, restrained warmth. Speak only the transcript; never read the style directions.",
+      "pronunciation": "Use consistent role names. Sheriff: SHEH-rif; Seer: SEER; Werewolf: WAIR-woolf. Do not replace titles or add names.",
+      "trigger": "explicit-user-preview",
+      "targetSeconds": [
+        1,
+        10
+      ],
+      "scriptHash": "539d3d90cf4ae0eb36512153883a74b92f9bf4e52e41d15feabfbe146c7b2a27"
+    }
+  ]
+}

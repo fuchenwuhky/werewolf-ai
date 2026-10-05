@@ -60,7 +60,7 @@ function renderEvent(game, e) {
     case 'night_guard': return `你今晚守护了 ${d.target ? seatName(game, d.target) : '无人（空守）'}。`;
     case 'night_dream': return `你今晚摄梦了 ${seatName(game, d.target)}，他是当夜的梦游者${d.consecutive ? '。⚠️ 这是你连续第二晚摄梦此人：他今夜会死亡（女巫救不活）' : ''}。`;
     case 'wolfbeauty_charm': return `你今晚魅惑了 ${seatName(game, d.target)}。你出局时（骑士决斗除外）他将殉情出局。`;
-    case 'crow_curse': return `你今晚诅咒了 ${seatName(game, d.target)}，明天的放逐投票中他会额外多 0.5 票。`;
+    case 'crow_curse': return `你今晚诅咒了 ${seatName(game, d.target)}，明天的放逐投票中他会额外多 ${d.voteBonus ?? game.rules?.crowVoteBonus ?? 0.5} 票。`;
     case 'admirer_crush': return `你暗恋上了 ${seatName(game, d.target)}。你的胜负阵营与他终身绑定（预言家查验你永远是好人）。`;
     case 'wolf_propose': return `${seatName(game, e.actor)}（狼队频道）：${d.text}`;
     case 'wolf_kill_vote': return `${seatName(game, e.actor)} 投刀：${d.target ? seatName(game, d.target) : '空刀'}`;
@@ -77,7 +77,7 @@ function renderEvent(game, e) {
       const detail = (d.votes || []).map((v) => `${v.seat}号→${v.target ? v.target + '号' : '弃票'}${v.weight !== 1 ? `(×${v.weight})` : ''}`).join('，');
       const tally = Object.entries(d.tally || {}).map(([s, n]) => `${s === '0' ? '弃票' : s + '号'}:${n}票`).join('，');
       const curse = d.curseBonus && Object.keys(d.curseBonus).length
-        ? `（${Object.keys(d.curseBonus).map((s) => s + '号').join('、')}受乌鸦诅咒各+0.5票）` : '';
+        ? `（${Object.entries(d.curseBonus).map(([s, bonus]) => s + '号+' + bonus + '票').join('、')}，乌鸦诅咒）` : '';
       return `亮票结果：${detail}。${tally ? `票数统计${curse}：${tally}。` : ''}`;
     }
     case 'role_reveal': return `${seatName(game, d.seat)} 的身份是：${ROLES[d.role].name}。`;

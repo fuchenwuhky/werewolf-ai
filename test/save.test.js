@@ -19,10 +19,13 @@ const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog
 const { makeDataDir, savesOf, terminateAfter } = require('./helpers-tmpdir');
 
 /** 建独占 dataDir 的 Api（saveDir = <dataDir>/saves）；用例结束由夹具删根目录（失败路径同样生效） */
-function makeApi(t) {
+async function makeApi(t) {
   const dataDir = makeDataDir('save');
   const api = new Api({ config: { get: () => ({ apiKey: 'k' }), save() {} }, logger: silentLogger, saveDir: savesOf(dataDir) });
   terminateAfter(t, api, dataDir);
+  // Tests create saves directly, bypassing createGame's migration barrier.
+  // Finish migration first so it cannot reformat the same file during size/atomic-write assertions.
+  await api._profileMigrationReady;
   return api;
 }
 /** 本用例独占存档目录下的存档文件路径（目录来自 api.saveDir，不再是仓库 <repo>/saves） */
@@ -45,7 +48,7 @@ const cleanup = (api, ids) => { for (const id of ids) { fs.rmSync(saveFile(api, 
 // ---------- 脏标记 ----------
 test('脏标记：状态没变就不再写盘（4s 定时器在长 LLM 调用期间基本全是空转）', async (t) => {
   const ids = ['save-dirty-a'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     const entry = entryFor(g);
@@ -65,7 +68,7 @@ test('脏标记：状态没变就不再写盘（4s 定时器在长 LLM 调用期
 
 test('脏标记：force 强制写入（终局/暂停等关键节点用）', async (t) => {
   const ids = ['save-force'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     const entry = entryFor(g);
@@ -81,7 +84,7 @@ test('脏标记：force 强制写入（终局/暂停等关键节点用）', asyn
 // ---------- 去重 ----------
 test('去重：events 只在 anchor 里存一份（旧实现两处都存，46.5% 体积是纯重复）', async (t) => {
   const ids = ['save-dedup'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     for (let i = 0; i < 40; i++) g.emit('speech', { actor: 1, data: { text: `发言${i}`, context: 'day' } });
@@ -100,7 +103,7 @@ test('去重：events 只在 anchor 里存一份（旧实现两处都存，46.5%
 
 test('去重：事件越多，省下的体积比例越接近一半', async (t) => {
   const ids = ['save-dedup-size'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0], 8);
     for (let i = 0; i < 300; i++) g.emit('speech', { actor: 1, data: { text: `这是一条比较长的发言内容${i}`, context: 'day' } });
@@ -108,7 +111,7 @@ test('去重：事件越多，省下的体积比例越接近一半', async (t) =
     const entry = entryFor(g);
     await api.saveGame(entry, { force: true });
     const saved = fs.statSync(saveFile(api, ids[0])).size;
-    const withDup = JSON.stringify({ tokens: entry.tokens, mock: true, game: g.toJSON(), anchor: g._anchor }).length;
+    const withDup = Buffer.byteLength(JSON.stringify({ tokens: entry.tokens, mock: true, game: g.toJSON(), anchor: g._anchor }));
     const ratio = 1 - saved / withDup;
     console.log(`      → 存档 ${(saved / 1024).toFixed(1)}KB vs 旧实现 ${(withDup / 1024).toFixed(1)}KB，省了 ${(ratio * 100).toFixed(1)}%`);
     assert.ok(ratio > 0.4, `事件流占大头时去重应省下 40% 以上，实际 ${(ratio * 100).toFixed(1)}%`);
@@ -118,7 +121,7 @@ test('去重：事件越多，省下的体积比例越接近一半', async (t) =
 // ---------- 异步 + 原子 ----------
 test('异步原子写：不留 .tmp 残留文件、内容始终是完整 JSON', async (t) => {
   const ids = ['save-atomic'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     const entry = entryFor(g);
@@ -133,7 +136,7 @@ test('异步原子写：不留 .tmp 残留文件、内容始终是完整 JSON', 
 
 test('并发保护：同一对局不会并发写（避免两个 .tmp 互相覆盖），但会补一次写', async (t) => {
   const ids = ['save-concurrent'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     const entry = entryFor(g);
@@ -153,8 +156,8 @@ test('并发保护：同一对局不会并发写（避免两个 .tmp 互相覆�
 });
 
 // ---------- 内存治理 ----------
-test('内存治理：TTL 清掉久未访问的对局', (t) => {
-  const api = makeApi(t);
+test('内存治理：TTL 清掉久未访问的对局', async (t) => {
+  const api = await makeApi(t);
   api.games.clear();
   const now = Date.now();
   api.games.set('old', entryFor(makeGame('mem-old'), { lastAccess: now - 60 * 60 * 1000 }));
@@ -165,8 +168,8 @@ test('内存治理：TTL 清掉久未访问的对局', (t) => {
   assert.ok(api.games.has('fresh'));
 });
 
-test('内存治理：正在跑的对局绝不能被清（驱动循环还持有它，丢掉会让前端 404）', (t) => {
-  const api = makeApi(t);
+test('内存治理：正在跑的对局绝不能被清（驱动循环还持有它，丢掉会让前端 404）', async (t) => {
+  const api = await makeApi(t);
   api.games.clear();
   api.games.set('running', entryFor(makeGame('mem-running'), { running: true, lastAccess: 0 }));
   const dropped = api.pruneGames({ maxEntries: 1, ttlMs: 1 });
@@ -174,8 +177,8 @@ test('内存治理：正在跑的对局绝不能被清（驱动循环还持有�
   assert.ok(api.games.has('running'), '运行中的对局必须保留');
 });
 
-test('内存治理：LRU 上限按最后访问时间淘汰（已结束的优先）', (t) => {
-  const api = makeApi(t);
+test('内存治理：LRU 上限按最后访问时间淘汰（已结束的优先）', async (t) => {
+  const api = await makeApi(t);
   api.games.clear();
   const now = Date.now();
   for (let i = 0; i < 5; i++) api.games.set('lru' + i, entryFor(makeGame('mem-lru' + i), { lastAccess: now - (5 - i) * 1000 }));
@@ -187,7 +190,7 @@ test('内存治理：LRU 上限按最后访问时间淘汰（已结束的优先�
 
 test('内存治理：被清掉的对局仍能从磁盘存档恢复（内存只是缓存）', async (t) => {
   const ids = ['save-evict-resume'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     const g = makeGame(ids[0]);
     g.markAnchor('speech');
@@ -205,7 +208,7 @@ test('内存治理：被清掉的对局仍能从磁盘存档恢复（内存只�
 // ---------- saveActive 的整体行为 ----------
 test('saveActive：只处理进行中的对局，且无变化时一次盘都不碰', async (t) => {
   const ids = ['save-active-live', 'save-active-done'];
-  const api = makeApi(t);
+  const api = await makeApi(t);
   try {
     api.games.clear();
     const live = makeGame(ids[0]);

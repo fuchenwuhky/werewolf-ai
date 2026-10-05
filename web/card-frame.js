@@ -863,7 +863,8 @@
     const roleId = revealed ? roleKey(opts.roleId) : '';
     const known = !!(roleId && THEME[roleId]);
     const theme = themeOf(opts.roleId, revealed);
-    const name = known ? String(opts.name || ROLE_NAMES[roleId] || NAME_UNKNOWN) : NAME_UNKNOWN;
+    const english = String(opts.locale || root.I18N?.getLocale?.() || '').startsWith('en');
+    const name = known ? String(opts.name || (english ? root.WWContentLocale?.ROLES_EN[roleId] || roleId : ROLE_NAMES[roleId]) || NAME_UNKNOWN) : (english ? 'Unrevealed' : NAME_UNKNOWN);
 
     // ② 路径统一由共享层给出（可用 options 覆盖；调用点不写相对路径补丁）
     const base = withSlash(opts.assetBase || assetBase());
@@ -889,7 +890,7 @@
     const card = d.createElement('div');
     card.className = 'r3-card';
     card.setAttribute('role', 'img');
-    card.setAttribute('aria-label', known ? `${name}角色牌` : ARIA_HIDDEN);
+    card.setAttribute('aria-label', known ? (english ? `${name} role card` : `${name}角色牌`) : (english ? 'Unrevealed role card' : ARIA_HIDDEN));
     if (known) card.dataset.role = roleId; // 未知/不可见都不写 data-role
 
     // 画窗：立绘通过 SVG <image> + clipPath 覆盖，原始角色 PNG 不改、不裁成贴图
