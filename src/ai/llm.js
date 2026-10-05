@@ -35,12 +35,21 @@ function lowerEffort(model, effort) {
   if (!isDeepSeek(model)) return 'minimal';
   return ['high', 'medium', 'xhigh', 'max', 'ultra'].includes(effort) ? 'low' : 'none';
 }
-function applyEffort(payload, model, effort) {
-  if (effort) payload.reasoning_effort = effort;
-  else delete payload.reasoning_effort;
-  if (isDeepSeek(model)) {
-    if (effort === 'minimal') payload.reasoning_effort = 'low';
-    if (effort === 'none') payload.thinking = { type:'disabled' };
+function applyEffort(payload, model, effort, capability) {
+  if (capability?.effort === 'off') {
+    delete payload.reasoning_effort;
+    delete payload.thinking;
+  } else {
+    if (effort) payload.reasoning_effort = effort;
+    else delete payload.reasoning_effort;
+    if (isDeepSeek(model)) {
+      if (effort === 'minimal') payload.reasoning_effort = 'low';
+      if (effort === 'none') payload.thinking = { type: 'disabled' };
+    }
+  }
+  if (capability?.maxTokensField === 'max_completion_tokens' && payload.max_tokens != null) {
+    payload.max_completion_tokens = payload.max_tokens;
+    delete payload.max_tokens;
   }
 }
 
@@ -63,19 +72,29 @@ function currentStreamMode(cfg = {}, model = cfg.model) { return capabilities.cu
 function resetStructuredMode() { capabilities.reset('structured'); }
 function currentStructuredMode(cfg = {}, model = cfg.model) { return capabilities.current('structured', cfg, buildEndpoint(cfg.baseUrl), model); }
 
+// ---------- 思考能力级别（同样自适应） ----------
+// 'supported'：服务商端点支持 reasoning_effort 或 thinking 参数
+// 'off'      ：服务商端点不支持思考参数 → 下发时不带 reasoning_effort 与 thinking
+function resetEffortMode() { capabilities.reset('effort'); }
+function currentEffortMode(cfg = {}, model = cfg.model) { return capabilities.current('effort', cfg, buildEndpoint(cfg.baseUrl), model); }
+
 /** Only parameter-specific evidence may disable a capability; invalid prompts/auth do not. */
-function rejectedFeature(text, useStream, rf) {
+function rejectedFeature(text, useStream, rf, hasEffort = false) {
   const business = parseBusinessError(text);
   let parameter = '';
   try { parameter = String(JSON.parse(text)?.error?.param || '').toLowerCase(); } catch (_) { /* Plain-text gateways. */ }
   if (parameter) {
     if (rf && /^(?:response_format|json_schema|json_object)(?:\.|$)/.test(parameter)) return 'structured';
     if (useStream && /^stream(?:_options)?(?:\.|$)/.test(parameter)) return 'stream';
+    if (hasEffort && /^(?:reasoning_effort|thinking)(?:\.|$)/.test(parameter)) return 'effort';
+    if (/^max_tokens(?:\.|$)/.test(parameter) && /max_completion_tokens/.test(String(business.message || text).toLowerCase())) return 'max_completion_tokens';
     return null; // A message containing an echoed schema is not a schema rejection.
   }
   const message = String(business.message || text).toLowerCase();
   if (rf && /response_format|json_schema|json_object/.test(message)) return 'structured';
   if (useStream && /stream_options|\bstream\b|streaming/.test(message)) return 'stream';
+  if (hasEffort && (/reasoning_effort|unrecognized parameter: reasoning_effort|extra inputs are not permitted: reasoning_effort|unsupported parameter: reasoning_effort|\bthinking\b/.test(message))) return 'effort';
+  if (/max_tokens is not supported.*max_completion_tokens|unsupported parameter: max_tokens|use max_completion_tokens/.test(message)) return 'max_completion_tokens';
   // Legacy gateways report ONLY 1214 for an invalid parameter. With one optional feature,
   // adaptation is unambiguous; with both features or any other message, fail closed.
   if (business.code === '1214' && !business.message && !useStream && rf) return 'structured';
@@ -206,7 +225,11 @@ function classifyFailure(status, text, headers) {
 // ---------- 用量归一化 ----------
 function normalizeUsage(u, fallback = null, incomplete = false) {
   const usage = u || {};
-  const raw = { promptTokens: usage.prompt_tokens, cachedTokens: usage.prompt_tokens_details?.cached_tokens, completionTokens: usage.completion_tokens };
+  const raw = {
+    promptTokens: usage.prompt_tokens,
+    cachedTokens: usage.prompt_tokens_details?.cached_tokens,
+    completionTokens: usage.completion_tokens,
+  };
   const out = { sources: {}, estimated: false, incomplete };
   for (const field of Object.keys(raw)) {
     const value = raw[field];
@@ -214,6 +237,10 @@ function normalizeUsage(u, fallback = null, incomplete = false) {
     out[field] = reported ? value : fallback?.[field] || 0;
     out.sources[field] = reported ? 'provider' : fallback?.sources[field] || 'unknown';
     if (out.sources[field] === 'estimated') out.estimated = true;
+  }
+  const rTokens = usage.completion_tokens_details?.reasoning_tokens;
+  if (typeof rTokens === 'number' && Number.isSafeInteger(rTokens) && rTokens >= 0) {
+    out.reasoningTokens = rTokens;
   }
   // A failed/interrupted response is not a complete billing receipt, even if it
   // reported partial tokens. Keep those tokens, and mark its remaining usage unknown.
@@ -332,7 +359,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
     max_tokens: baseMaxTokens,
   };
   const eff = effort != null ? effort : cfg.reasoningEffort;
-  applyEffort(body, useModel, eff);
+  applyEffort(body, useModel, eff, capability);
   const status = info => {
     if (requestBudget && requestBudget.remaining <= 0) return;
     if (typeof onStatus === 'function') {
@@ -405,6 +432,8 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
     // 那是协议适配而非失败重试，否则 retries:0 的用户会直接失败而不是优雅降级。
     let streamDown = 0;
     let structDown = 0;
+    let effortDown = 0;
+    let maxTokensDown = 0;
     let physicalAttempts = 0;
     let fallbackNext = false;
     while (attempts <= maxRetries) {
@@ -437,7 +466,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
       try {
         const payload = { ...body, max_tokens: tokenBudget };
         // 降档后按调用级覆盖 effort（body 里的 reasoning_effort 是初始档位）
-        applyEffort(payload, useModel, curEffort);
+        applyEffort(payload, useModel, curEffort, capability);
         if (useStream) {
           payload.stream = true;
           if (sentStreamMode === 'usage') payload.stream_options = { include_usage: true };
@@ -474,7 +503,7 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
         if (!res.ok) {
           const text = await attemptScope.run(res.text());
           try { rawUsage = completionBody(JSON.parse(text))?.usage || null; } catch (_) { /* No billing receipt in a non-JSON error. */ }
-          const rejection = (res.status === 400 || res.status === 422) ? rejectedFeature(text, useStream, rf) : null;
+          const rejection = (res.status === 400 || res.status === 422) ? rejectedFeature(text, useStream, rf, !!(payload.reasoning_effort || payload.thinking)) : null;
           // 服务商不支持流式参数：自适应降级后重试一次，避免整局失去流式能力
           if (rejection === 'stream' && useStream && streamDown < 2) {
             streamDown++;
@@ -498,6 +527,34 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
               logger.warn('llm', `${label} 结构化输出被拒（HTTP ${res.status}）→ 此模型降级为 ${next === 'off' ? '纯提示词模式' : 'json_object'}并重试`, { task: meta.task, seat: meta.seat });
             }
             const derr = new Error(`结构化输出级别不可用，降级重试（HTTP ${res.status}）`);
+            derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
+            derr.retryable = true;
+            derr.noBackoff = true;
+            throw derr;
+          }
+          // 服务商不支持思考/推理参数：降级为 off 并重试一次，下发时不带 reasoning_effort 与 thinking
+          if (rejection === 'effort' && capability.effort !== 'off' && effortDown < 2) {
+            effortDown++;
+            attempts--; // 降级不消耗重试预算
+            const next = capabilities.downgrade(capability, 'effort', 'supported');
+            if (logger) {
+              logger.warn('llm', `${label} 思考参数被拒（HTTP ${res.status}）→ 降级为关闭思考参数（${next}）并重试`, { task: meta.task, seat: meta.seat });
+            }
+            const derr = new Error(`思考参数不可用，降级重试（HTTP ${res.status}）`);
+            derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
+            derr.retryable = true;
+            derr.noBackoff = true;
+            throw derr;
+          }
+          // 服务商不支持 max_tokens：切换为 max_completion_tokens 并重试
+          if (rejection === 'max_completion_tokens' && capability.maxTokensField !== 'max_completion_tokens' && maxTokensDown < 2) {
+            maxTokensDown++;
+            attempts--; // 降级不消耗重试预算
+            capability.maxTokensField = 'max_completion_tokens';
+            if (logger) {
+              logger.warn('llm', `${label} max_tokens 参数被拒（HTTP ${res.status}）→ 切换为 max_completion_tokens 并重试`, { task: meta.task, seat: meta.seat });
+            }
+            const derr = new Error(`max_tokens 不可用，切换为 max_completion_tokens 并重试（HTTP ${res.status}）`);
             derr.code = 'LLM_PROTOCOL_FALLBACK'; fallbackNext = true;
             derr.retryable = true;
             derr.noBackoff = true;
@@ -675,6 +732,10 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
           structuredLevel: rf?.type || 'off',
           streamed: useStream,
           downgraded, // A3：这次调用是否发生过"降档重试"（上帝面板/遥测用）
+          effortRequested: eff != null ? String(eff) : null,
+          effortConfirmed: Boolean(capability.effort !== 'off' && ((usage.reasoningTokens > 0) || (typeof reasoning === 'string' && reasoning.trim().length > 0))),
+          effortCapability: capability.effort,
+          reasoningTokens: usage.reasoningTokens || 0,
         };
         if (logger) {
           logger.debug('llm', `${label} ok ${out.usage.promptTokens}pt(缓存${out.usage.cachedTokens})/${out.usage.completionTokens}ct ${latencyMs}ms${ttftMs != null ? ` 首字${ttftMs}ms` : ''} 尝试${attempts}${useStream ? ' 流式' : ''}`, {
@@ -773,6 +834,7 @@ async function testConnection(cfg, logger, { signal, deadlineAt, scheduler } = {
 module.exports = {
   chatCompletion, testConnection, buildEndpoint, classifyFailure, parseBusinessError,
   currentStreamMode, resetStreamMode, currentStructuredMode, resetStructuredMode,
+  currentEffortMode, resetEffortMode,
   // 退避/连接：导出纯函数与计数，便于测试与遥测
   backoffMs, parseRetryAfter, isStaleSocketError, connErrorStats, resetConnErrorStats,
 };

@@ -124,10 +124,21 @@ function mergeClaims(scanned, selfReported, seatCount = 12) {
 }
 
 const KIND_NAME = { seer: '预言家', witch: '女巫', guard: '守卫', hunter: '猎人', villager: '村民', other: '身份' };
+const KIND_NAME_EN = { seer: 'Seer', witch: 'Witch', guard: 'Guard', hunter: 'Hunter', villager: 'Villager', other: 'role' };
 
 /** 把一条宣称渲染成人话（快照的"公开宣称"分区用，前缀由调用方补"某人声称"） */
-function renderClaim(c) {
+function renderClaim(c, locale = 'zh-CN') {
   const d = c || {};
+  const isEn = String(locale || '').startsWith('en');
+  if (isEn) {
+    const kind = KIND_NAME_EN[d.kind] || 'role';
+    if (!d.subject) return `claims to be ${kind}`;
+    if (d.kind === 'seer' && d.value === 'wolf') return `claims Seat ${d.subject} is a wolf (check-kill)`;
+    if (d.kind === 'seer' && d.value === 'good') return `claims Seat ${d.subject} is good (gold-water)`;
+    if (d.kind === 'witch' && d.value === 'save') return `claims saving Seat ${d.subject} last night`;
+    if (d.kind === 'witch' && d.value === 'poison') return `claims poisoning Seat ${d.subject} last night`;
+    return `claims relation to Seat ${d.subject} (${d.value})`;
+  }
   const kind = KIND_NAME[d.kind] || '身份';
   if (!d.subject) return `自称${kind}`;
   if (d.kind === 'seer' && d.value === 'wolf') return `声称 ${d.subject}号 是狼（查杀）`;

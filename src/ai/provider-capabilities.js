@@ -3,7 +3,12 @@
 const crypto = require('node:crypto');
 const { fingerprint } = require('../model-connection');
 
-const LEVELS = { stream: ['usage', 'plain', 'off'], structured: ['json_schema', 'json_object', 'off'] };
+const LEVELS = {
+  stream: ['usage', 'plain', 'off'],
+  structured: ['json_schema', 'json_object', 'off'],
+  effort: ['supported', 'off'],
+  maxTokensField: ['max_tokens', 'max_completion_tokens'],
+};
 class ProviderCapabilities {
   constructor({ limit = 256 } = {}) { this.limit = Math.max(1, limit); this.records = new Map(); }
   key(config, endpoint, model) {
@@ -15,7 +20,9 @@ class ProviderCapabilities {
   }
   acquire(config, endpoint, model) {
     const key = this.key(config, endpoint, model);
-    const record = this.records.get(key) || { stream: 'usage', structured: 'json_schema' };
+    const record = this.records.get(key) || { stream: 'usage', structured: 'json_schema', effort: 'supported', maxTokensField: 'max_tokens' };
+    if (!record.effort) record.effort = 'supported';
+    if (!record.maxTokensField) record.maxTokensField = 'max_tokens';
     this.records.delete(key); this.records.set(key, record);
     while (this.records.size > this.limit) this.records.delete(this.records.keys().next().value);
     // Evicted/reset records are detached: a late response cannot change a newer generation.

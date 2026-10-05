@@ -26,8 +26,8 @@ const { sanitizeInline } = require('../engine/text');
 const NONCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NONCE_LEN = 6;
 
-const OPEN = (n) => `【玩家发言·${n}】`;
-const CLOSE = (n) => `【发言结束·${n}】`;
+const OPEN = (n, locale) => String(locale || '').startsWith('en') ? `[SPEECH:${n}]` : `【玩家发言·${n}】`;
+const CLOSE = (n, locale) => String(locale || '').startsWith('en') ? `[/SPEECH:${n}]` : `【发言结束·${n}】`;
 
 /** 本局校验码：由 id + seed 派生，确定且不消耗随机源，恢复对局后不变 */
 function nonceFor(game) {
@@ -43,22 +43,28 @@ function nonceFor(game) {
  * 正文转义：把可能"提前闭合标记块"的内容替换掉。
  * 包括校验码本身——模型完全可能在做发言时把上文的校验码复述出来。
  */
-function escapeInside(text, nonce) {
+function escapeInside(text, nonce, locale) {
   let s = String(text == null ? '' : text);
   // 校验码（含大小写变体与拆字空格写法）
   const re = new RegExp(nonce.split('').join('\\s*'), 'gi');
   s = s.replace(re, '••••••');
-  // 标记字样本身
-  s = s.replace(/【\s*(玩家发言|发言结束)[^】]*】/g, '［标记已转义］');
-  // 结构行标记：玩家不该有能力伪造"快照/实录/系统指令"这类提示词结构
-  s = s.replace(/【\s*(局面快照|系统指令|系统通知|任务指令|硬事实|身份)[^】]*】/g, '［$1］');
-  s = s.replace(/^\s*[◆─]{2,}.*$/gm, (m) => `（已屏蔽结构行：${m.trim().slice(0, 12)}…）`);
+  if (String(locale || '').startsWith('en')) {
+    s = s.replace(/\[\/?(?:SPEECH|DATA)[^\]]*\]/gi, '[TAG_ESCAPED]');
+    s = s.replace(/\[\s*(?:Game Snapshot|Snapshot|System Instruction|System Notice|Task Instruction|Hard Facts|Identity)[^\]]*\]/gi, '[$1]');
+    s = s.replace(/^\s*[◆─]{2,}.*$/gm, (m) => `(Structural line masked: ${m.trim().slice(0, 12)}...)`);
+  } else {
+    // 标记字样本身
+    s = s.replace(/【\s*(玩家发言|发言结束)[^】]*】/g, '［标记已转义］');
+    // 结构行标记：玩家不该有能力伪造"快照/实录/系统指令"这类提示词结构
+    s = s.replace(/【\s*(局面快照|系统指令|系统通知|任务指令|硬事实|身份)[^】]*】/g, '［$1］');
+    s = s.replace(/^\s*[◆─]{2,}.*$/gm, (m) => `（已屏蔽结构行：${m.trim().slice(0, 12)}…）`);
+  }
   return s;
 }
 
 /** 把一段玩家文本包成带校验码的标记块 */
-function spotlight(text, nonce) {
-  return `${OPEN(nonce)}${escapeInside(text, nonce)}${CLOSE(nonce)}`;
+function spotlight(text, nonce, locale) {
+  return `${OPEN(nonce, locale)}${escapeInside(text, nonce, locale)}${CLOSE(nonce, locale)}`;
 }
 
 /**
@@ -75,12 +81,12 @@ function spotlight(text, nonce) {
 function spotlightEvent(game, e, line) {
   if (line == null) return line;
   if (e.type !== 'speech' && e.type !== 'wolf_propose') return line;
-  return spotlight(line, nonceFor(game));
+  return spotlight(line, nonceFor(game), game?.contentLocale);
 }
 
 /** 跨局经验注入（AI 自己写的复盘）同样视为不可信数据，一并加标记 */
-function spotlightLessons(text, nonce) {
-  return text ? `${OPEN(nonce)}${escapeInside(text, nonce)}${CLOSE(nonce)}` : text;
+function spotlightLessons(text, nonce, locale) {
+  return text ? `${OPEN(nonce, locale)}${escapeInside(text, nonce, locale)}${CLOSE(nonce, locale)}` : text;
 }
 
 module.exports = { nonceFor, escapeInside, spotlight, spotlightEvent, spotlightLessons, sanitizeInline, NONCE_LEN, OPEN, CLOSE };

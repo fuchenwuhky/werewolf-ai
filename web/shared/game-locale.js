@@ -379,9 +379,9 @@
     explode_dead_target: p => `Seat ${p.seat} (${p.role}) self-revealed. Target Seat ${p.target} was already eliminated, so no additional player is eliminated. Night begins.`,
     duel_win: p => `Duel succeeded: Seat ${p.target} is a wolf, is eliminated, and night begins.`, duel_fail: p => `Duel failed: Seat ${p.target} is good. The Knight dies and the day continues.`, duel_cancelled: p => `Seat ${p.seat}’s duel target was already eliminated. The duel is cancelled.`,
     sheriff_candidates: p => p.seats?.length ? `Sheriff candidates: ${p.seats.join(', ')}.` : 'No candidates. There will be no Sheriff this match.',
-    sheriff_tie: p => `Sheriff election tied: Seats ${p.seats.join(', ')} give runoff speeches, then a new vote.`,
+    sheriff_tie: p => `Sheriff election tied: Seats ${(p.seats || []).join(', ')} give runoff speeches, then a new vote.`,
     speech_order: p => p.start ? `Speeches begin at Seat ${p.start}, clockwise.` : 'No daytime speakers.',
-    all_abstain: () => 'Everyone abstained. No player is exiled today.', exile_tie: p => `Exile vote tied: Seats ${p.seats.join(', ')} give runoff speeches.`, runoff_tie: () => 'The runoff did not produce a winner. No player is exiled today.',
+    all_abstain: () => 'Everyone abstained. No player is exiled today.', exile_tie: p => `Exile vote tied: Seats ${(p.seats || []).join(', ')} give runoff speeches.`, runoff_tie: () => 'The runoff did not produce a winner. No player is exiled today.',
   });
   // Exact, anchored migration for old deterministic system lines, never machine-translate player speech.
   function legacySystem(text) {

@@ -4,6 +4,7 @@
  */
 'use strict';
 const { ROLES } = require('./roles');
+const Display = require('../../web/shared/game-locale');
 
 const TASK_META = {
   speech: { label: '发言', needText: true },
@@ -33,15 +34,34 @@ const PHASE_LABEL = {
   speech: '白天发言', vote: '放逐投票', pk: 'PK 环节', over: '结算',
 };
 
-function seatName(game, seat) {
+function seatName(game, seat, localeArg) {
   if (!seat) return '';
-  const p = game.players.find((x) => x.seat === seat);
+  const locale = typeof localeArg === 'string' ? localeArg : game?.contentLocale;
+  const p = (game.players || []).find((x) => x.seat === seat);
+  if (locale && String(locale).startsWith('en')) {
+    const enName = p ? (p.englishName || p.name) : '';
+    const safe = enName && !/\p{Script=Han}/u.test(enName) ? ` · ${enName}` : '';
+    return `Seat ${seat}${safe}`;
+  }
   return p ? `${seat}号 ${p.name}` : `${seat}号`;
 }
 
-/** 单条事件 → 一行中文 */
-function renderEvent(game, e) {
+/** 单条事件 → 一行文本 */
+function renderEvent(game, e, localeArg) {
+  const locale = (typeof localeArg === 'string' ? localeArg : game?.contentLocale) || 'zh-CN';
+  const isEn = String(locale).startsWith('en');
   const d = e.data || {};
+  if (isEn) {
+    if (e.type === 'speech') {
+      const tag = { wolf: ' (Wolf team)', lastwords: ' (Last words)', sheriff: ' (Sheriff speech)', pk: ' (Runoff speech)' }[d.context] || '';
+      return `${seatName(game, e.actor, locale)}${tag}: ${d.text}`;
+    }
+    if (e.type === 'wolf_propose') {
+      return `${seatName(game, e.actor, locale)} (Wolf team): ${d.text}`;
+    }
+    const enText = Display.event(game, e, locale);
+    if (enText != null) return enText;
+  }
   switch (e.type) {
     case 'phase': return `—— ${d.title || ''} ——`;
     case 'night_step': return `🕯 ${d.label}（${d.index}/${d.total}）`;
@@ -90,7 +110,11 @@ function renderEvent(game, e) {
   }
 }
 
-function causeLabel(cause) {
+function causeLabel(cause, localeArg) {
+  const locale = typeof localeArg === 'string' ? localeArg : 'zh-CN';
+  if (String(locale).startsWith('en')) {
+    return Display.CAUSE_EN?.[cause] || cause;
+  }
   return {
     wolf_kill: '被狼人袭击', poison: '被毒杀', vote_out: '被投票放逐',
     shot: '被开枪带走', explode_self: '自爆', explode_target: '被自爆带走',
@@ -100,14 +124,18 @@ function causeLabel(cause) {
 }
 
 /** 事件流 → AI 阅读文本（按天/阶段分组） */
-function renderEventsForAI(game, events) {
+function renderEventsForAI(game, events, localeArg) {
+  const locale = (typeof localeArg === 'string' ? localeArg : game?.contentLocale) || 'zh-CN';
+  const isEn = String(locale).startsWith('en');
   const lines = [];
   let lastHeader = '';
   for (const e of events) {
     if (e.type === 'await_input' || e.type === 'ai_thinking') continue;
-    const header = `第${e.day || 0}天·${PHASE_LABEL[e.phase] || e.phase}`;
-    if (header !== lastHeader) { lines.push(`【${header}】`); lastHeader = header; }
-    const line = renderEvent(game, e);
+    const header = isEn
+      ? `Day ${e.day || 0} · ${Display.phaseTitle ? Display.phaseTitle(e, locale) : e.phase}`
+      : `第${e.day || 0}天·${PHASE_LABEL[e.phase] || e.phase}`;
+    if (header !== lastHeader) { lines.push(isEn ? `[${header}]` : `【${header}】`); lastHeader = header; }
+    const line = renderEvent(game, e, locale);
     if (line) lines.push(line);
   }
   return lines.join('\n');

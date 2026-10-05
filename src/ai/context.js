@@ -80,31 +80,63 @@ function aggregate(game, player, { visibleEvents, visibleUntilSeq = Infinity } =
   return { events, byDay };
 }
 
-function roleName(rid) {
+function roleName(rid, locale) {
+  if (locale && String(locale).startsWith('en')) {
+    const Content = require('../../web/shared/content-locale');
+    const { ROLES } = require('../engine/roles');
+    return Content.roleName(rid, ROLES[rid], 'en-US');
+  }
   const { ROLES } = require('../engine/roles');
   return (ROLES[rid] && ROLES[rid].name) || rid;
 }
 
 /** 私密账本：从自己的可见事件里提取"你确知"的硬信息 */
 function privateLedger(game, player, events) {
+  const isEn = String(game.contentLocale || '').startsWith('en');
   const lines = [];
   const role = player.role;
   if (game.wolves().some((w) => w.seat === player.seat)) {
-    const mates = game.matesOf(player).filter((w) => w.alive).map((w) => `${w.seat}号${w.name}`);
-    const dead = game.matesOf(player).filter((w) => !w.alive).map((w) => `${w.seat}号${w.name}`);
-    const label = role === 'hiddenwolf' ? '你已知的狼队队友（他们不知道你）' : '狼队队友';
-    lines.push(`${label}：${mates.join('、') || '（无存活）'}${dead.length ? `（已出局：${dead.join('、')}）` : ''}`);
+    const formatMate = (w) => {
+      const name = w.englishName || w.name;
+      const safe = name && !/\p{Script=Han}/u.test(name) ? ` · ${name}` : '';
+      return isEn ? `Seat ${w.seat}${safe}` : `${w.seat}号${w.name}`;
+    };
+    const mates = game.matesOf(player).filter((w) => w.alive).map(formatMate);
+    const dead = game.matesOf(player).filter((w) => !w.alive).map(formatMate);
+    if (isEn) {
+      const label = role === 'hiddenwolf' ? 'Known wolf teammates (they do not know you)' : 'Wolf teammates';
+      lines.push(`${label}: ${mates.join(', ') || '(none alive)'}${dead.length ? ` (Eliminated: ${dead.join(', ')})` : ''}`);
+    } else {
+      const label = role === 'hiddenwolf' ? '你已知的狼队队友（他们不知道你）' : '狼队队友';
+      lines.push(`${label}：${mates.join('、') || '（无存活）'}${dead.length ? `（已出局：${dead.join('、')}）` : ''}`);
+    }
   }
   if (role === 'hiddenwolf') {
     const hasKnife = game.nightWolves().some(p => p.seat === player.seat);
-    lines.push(`隐狼刀权：${hasKnife ? '其他狼人已全部出局，你已接刀；本夜目标只以系统任务为准' : '当前未接刀，不能参与狼聊或得知狼刀目标'}`);
+    if (isEn) {
+      lines.push(`Hidden wolf attack authority: ${hasKnife ? 'All other wolves eliminated; you took over attacks. Target by system task.' : 'Not taken over yet. Cannot participate in wolf channel or learn attack target.'}`);
+    } else {
+      lines.push(`隐狼刀权：${hasKnife ? '其他狼人已全部出局，你已接刀；本夜目标只以系统任务为准' : '当前未接刀，不能参与狼聊或得知狼刀目标'}`);
+    }
   }
   if (role === 'crow' && game.lastCurseMap[player.seat]) {
-    lines.push(`上夜诅咒目标：${game.lastCurseMap[player.seat]}号${game.rules.crowNoRepeat ? '（本夜不可再选）' : ''}`);
+    if (isEn) {
+      lines.push(`Last night curse target: Seat ${game.lastCurseMap[player.seat]}${game.rules.crowNoRepeat ? ' (cannot repeat tonight)' : ''}`);
+    } else {
+      lines.push(`上夜诅咒目标：${game.lastCurseMap[player.seat]}号${game.rules.crowNoRepeat ? '（本夜不可再选）' : ''}`);
+    }
   }
   if (game.crush && game.crush[player.seat]) {
     const t = game.player(game.crush[player.seat]);
-    if (t) lines.push(`你的暗恋对象：${t.seat}号${t.name}${t.alive ? '' : '（已出局，绑定依然有效）'}——胜负阵营与他绑定，他的阵营需你自行推断`);
+    if (t) {
+      if (isEn) {
+        const name = t.englishName || t.name;
+        const safe = name && !/\p{Script=Han}/u.test(name) ? ` · ${name}` : '';
+        lines.push(`Bonded Admirer target: Seat ${t.seat}${safe}${t.alive ? '' : ' (eliminated; bond still active)'} - Win condition bonded to them; infer their faction yourself.`);
+      } else {
+        lines.push(`你的暗恋对象：${t.seat}号${t.name}${t.alive ? '' : '（已出局，绑定依然有效）'}——胜负阵营与他绑定，他的阵营需你自行推断`);
+      }
+    }
   }
   const kills = [];
   const checks = [];
@@ -115,21 +147,41 @@ function privateLedger(game, player, events) {
   const curses = [];
   for (const e of events) {
     const d = e.data || {};
-    if (e.type === 'wolf_kill') kills.push(`第${e.day}夜→${d.target ? d.target + '号' : '空刀'}`);
-    else if (e.type === 'seer_check') checks.push(`第${e.day}夜验 ${d.target}号：${d.isWolf ? '狼人' : '好人'}`);
-    else if (e.type === 'witch_action') potions.push(`第${e.day}夜 ${d.antidote ? `解药救${d.killTarget}号` : '未救'}${d.poison ? `、毒${d.poison}号` : ''}`);
-    else if (e.type === 'night_guard') guards.push(`第${e.day}夜守 ${d.target ? d.target + '号' : '空'}`);
-    else if (e.type === 'night_dream') dreams.push(`第${e.day}夜摄梦 ${d.target}号`);
-    else if (e.type === 'wolfbeauty_charm') charms.push(`第${e.day}夜魅惑 ${d.target}号`);
-    else if (e.type === 'crow_curse') curses.push(`第${e.day}夜诅咒 ${d.target}号`);
+    if (isEn) {
+      if (e.type === 'wolf_kill') kills.push(`Night ${e.day} -> ${d.target ? 'Seat ' + d.target : 'empty attack'}`);
+      else if (e.type === 'seer_check') checks.push(`Night ${e.day} checked Seat ${d.target}: ${d.isWolf ? 'wolf' : 'good'}`);
+      else if (e.type === 'witch_action') potions.push(`Night ${e.day} ${d.antidote ? `antidote on Seat ${d.killTarget}` : 'no antidote'}${d.poison ? `, poison on Seat ${d.poison}` : ''}`);
+      else if (e.type === 'night_guard') guards.push(`Night ${e.day} guarded ${d.target ? 'Seat ' + d.target : 'no one'}`);
+      else if (e.type === 'night_dream') dreams.push(`Night ${e.day} dreamwalked Seat ${d.target}`);
+      else if (e.type === 'wolfbeauty_charm') charms.push(`Night ${e.day} charmed Seat ${d.target}`);
+      else if (e.type === 'crow_curse') curses.push(`Night ${e.day} cursed Seat ${d.target}`);
+    } else {
+      if (e.type === 'wolf_kill') kills.push(`第${e.day}夜→${d.target ? d.target + '号' : '空刀'}`);
+      else if (e.type === 'seer_check') checks.push(`第${e.day}夜验 ${d.target}号：${d.isWolf ? '狼人' : '好人'}`);
+      else if (e.type === 'witch_action') potions.push(`第${e.day}夜 ${d.antidote ? `解药救${d.killTarget}号` : '未救'}${d.poison ? `、毒${d.poison}号` : ''}`);
+      else if (e.type === 'night_guard') guards.push(`第${e.day}夜守 ${d.target ? d.target + '号' : '空'}`);
+      else if (e.type === 'night_dream') dreams.push(`第${e.day}夜摄梦 ${d.target}号`);
+      else if (e.type === 'wolfbeauty_charm') charms.push(`第${e.day}夜魅惑 ${d.target}号`);
+      else if (e.type === 'crow_curse') curses.push(`第${e.day}夜诅咒 ${d.target}号`);
+    }
   }
-  if (kills.length && role !== 'whitewolfking') lines.push(`狼队历史刀口：${kills.join('，')}`);
-  if (checks.length) lines.push(`查验记录：${checks.join('，')}`);
-  if (potions.length) lines.push(`用药记录：${potions.join('，')}`);
-  if (guards.length) lines.push(`守护记录：${guards.join('，')}`);
-  if (dreams.length) lines.push(`摄梦记录：${dreams.join('，')}（连续两晚同一人则其死亡）`);
-  if (charms.length) lines.push(`当前魅惑：${charms[charms.length - 1]}（每次魅惑覆盖之前）`);
-  if (curses.length) lines.push(`诅咒记录：${curses.join('，')}（最新诅咒次日生效）`);
+  if (isEn) {
+    if (kills.length && role !== 'whitewolfking') lines.push(`Wolf attack history: ${kills.join(', ')}`);
+    if (checks.length) lines.push(`Seer check history: ${checks.join(', ')}`);
+    if (potions.length) lines.push(`Potion history: ${potions.join(', ')}`);
+    if (guards.length) lines.push(`Guard history: ${guards.join(', ')}`);
+    if (dreams.length) lines.push(`Dreamer history: ${dreams.join(', ')} (2 consecutive nights on same player causes death)`);
+    if (charms.length) lines.push(`Current charm: ${charms[charms.length - 1]} (each charm overrides previous)`);
+    if (curses.length) lines.push(`Curse history: ${curses.join(', ')} (latest curse takes effect next day)`);
+  } else {
+    if (kills.length && role !== 'whitewolfking') lines.push(`狼队历史刀口：${kills.join('，')}`);
+    if (checks.length) lines.push(`查验记录：${checks.join('，')}`);
+    if (potions.length) lines.push(`用药记录：${potions.join('，')}`);
+    if (guards.length) lines.push(`守护记录：${guards.join('，')}`);
+    if (dreams.length) lines.push(`摄梦记录：${dreams.join('，')}（连续两晚同一人则其死亡）`);
+    if (charms.length) lines.push(`当前魅惑：${charms[charms.length - 1]}（每次魅惑覆盖之前）`);
+    if (curses.length) lines.push(`诅咒记录：${curses.join('，')}（最新诅咒次日生效）`);
+  }
   return lines;
 }
 
@@ -140,7 +192,7 @@ function dayFacts(game, dayEvents) {
     if (NOISE_TYPES.has(e.type)) continue;
     if (e.type === 'speech' || e.type === 'phase') continue; // 发言进实录层，阶段标题由分区头承担
     if (e.type === 'claim') continue; // 宣称不是硬事实，单独成区（见 claimSection）
-    const line = spotlightEvent(game, e, renderEvent(game, e));
+    const line = spotlightEvent(game, e, renderEvent(game, e, game?.contentLocale));
     if (line && line.trim()) lines.push(`  ${line}`);
   }
   return lines;
@@ -156,12 +208,13 @@ function dayFacts(game, dayEvents) {
  * 只用引擎自己发过的事件，不做任何推断。
  */
 function daySpine(game, dayEvents) {
+  const isEn = String(game?.contentLocale || '').startsWith('en');
   const votes = [];
   const bits = [];
   for (const e of dayEvents) {
     const d = e.data || {};
     if (e.type === 'deaths' && Array.isArray(d.deaths) && d.deaths.length) {
-      bits.push(`夜里 ${d.deaths.map((x) => `${x.seat}号`).join('、')} 出局`);
+      bits.push(isEn ? `Night: Seats ${d.deaths.map((x) => x.seat).join(', ')} eliminated` : `夜里 ${d.deaths.map((x) => `${x.seat}号`).join('、')} 出局`);
     } else if (e.type === 'vote_reveal' && d.tally) {
       // 一天可能有多轮亮票（平票 PK）；只留最后 3 轮 —— 结论以最终那轮为准，
       // 否则"每天一行"会被同一天的多次 PK 撑爆（实测 20 轮亮票 ≈ 2600 token）。
@@ -170,39 +223,54 @@ function daySpine(game, dayEvents) {
         .sort((a, b) => b[1] - a[1])
         .slice(0, 2);
       if (top.length) {
-        votes.push(`亮票 ${top.map(([s, n]) => `${s}号${n}票`).join('、')}`);
+        votes.push(isEn ? `Votes: ${top.map(([s, n]) => `Seat ${s} (${n} votes)`).join(', ')}` : `亮票 ${top.map(([s, n]) => `${s}号${n}票`).join('、')}`);
         if (votes.length > 3) votes.shift();
       }
     } else if (e.type === 'sheriff_elected' && d.seat) {
-      bits.push(`警长 ${d.seat}号`);
+      bits.push(isEn ? `Sheriff: Seat ${d.seat}` : `警长 ${d.seat}号`);
     } else if (e.type === 'role_reveal' && d.seat) {
-      bits.push(`翻牌 ${d.seat}号=${roleName(d.role)}`);
+      bits.push(isEn ? `Revealed: Seat ${d.seat}=${roleName(d.role, isEn ? 'en-US' : 'zh-CN')}` : `翻牌 ${d.seat}号=${roleName(d.role)}`);
     } else if (e.type === 'idiot_save' && d.seat) {
-      bits.push(`白痴翻牌 ${d.seat}号`);
+      bits.push(isEn ? `Idiot revealed: Seat ${d.seat}` : `白痴翻牌 ${d.seat}号`);
     } else if (e.type === 'shoot' && d.target) {
-      bits.push(`枪杀 ${d.target}号`);
+      bits.push(isEn ? `Shot: Seat ${d.target}` : `枪杀 ${d.target}号`);
     } else if (e.type === 'explode') {
-      bits.push(d.target ? `自爆带走 ${d.target}号` : '自爆');
+      bits.push(isEn ? (d.target ? `Self-reveal takes Seat ${d.target}` : 'Self-reveal') : (d.target ? `自爆带走 ${d.target}号` : '自爆'));
     } else if (e.type === 'duel') {
-      bits.push('骑士决斗');
+      bits.push(isEn ? 'Knight duel' : '骑士决斗');
     }
   }
   const parts = [...bits, ...votes];
+  const sep = isEn ? '; ' : '；';
   // 硬上限：脊柱是"永不裁剪"的，所以它自己必须有界（否则预算约束形同虚设）
   let out = '';
   for (const p of parts) {
-    if (out && (out + '；' + p).length > 120) return `${out}；…（共 ${parts.length} 条）`;
-    out = out ? `${out}；${p}` : p;
+    if (out && (out + sep + p).length > 120) return isEn ? `${out}; ... (${parts.length} total)` : `${out}；…（共 ${parts.length} 条）`;
+    out = out ? `${out}${sep}${p}` : p;
   }
   return out;
 }
 
 /** 局面快照：时钟 + 座位 + 确知/不知 + 公开硬事实 + 新事件清单（易变区，放最末保证缓存前缀稳定） */
 function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = null, opts = {}) {
-  const phaseName = PHASE_LABEL[game.phase] || game.phase;
-  const head = `【局面快照】当前时刻：第 ${game.day} 天 · ${phaseName}${request && request.task === 'speech' ? '（正在逐个发言）' : ''} —— 一切以本快照为准，这是"现在"的唯一事实。`;
+  const isEn = String(game.contentLocale || '').startsWith('en');
+  const Content = require('../../web/shared/content-locale');
+  const phaseName = isEn ? Content.phase(game.phase, {}, 'en-US') : (PHASE_LABEL[game.phase] || game.phase);
+  const head = isEn
+    ? `[Game Snapshot] Current time: Day ${game.day} · ${phaseName}${request && request.task === 'speech' ? ' (Speeches in progress)' : ''} - Only this snapshot defines "now" as authoritative fact.`
+    : `【局面快照】当前时刻：第 ${game.day} 天 · ${phaseName}${request && request.task === 'speech' ? '（正在逐个发言）' : ''} —— 一切以本快照为准，这是"现在"的唯一事实。`;
   const seatLine = game.players
     .map((p) => {
+      if (isEn) {
+        const name = p.englishName || p.name || '';
+        const safe = name && !/\p{Script=Han}/u.test(name) ? ` · ${name}` : '';
+        const bits = [`Seat ${p.seat}${safe}${p.seat === player.seat ? ' (You)' : ''}`];
+        if (p.isSheriff) bits.push('👑Sheriff');
+        if (p.role && p.revealed) bits.push(`Revealed:${roleName(p.role, 'en-US')}`);
+        if (!p.alive) bits.push('Eliminated');
+        else if (p.seat === player.seat) bits.push('Alive');
+        return bits.join(' ');
+      }
       const bits = [`${p.seat}号${p.name}${p.seat === player.seat ? '（你）' : ''}`];
       if (p.isSheriff) bits.push('👑警长');
       if (p.role && p.revealed) bits.push(`已翻牌:${roleName(p.role)}`);
@@ -210,24 +278,37 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
       else if (p.seat === player.seat) bits.push('存活');
       return bits.join(' ');
     })
-    .join('；');
+    .join(isEn ? '; ' : '；');
   const secret = privateLedger(game, player, ledger.events);
   const susEntries = suspicion ? Object.entries(suspicion).filter(([, v]) => Number.isFinite(v)) : [];
   const belief = susEntries.length
-    ? `你当前的信念（可错，不是引擎事实或私密查验；+100 极怀疑狼 / 0 未知 / -100 极倾向好人，随反思更新）：${susEntries.map(([s, v]) => `${s}号${v > 0 ? '+' : ''}${v}`).join('、')}` : '';
-  const youKnow = secret.length ? secret.map((s) => `  · ${s}`).join('\n') : '  · （暂无私密信息）';
+    ? (isEn
+        ? `Your current beliefs (subject to error, not engine facts or private checks; +100 strongly suspected wolf / 0 unknown / -100 strongly inclined good; updated during reflection): ${susEntries.map(([s, v]) => `Seat ${s} ${v > 0 ? '+' : ''}${v}`).join(', ')}`
+        : `你当前的信念（可错，不是引擎事实或私密查验；+100 极怀疑狼 / 0 未知 / -100 极倾向好人，随反思更新）：${susEntries.map(([s, v]) => `${s}号${v > 0 ? '+' : ''}${v}`).join('、')}`)
+    : '';
+  const youKnow = secret.length ? secret.map((s) => `  · ${s}`).join('\n') : (isEn ? '  · (No private information yet)' : '  · （暂无私密信息）');
   const notKnow = [];
-  notKnow.push('未翻牌玩家的真实身份——夜里你只获得系统明确告诉你的信息，其余一概不知');
-  if (player.role !== 'seer') notKnow.push('任何人的查验结果（除非对方主动声称）');
-  notKnow.push('已经过去的时间里"本应发生但日志中没有"的事——日志里没有就是没发生');
+  if (isEn) {
+    notKnow.push('True roles of unrevealed players - at night you receive only explicit system events, and know nothing else');
+    if (player.role !== 'seer') notKnow.push('Anyone else’s check results (unless explicitly claimed by them)');
+    notKnow.push('Events not recorded in the log - if it is not in the log, it did not happen');
+  } else {
+    notKnow.push('未翻牌玩家的真实身份——夜里你只获得系统明确告诉你的信息，其余一概不知');
+    if (player.role !== 'seer') notKnow.push('任何人的查验结果（除非对方主动声称）');
+    notKnow.push('已经过去的时间里"本应发生但日志中没有"的事——日志里没有就是没发生');
+  }
   const days = [...ledger.byDay.keys()].sort((a, b) => a - b);
   // ① 脊柱：每天一行结论，永不裁剪（事实不能因为对局长就消失）
   const spine = [];
   for (const d of days) {
     const s = daySpine(game, ledger.byDay.get(d) || []);
-    if (s) spine.push(`  第${d}天·结论：${s}`);
+    if (s) spine.push(isEn ? `  Day ${d} conclusion: ${s}` : `  第${d}天·结论：${s}`);
   }
-  const spineBlock = spine.length ? `公开硬事实时间线：\n  每日脊柱（代码生成，永不裁剪）：\n${spine.join('\n')}` : '';
+  const spineBlock = spine.length
+    ? (isEn
+        ? `Public hard facts timeline:\n  Daily spine (code-generated, never trimmed):\n${spine.join('\n')}`
+        : `公开硬事实时间线：\n  每日脊柱（代码生成，永不裁剪）：\n${spine.join('\n')}`)
+    : '';
   // 公开宣称（B2）：与硬事实**物理隔开** —— "某人说过什么"是事实，"他说的内容"不是。
   // 有界策略：每个座位只留**最近一次**自认身份 + 最近 N 条查验/用药宣称，其余折叠并写明条数；
   // 不设界的话，从第 3 天起账本就会变成上下文里最大的噪声源。
@@ -239,24 +320,27 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
     if (!d.subject) selfLatest.set(e.actor, e); // subject=0：自认身份
     else verified.push(e);
   }
-  const lineOf = (e) => `  · 第${(e.data && e.data.day) || e.day}天 ${e.actor}号 ${renderClaim(e.data || {})}`;
+  const lineOf = (e) => (isEn
+    ? `  · Day ${(e.data && e.data.day) || e.day} Seat ${e.actor} ${renderClaim(e.data || {}, 'en-US')}`
+    : `  · 第${(e.data && e.data.day) || e.day}天 ${e.actor}号 ${renderClaim(e.data || {})}`);
   const selfLines = [...selfLatest.values()].sort((a, b) => (a.seq || 0) - (b.seq || 0)).map(lineOf);
   const recentClaims = verified.slice(-CLAIM_KEEP);
   const claimLines = [...selfLines, ...recentClaims.map(lineOf)];
   const claimNote = verified.length > recentClaims.length
-    ? `  （更早的 ${verified.length - recentClaims.length} 条宣称已省略）`
+    ? (isEn ? `  (Earlier ${verified.length - recentClaims.length} claims omitted)` : `  （更早的 ${verified.length - recentClaims.length} 条宣称已省略）`)
     : '';
   const claimSection = claimLines.length
-    ? '公开宣称（未经证实：以下只是"某人这样说过"，不代表为真，真假要你自己判断）：\n'
-      + [...claimLines, claimNote].filter(Boolean).join('\n')
+    ? (isEn
+        ? 'Public claims (unverified: the following is only what someone claimed, not proof of truth; judge veracity yourself):\n' + [...claimLines, claimNote].filter(Boolean).join('\n')
+        : '公开宣称（未经证实：以下只是"某人这样说过"，不代表为真，真假要你自己判断）：\n' + [...claimLines, claimNote].filter(Boolean).join('\n'))
     : '';
   // ② 结构区（时钟/座位/确知/脊柱）是快照的**下限**，任何预算下都不裁 —— 先量出它的体积
   const structural = [
     head,
-    `座位与状态：${seatLine}`,
-    '你确知（私密）：\n' + youKnow,
+    isEn ? `Seats and status: ${seatLine}` : `座位与状态：${seatLine}`,
+    (isEn ? 'What you know (private):\n' : '你确知（私密）：\n') + youKnow,
     belief,
-    '你不知道（不要臆测）：\n' + notKnow.map((s) => `  · ${s}`).join('\n'),
+    (isEn ? 'What you do not know (do not assume):\n' : '你不知道（不要臆测）：\n') + notKnow.map((s) => `  · ${s}`).join('\n'),
     spineBlock,
     // 宣称区进结构区：它是"谁说过什么"的唯一索引，被裁掉就等于把 AI 的判断依据抽走
     claimSection,
@@ -269,7 +353,7 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
   //    （最新一天在放得下时总是保留 —— 那是正在讨论的现场）
   const detailOf = (d) => {
     const f = dayFacts(game, ledger.byDay.get(d) || []);
-    return f.length ? `  第${d}天：\n${f.join('\n')}` : '';
+    return f.length ? (isEn ? `  Day ${d}:\n${f.join('\n')}` : `  第${d}天：\n${f.join('\n')}`) : '';
   };
   const detailBudget = room === Infinity ? Infinity : Math.floor(room * 0.5);
   const keptDays = [];
@@ -285,20 +369,22 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
   const detailBlocks = keptDays.map(detailOf).filter(Boolean);
   const folded = days.filter((d) => !keptDays.includes(d) && (ledger.byDay.get(d) || []).length);
   const foldedNote = folded.length
-    ? `  （第${folded[0]}~${folded[folded.length - 1]}天的逐条明细已折叠；结论仍在上面的每日脊柱里）`
+    ? (isEn
+        ? `  (Day ${folded[0]}~${folded[folded.length - 1]} details folded; conclusions remain in the daily spine above)`
+        : `  （第${folded[0]}~${folded[folded.length - 1]}天的逐条明细已折叠；结论仍在上面的每日脊柱里）`)
     : '';
   // ④ 事实区 = 脊柱 + 预算内的明细 + 折叠说明（明细必须真的拼进来：只算不拼等于白算）
   const factSection = spineBlock
     ? [spineBlock, ...detailBlocks, foldedNote].filter(Boolean).join('\n')
-    : (detailBlocks.length ? `公开硬事实时间线：\n${[...detailBlocks, foldedNote].filter(Boolean).join('\n')}` : '');
+    : (detailBlocks.length ? (isEn ? `Public hard facts timeline:\n${[...detailBlocks, foldedNote].filter(Boolean).join('\n')}` : `公开硬事实时间线：\n${[...detailBlocks, foldedNote].filter(Boolean).join('\n')}`) : '');
   const fresh = ledger.events.filter((e) => e.seq > lastSeq && !NOISE_TYPES.has(e.type));
   const freshLines = fresh.map((e) => {
-    const line = spotlightEvent(game, e, renderEvent(game, e));
+    const line = spotlightEvent(game, e, renderEvent(game, e, game.contentLocale));
     return line && line.trim() ? line : '';
   }).filter(Boolean);
   let freshText = '';
   if (freshLines.length) {
-    const head2 = '自你上次行动后的新事件（此前实录中未出现的部分）：';
+    const head2 = isEn ? 'New events since your last action (not in the transcript above):' : '自你上次行动后的新事件（此前实录中未出现的部分）：';
     const full = `${head2}\n${freshLines.map((l) => '  ◆ ' + l).join('\n')}`;
     // 新事件这栏会随"一次爆发"而增长（例如同轮几十条发言）；超预算时保**最近**的几条，
     // 并如实写明丢了几条 —— 反正更早的那些就在上方实录里，不写清楚反而让人以为"只有这些"。
@@ -315,25 +401,26 @@ function renderSnapshot(game, player, ledger, request, lastSeq = 0, suspicion = 
         used += cost;
       }
       freshText = kept.length
-        ? `${head2}共 ${freshLines.length} 条，此处只列最近 ${kept.length} 条（更早的见上方实录）：\n${kept.map((l) => '  ◆ ' + l).join('\n')}`
-        : `自你上次行动后的新事件：共 ${freshLines.length} 条，预算不足未展开（见上方实录）。`;
+        ? (isEn ? `${head2} ${freshLines.length} total, showing latest ${kept.length} (earlier events in transcript above):\n${kept.map((l) => '  ◆ ' + l).join('\n')}` : `${head2}共 ${freshLines.length} 条，此处只列最近 ${kept.length} 条（更早的见上方实录）：\n${kept.map((l) => '  ◆ ' + l).join('\n')}`)
+        : (isEn ? `New events since your last action: ${freshLines.length} total, omitted due to budget (see transcript above).` : `自你上次行动后的新事件：共 ${freshLines.length} 条，预算不足未展开（见上方实录）。`);
     }
   }
-  return [head, `座位与状态：${seatLine}`, '你确知（私密）：\n' + youKnow, belief, '你不知道（不要臆测）：\n' + notKnow.map((s) => `  · ${s}`).join('\n'), factSection, claimSection, freshText]
+  return [head, isEn ? `Seats and status: ${seatLine}` : `座位与状态：${seatLine}`, (isEn ? 'What you know (private):\n' : '你确知（私密）：\n') + youKnow, belief, (isEn ? 'What you do not know (do not assume):\n' : '你不知道（不要臆测）：\n') + notKnow.map((s) => `  · ${s}`).join('\n'), factSection, claimSection, freshText]
     .filter(Boolean)
     .join('\n');
 }
 
 /** L2 实录：days 数组内每天的可见事件逐字渲染（完全稳定，不掺任何易变标记） */
 function renderTranscript(game, ledger, days) {
+  const isEn = String(game.contentLocale || '').startsWith('en');
   const out = [];
   for (const d of days) {
     const evs = ledger.byDay.get(d) || [];
     if (!evs.length) continue;
-    out.push(`──── 第${d}天实录 ────`);
+    out.push(isEn ? `──── Day ${d} Transcript ────` : `──── 第${d}天实录 ────`);
     for (const e of evs) {
       if (NOISE_TYPES.has(e.type)) continue;
-      const line = spotlightEvent(game, e, renderEvent(game, e));
+      const line = spotlightEvent(game, e, renderEvent(game, e, game?.contentLocale));
       if (line && line.trim()) out.push(line);
     }
   }
@@ -341,11 +428,12 @@ function renderTranscript(game, ledger, days) {
 }
 
 /** L1 纪要拼接（day→digest 有序）——不做检索，供测试与非预算路径使用 */
-function renderDigests(digests) {
+function renderDigests(digests, locale = 'zh-CN') {
   const days = [...digests.keys()].sort((a, b) => a - b);
   if (!days.length) return '';
-  const parts = [MEMORY_HEADER];
-  for (const d of days) parts.push(`◆ 第${d}天纪要：\n${digests.get(d)}`);
+  const isEn = String(locale).startsWith('en');
+  const parts = [isEn ? '## Past daily reflections (L1 memory)' : MEMORY_HEADER];
+  for (const d of days) parts.push(isEn ? `◆ Day ${d} digest:\n${digests.get(d)}` : `◆ 第${d}天纪要：\n${digests.get(d)}`);
   return parts.join('\n');
 }
 
@@ -454,7 +542,10 @@ function assembleParts(game, player, request, state) {
   const { taskInstruction } = require('./prompts');
   const evidence = require('./decision-evidence');
   const contract = state.decisionEvidence || evidence.build(game, player, request, state);
-  const taskText = `## 当前任务（你是 ${player.seat}号）\n${taskInstruction(game, player, request, contract)}`;
+  const isEn = String(game.contentLocale || '').startsWith('en');
+  const taskText = isEn
+    ? `## Current task (You are Seat ${player.seat})\n${taskInstruction(game, player, request, contract)}`
+    : `## 当前任务（你是 ${player.seat}号）\n${taskInstruction(game, player, request, contract)}`;
   return { ledger, digestsText, transcriptText, snapshotText, taskText, memory: mem };
 }
 
@@ -551,8 +642,9 @@ function trimToBudget(game, player, request, state, budgetTokens) {
       kept.unshift(blocks[i]);
       used += cost;
     }
+    const isEn = String(game.contentLocale || '').startsWith('en');
     const droppedDays = blocks.length - kept.length;
-    transcriptText = (droppedDays ? `（更早的 ${droppedDays} 天实录已因预算省略）\n` : '') + kept.map((b) => b.text).join('\n');
+    transcriptText = (droppedDays ? (isEn ? `(${droppedDays} earlier days of transcript omitted due to budget)\n` : `（更早的 ${droppedDays} 天实录已因预算省略）\n`) : '') + kept.map((b) => b.text).join('\n');
     days = kept.map((b) => b.d);
     trimmed = true;
   }
@@ -597,21 +689,24 @@ function trimToBudget(game, player, request, state, budgetTokens) {
 
 /** Tail selection by complete authorized event, never by characters or sentence fragments. */
 function trimTranscript(game, ledger, days, budgetTokens) {
+  const isEn = String(game?.contentLocale || '').startsWith('en');
   const rows = ledger.events.filter(event => days.includes(event.day)).map(event => ({ event,
-    text: spotlightEvent(game, event, renderEvent(game, event)) })).filter(row => row.text?.trim());
+    text: spotlightEvent(game, event, renderEvent(game, event, game?.contentLocale)) })).filter(row => row.text?.trim());
   const kept = [];
   const includedDays = new Set();
-  let used = estimateTokens(`（预算已省略 ${rows.length} 条完整事件；以下没有截断发言）\n`) + 4;
+  const sampleNote = isEn ? `(${rows.length} complete events omitted due to budget; no truncated speeches below)\n` : `（预算已省略 ${rows.length} 条完整事件；以下没有截断发言）\n`;
+  let used = estimateTokens(sampleNote) + 4;
   const build = selected => {
     const events = selected.map(row => row.event);
     const byDay = new Map();
     for (const event of events) { if (!byDay.has(event.day)) byDay.set(event.day, []); byDay.get(event.day).push(event); }
-    const note = selected.length < rows.length ? `（预算已省略 ${rows.length - selected.length} 条完整事件；以下没有截断发言）\n` : '';
+    const note = selected.length < rows.length ? (isEn ? `(${rows.length - selected.length} complete events omitted due to budget; no truncated speeches below)\n` : `（预算已省略 ${rows.length - selected.length} 条完整事件；以下没有截断发言）\n`) : '';
     return note + renderTranscript(game, { events, byDay }, days);
   };
   for (let i = rows.length - 1; i >= 0; i--) {
+    const dayHeader = isEn ? `──── Day ${rows[i].event.day} Transcript ────\n` : `──── 第${rows[i].event.day}天实录 ────\n`;
     const row = rows[i], cost = estimateTokens(row.text) + 2 + (includedDays.has(row.event.day) ? 0
-      : estimateTokens(`──── 第${row.event.day}天实录 ────\n`) + 2);
+      : estimateTokens(dayHeader) + 2);
     if (used + cost <= budgetTokens) { kept.unshift(row); includedDays.add(row.event.day); used += cost; }
   }
   let text = build(kept);
@@ -628,5 +723,5 @@ function minimumTokens(game, player, request, state) {
 module.exports = {
   FAST_TASKS, NOISE_TYPES, taskEffort, taskMaxTokens, taskTimeoutMs, taskModel, estimateTokens, aggregate,
   renderSnapshot, renderTranscript, renderDigests, skeletonDigest, dayFacts, daySpine,
-  privateLedger, memoryQuery, assemble, trimToBudget, trimTranscript, minimumTokens,
+  privateLedger, memoryQuery, assemble, assembleParts, trimToBudget, trimTranscript, minimumTokens,
 };
