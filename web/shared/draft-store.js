@@ -137,6 +137,72 @@
   }
   function clearRecoveredInput(storage, at) { const key = recoveredInputKey(at); return !!key && removeKey(storage, key); }
 
+  // ---------------- 当前行动/发言草稿：按 owner + gameId + seat 隔离 ----------------
+  const ACTION_DRAFT_PREFIX = 'ww_draft_action:';
+  function actionDraftKey(at) {
+    if (!at || typeof at.ownerProfileId !== 'string' || !at.ownerProfileId || typeof at.gameId !== 'string' || !at.gameId
+      || !Number.isSafeInteger(at.seat) || at.seat < 1) return null;
+    return `${ACTION_DRAFT_PREFIX}${JSON.stringify([at.ownerProfileId, at.gameId, at.seat])}`;
+  }
+  function readActionDraft(storage, at) {
+    const key = actionDraftKey(at);
+    if (!key) return null;
+    const raw = readJson(storage, key);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (raw.schemaVersion !== 1) return null;
+    if (raw.ownerProfileId !== at.ownerProfileId || raw.gameId !== at.gameId || raw.seat !== at.seat) return null;
+    if (typeof raw.text !== 'string' || raw.text.length > 50000) return null;
+    if (typeof raw.task !== 'string' || !raw.task) return null;
+    if (raw.pendingId !== undefined && raw.pendingId !== null && typeof raw.pendingId !== 'string' && !Number.isSafeInteger(raw.pendingId)) return null;
+    if (raw.target !== undefined && raw.target !== null && !Number.isSafeInteger(raw.target)) return null;
+    if (typeof raw.savedAt !== 'string' || !Number.isFinite(Date.parse(raw.savedAt))) return null;
+    return sanitizeDraft(raw);
+  }
+  function writeActionDraft(storage, at, draft) {
+    const key = actionDraftKey(at);
+    if (!key || !draft || typeof draft !== 'object') return false;
+    const text = typeof draft.text === 'string' ? draft.text : '';
+    if (text.length > 50000) return false;
+    const task = typeof draft.task === 'string' ? draft.task : '';
+    if (!task) return false;
+    const pendingId = draft.pendingId ?? null;
+    if (pendingId !== null && typeof pendingId !== 'string' && !Number.isSafeInteger(pendingId)) return false;
+    const target = Number.isSafeInteger(draft.target) ? draft.target : null;
+    const runVersion = draft.runVersion !== undefined && draft.runVersion !== null ? String(draft.runVersion) : null;
+    const saveTime = draft.savedAt && Number.isFinite(Date.parse(draft.savedAt)) ? draft.savedAt : new Date().toISOString();
+
+    const existing = readActionDraft(storage, at);
+    if (existing?.savedAt && Date.parse(existing.savedAt) > Date.parse(saveTime)) {
+      return false;
+    }
+
+    const record = {
+      schemaVersion: 1,
+      ownerProfileId: at.ownerProfileId,
+      gameId: at.gameId,
+      seat: at.seat,
+      pendingId,
+      runVersion,
+      task,
+      target,
+      text,
+      savedAt: saveTime,
+    };
+    return writeJson(storage, key, sanitizeDraft(record));
+  }
+  function clearActionDraft(storage, at, matchingVersion = null) {
+    const key = actionDraftKey(at);
+    if (!key) return false;
+    if (matchingVersion) {
+      const existing = readActionDraft(storage, at);
+      if (existing) {
+        if (matchingVersion.pendingId != null && String(existing.pendingId) !== String(matchingVersion.pendingId)) return false;
+        if (matchingVersion.task != null && existing.task !== matchingVersion.task) return false;
+      }
+    }
+    return removeKey(storage, key);
+  }
+
   // ---------------- ② 局内笔记草稿：按 owner + gameId + seat 归属 ----------------
   /**
    * 笔记草稿的存储键。**刻意不接收"当前浏览档案"**（§9.3 `:302`）：
@@ -252,10 +318,11 @@
   }
 
   const api = {
-    SETUP_PREFIX, NOTE_PREFIX, TRANSLATION_PREFIX, MODES,
+    SETUP_PREFIX, NOTE_PREFIX, TRANSLATION_PREFIX, ACTION_DRAFT_PREFIX, MODES,
     isSecretField, sanitizeDraft, secretFieldsOf,
     setupDraftKey, readSetupDraft, writeSetupDraft, clearSetupDraft,
     recoveredInputKey, readRecoveredInput, writeRecoveredInput, clearRecoveredInput,
+    actionDraftKey, readActionDraft, writeActionDraft, clearActionDraft,
     noteDraftKey, readNoteDraft, writeNoteDraft, clearNoteDraft,
     translationDraftKey, readTranslationDraft, writeTranslationDraft, clearTranslationDraft,
     historyTranslationDraftKey, readHistoryTranslationDraft, writeHistoryTranslationDraft, clearHistoryTranslationDraft,

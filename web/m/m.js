@@ -468,9 +468,11 @@ function returnToLobbyM() {
     if (draft.text) {
       try {
         window.WWPublicHistoryUI.preserveRecoveredInput(state, sessionStorage, draft.text);
-        if (state.recoveredInput?.storageFailed) throw new Error('INPUT_BACKUP_NOT_PERSISTED');
+        if (state.recoveredInput?.storageFailed || state.actionDraftStorageFailed) throw new Error('INPUT_BACKUP_NOT_PERSISTED');
       } catch (_) { flash(I18N.t('game.leaveDraftFailed')); return; }
     }
+    const draftStorage = window.WWPublicHistoryUI?.getActionDraftStorage?.(localStorage, sessionStorage);
+    if (draftStorage) window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStorage);
   }
   state.returningToLobby = true; state.leaveAskOpen = false;
   if (state.view?.finished) {
@@ -3962,7 +3964,18 @@ function setTarget(seat) {
     seatEl.textContent = seat ? window.WWGameLocale.seatName(seat, '', I18N.getLocale()) : I18N.t('game.notSelected');
     seatEl.parentElement.dataset.selected = String(seat > 0);
   }
+  if (typeof state !== 'undefined' && state?.view?.pending) {
+    const ta = typeof document !== 'undefined' ? document.querySelector('#m-dialog textarea') : null;
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.saveActiveActionDraft(state, draftStore, {
+      text: ta ? ta.value : '',
+      target: seat,
+      pending: state.view.pending,
+      runVersion: state.view.observation?.epoch
+    });
+  }
 }
+window.setTarget = setTarget;
 
 // ---------------- 事件副作用（全屏横幅 / 发言高亮）与"正在发言"节点 ----------------
 /**
@@ -4267,6 +4280,8 @@ function updateActionbar(v) {
   if (v.finished) {
     keys.hidden = dlg.hidden = false;
     actionState = { target: null, explode: false, withdraw: false, needTarget: false, candidates: [] };
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore);
     hintBox.className = 'pending-hint waiting'; hintBox.textContent = I18N.t('game.finished');
     const sig = `finished:${v.observation?.epoch || ''}:${I18N.getLocale()}`;
     if (keys.dataset.task === sig) return;
@@ -4475,6 +4490,10 @@ function submitAuxiliaryAction(pend, path, payload) {
   return getGameViewSync().action(pend?.viewTicket, () => api('POST', `/api/games/${pend.gameId}/${path}`, { token: pend.token, ...payload }));
 }
 
+function getActionDraftStorage() {
+  return window.WWPublicHistoryUI?.getActionDraftStorage(localStorage, sessionStorage) || sessionStorage;
+}
+
 /** 失败瞬间抓草稿（已选目标 + 对话框输入），只在任务未变时放回 */
 function captureDraft() {
   const ta = document.querySelector('#m-dialog textarea');
@@ -4515,6 +4534,8 @@ async function submitSimple(payload, pend) {
   try {
     await submitHumanAction(pend, payload);
     if (!actionPanelCurrent(pend)) return;
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore, { pendingId: pend.pendingId, task: pend.task });
     $('#m-keys').innerHTML = ''; $('#m-keys').dataset.task = '';
     $('#m-dialog').innerHTML = ''; $('#m-dialog').dataset.task = '';
   } catch (e) {
@@ -4585,7 +4606,68 @@ function buildActionUI(v, p, keys, dlg) {
       }
     );
     send.dataset.confirm = '1';
-    ta.addEventListener('input', () => setKeyEnabled(send, canSend()));
+    let draftTimer = null, draftMaxTimer = null;
+    const persistActiveDraft = (immediate = false) => {
+      if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+      if (draftMaxTimer) { clearTimeout(draftMaxTimer); draftMaxTimer = null; }
+      const text = ta.value;
+      const target = actionState.target;
+      const storage = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+      const res = window.WWPublicHistoryUI?.saveActiveActionDraft(state, storage, {
+        text,
+        target,
+        pending: pend,
+        runVersion: v.observation?.epoch ?? pend.viewTicket
+      });
+      state.actionDraftStorageFailed = !res?.saved;
+      if (res && !res.saved && text) hint(I18N.t('notes.storageFailed'));
+    };
+    const onDraftInput = () => {
+      setKeyEnabled(send, canSend());
+      if (draftTimer) clearTimeout(draftTimer);
+      draftTimer = setTimeout(() => {
+        if (draftMaxTimer) { clearTimeout(draftMaxTimer); draftMaxTimer = null; }
+        draftTimer = null;
+        persistActiveDraft(true);
+      }, 200);
+      if (!draftMaxTimer) {
+        draftMaxTimer = setTimeout(() => {
+          draftMaxTimer = null;
+          if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+          persistActiveDraft(true);
+        }, 800);
+      }
+    };
+    ta.addEventListener('input', onDraftInput);
+    ta.addEventListener('compositionend', onDraftInput);
+    ta.addEventListener('blur', () => persistActiveDraft(true));
+    const onFlush = () => persistActiveDraft(true);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', onFlush, { once: true });
+      window.addEventListener('beforeunload', onFlush, { once: true });
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistActiveDraft(true); }, { once: true });
+    }
+
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    const restored = window.WWPublicHistoryUI?.resolveActiveActionDraft(state, draftStore, pend, { sessionStorage });
+    if (restored?.status === 'current') {
+      const draft = restored.draft;
+      if (draft.text) ta.value = draft.text;
+      if (draft.target !== null && draft.target !== undefined) {
+        if (actionState.candidates && actionState.candidates.includes(draft.target)) {
+          setTarget(draft.target);
+        } else {
+          actionState.target = null;
+          hint(I18N.t('game.targetInvalid'));
+        }
+      }
+      hint(I18N.t('game.draftRestored'));
+    } else if (restored?.status === 'retired') {
+      showRecoveredInput();
+      hint(I18N.t('game.draftRetired'));
+    }
     setKeyEnabled(send, canSend());
     // FIN-03：Enter 直接发送，但中文 composing 期间 Enter 只上屏候选，不发送
     ta.addEventListener('keydown', (e) => {
@@ -4639,8 +4721,25 @@ function buildActionUI(v, p, keys, dlg) {
     }, { confirm: true });
     keys.appendChild(conf);
     if (p.allowNone && none) keys.appendChild(keyEl(none, 'alt', () => simple({ target: 0 })));
-    // 单个候选时直接预选，省一次点击
-    if (p.candidates && p.candidates.length === 1) setTarget(p.candidates[0]);
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    const restored = window.WWPublicHistoryUI?.resolveActiveActionDraft(state, draftStore, pend, { sessionStorage });
+    if (restored?.status === 'current') {
+      const draft = restored.draft;
+      if (draft.target !== null && draft.target !== undefined) {
+        if (p.candidates && p.candidates.includes(draft.target)) {
+          setTarget(draft.target);
+          hint(I18N.t('game.draftRestored'));
+        } else {
+          actionState.target = null;
+          hint(I18N.t('game.targetInvalid'));
+        }
+      }
+    } else if (p.candidates && p.candidates.length === 1) {
+      setTarget(p.candidates[0]);
+    } else if (restored?.status === 'retired') {
+      showRecoveredInput();
+      hint(I18N.t('game.draftRetired'));
+    }
     return;
   }
 

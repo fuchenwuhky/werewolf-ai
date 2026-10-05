@@ -1513,11 +1513,17 @@
       'game.restartAvailable': '对局已停止，可从最近保存的阶段恢复。', 'game.permissionAvailable': '另一窗口已恢复此局，请更新对局权限。',
       'game.restoreFromSave': '从存档恢复', 'game.refreshSession': '更新对局权限',
       'game.restoreConfirm': '继续原对局？需要恢复时会从最近保存的阶段重放，真实 AI 可能产生费用。未发送文字会保留为本局备份，不会自动填入新回合或发送。',
+      'game.draftRestored': '已恢复未发送草稿。',
+      'game.targetInvalid': '原选目标已不在候选范围内，请重新选择。',
+      'game.draftRetired': '阶段已变更，未发送草稿已转为待取回备份。',
     });
     Object.assign(DICT.en, {
       'game.restartAvailable': 'Match stopped. Restore from the last saved phase.', 'game.permissionAvailable': 'Another window restored this match. Refresh your session.',
       'game.restoreFromSave': 'Restore saved match', 'game.refreshSession': 'Refresh match session',
       'game.restoreConfirm': 'Continue this match? If restoration is needed, play restarts from the last saved phase and real AI calls may incur costs. Unsent text stays in this match’s backup; it is never inserted into a new turn or sent automatically.',
+      'game.draftRestored': 'Unsent draft restored.',
+      'game.targetInvalid': 'Previously selected target is no longer available. Please select again.',
+      'game.draftRetired': 'Phase changed. Unsent draft has been moved to match backup.',
     });
     Object.assign(DICT['zh-CN'], GameLocale.dictionary('zh-CN'));
     Object.assign(DICT.en, GameLocale.dictionary('en-US'));

@@ -3294,8 +3294,21 @@ async function terminateGame() {
 
 function backHome() {
   stopPolling();
-  if (!state.view || !state.view.finished) window.WWGameDraft.writeHandle(localStorage, 'ww_current', state.game);
-  else window.WWGameDraft.clearHandle(localStorage, 'ww_current');
+  if (!state.view || !state.view.finished) {
+    const draft = captureDraft();
+    if (draft.text) {
+      try {
+        window.WWPublicHistoryUI.preserveRecoveredInput(state, sessionStorage, draft.text);
+      } catch (_) {}
+    }
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore);
+    window.WWGameDraft.writeHandle(localStorage, 'ww_current', state.game);
+  } else {
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore);
+    window.WWGameDraft.clearHandle(localStorage, 'ww_current');
+  }
   // Keep the resumable handle, but do not immediately auto-enter the same game on reload.
   sessionStorage.setItem('ww_return_home_once', '1');
   location.reload();
@@ -4656,7 +4669,18 @@ function selectTarget(seat) {
   document.querySelectorAll('#action-controls .chip').forEach((c) => {
     c.classList.toggle('sel', Number(c.dataset.seat) === seat);
   });
+  if (typeof state !== 'undefined' && state?.view?.pending) {
+    const ta = document.querySelector('#action-controls textarea');
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.saveActiveActionDraft(state, draftStore, {
+      text: ta ? ta.value : '',
+      target: seat,
+      pending: state.view.pending,
+      runVersion: state.view.observation?.epoch
+    });
+  }
 }
+window.selectTarget = selectTarget;
 
 // ---------------- 操作区 ----------------
 // needTarget/candidates：让圆桌上的座位也能当目标按钮用（与底部胶囊共享同一份候选范围）
@@ -4670,6 +4694,8 @@ function updateActionbar(v) {
   if (v.finished) {
     box.hidden = false;
     actionState = { target: null, explode: false, withdraw: false, antidote: false, poison: 0, needTarget: false, candidates: [] };
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore);
     hint.className = 'pending-hint waiting'; hint.textContent = I18N.t('game.finished');
     const sig = `finished:${v.observation?.epoch || ''}:${I18N.getLocale()}`;
     if (box.dataset.task === sig) return;
@@ -4984,6 +5010,10 @@ function submitAuxiliaryAction(pend, path, payload) {
   });
 }
 
+function getActionDraftStorage() {
+  return window.WWPublicHistoryUI?.getActionDraftStorage(localStorage, sessionStorage) || sessionStorage;
+}
+
 /** 失败瞬间抓草稿（已选目标 + 输入文本）；只在任务未变时才会被放回 */
 function captureDraft() {
   const ta = document.querySelector('#action-controls textarea');
@@ -5035,6 +5065,8 @@ function confirmBtn(text, buildPayload, pend) {
     try {
       await submitHumanAction(pend, payload);
       if (!actionPanelCurrent(pend)) return;
+      const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+      window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore, { pendingId: pend.pendingId, task: pend.task });
       $('#action-controls').innerHTML = '';
       $('#action-controls').dataset.task = '';
       setHint(I18N.t('game.sent'), 'ok');
@@ -5073,6 +5105,67 @@ function buildActionUI(v, p, box) {
     case 'sheriff_speech': {
       const ta = speechArea(() => I18N.t(p.task === 'lastwords' ? 'game.lastwordsPlaceholder' : 'game.speechPlaceholder'));
       box.appendChild(ta);
+      let draftTimer = null, draftMaxTimer = null;
+      const persistActiveDraft = () => {
+        if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+        if (draftMaxTimer) { clearTimeout(draftMaxTimer); draftMaxTimer = null; }
+        const text = ta.value;
+        const target = actionState.target;
+        const storage = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+        const res = window.WWPublicHistoryUI?.saveActiveActionDraft(state, storage, {
+          text,
+          target,
+          pending: pend,
+          runVersion: v.observation?.epoch ?? pend.viewTicket
+        });
+        state.actionDraftStorageFailed = !res?.saved;
+        if (res && !res.saved && text) setHint(I18N.t('notes.storageFailed'), 'err');
+      };
+      const onDraftInput = () => {
+        if (draftTimer) clearTimeout(draftTimer);
+        draftTimer = setTimeout(() => {
+          if (draftMaxTimer) { clearTimeout(draftMaxTimer); draftMaxTimer = null; }
+          draftTimer = null;
+          persistActiveDraft();
+        }, 200);
+        if (!draftMaxTimer) {
+          draftMaxTimer = setTimeout(() => {
+            draftMaxTimer = null;
+            if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+            persistActiveDraft();
+          }, 800);
+        }
+      };
+      ta.addEventListener('input', onDraftInput);
+      ta.addEventListener('compositionend', onDraftInput);
+      ta.addEventListener('blur', persistActiveDraft);
+      const onFlush = () => persistActiveDraft();
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('pagehide', onFlush, { once: true });
+        window.addEventListener('beforeunload', onFlush, { once: true });
+      }
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistActiveDraft(); }, { once: true });
+      }
+
+      const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+      const restored = window.WWPublicHistoryUI?.resolveActiveActionDraft(state, draftStore, pend, { sessionStorage });
+      if (restored?.status === 'current') {
+        const draft = restored.draft;
+        if (draft.text) ta.value = draft.text;
+        if (draft.target !== null && draft.target !== undefined) {
+          if (actionState.candidates && actionState.candidates.includes(draft.target)) {
+            selectTarget(draft.target);
+          } else {
+            actionState.target = null;
+            setHint(I18N.t('game.targetInvalid'), 'warn');
+          }
+        }
+        setHint(I18N.t('game.draftRestored'), 'ok');
+      } else if (restored?.status === 'retired') {
+        showRecoveredInput();
+        setHint(I18N.t('game.draftRetired'), 'ok');
+      }
       if (p.canExplode) {
         const ex = el('label', 'checkline', '<input type="checkbox" data-action="explode">');
         ex.appendChild(ln('span', null, 'game.explodeCheck'));
@@ -5269,6 +5362,8 @@ async function submitSimple(payload, btn, pend) {
   try {
     await submitHumanAction(pend, payload);
     if (!actionPanelCurrent(pend)) return;
+    const draftStore = typeof getActionDraftStorage === 'function' ? getActionDraftStorage() : null;
+    window.WWPublicHistoryUI?.clearActiveActionDraft(state, draftStore, { pendingId: pend.pendingId, task: pend.task });
     $('#action-controls').innerHTML = ''; $('#action-controls').dataset.task = '';
     setHint(I18N.t('game.sent'), 'ok');
   } catch (e) {

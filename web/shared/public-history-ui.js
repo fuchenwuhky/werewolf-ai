@@ -539,6 +539,53 @@
     });
     box.appendChild(discard); container.prepend(box);
   }
+  function getActionDraftStorage(primaryStorage, fallbackStorage) {
+    try {
+      if (primaryStorage && typeof primaryStorage.getItem === 'function') {
+        const testKey = '__ww_action_draft_probe__';
+        primaryStorage.setItem(testKey, '1');
+        primaryStorage.removeItem(testKey);
+        return primaryStorage;
+      }
+    } catch (_) {}
+    return fallbackStorage || null;
+  }
+  function saveActiveActionDraft(state, storage, { text, target, pending, runVersion, savedAt } = {}) {
+    const at = recoveredInputScope(state), store = root.WWDraftStore;
+    if (!at || !pending?.task || !store) return { saved: false, at: null };
+    const draft = {
+      task: pending.task,
+      pendingId: pending.pendingId ?? null,
+      runVersion: runVersion ?? pending.viewTicket ?? null,
+      target: target ?? null,
+      text: text || '',
+      savedAt: savedAt || new Date().toISOString(),
+    };
+    const saved = store.writeActionDraft(storage, at, draft);
+    return { saved, at, draft };
+  }
+  function resolveActiveActionDraft(state, storage, pending, options = {}) {
+    const at = recoveredInputScope(state), store = root.WWDraftStore;
+    if (!at || !store) return null;
+    const existing = store.readActionDraft(storage, at);
+    if (!existing) return null;
+    const sameTask = !!(pending && existing.task === pending.task && String(existing.pendingId) === String(pending.pendingId));
+    if (sameTask) {
+      return { status: 'current', draft: existing, at };
+    }
+    if (existing.text && existing.text.trim()) {
+      try {
+        preserveRecoveredInput(state, options.sessionStorage || storage, existing.text);
+      } catch (_) {}
+    }
+    store.clearActionDraft(storage, at);
+    return { status: 'retired', draft: existing, at };
+  }
+  function clearActiveActionDraft(state, storage, matchingVersion = null) {
+    const at = recoveredInputScope(state), store = root.WWDraftStore;
+    if (!at || !store) return false;
+    return store.clearActionDraft(storage, at, matchingVersion);
+  }
   function mountMatchId({ host, gameId, isAlive }, { el, ln, lb, I18N }) {
     const details = el('details', 'history-match-id');
     details.appendChild(ln('summary', null, 'history.idDetails'));
@@ -569,7 +616,8 @@
     return details;
   }
   const api = { openEditor, paginate, reader, createRow, mountMatchId, decorateGameEvent, refreshGameDisplays, mergeGameDisplays, changedDisplaySeqs,
-    timelineAnchor, restoreTimelineAnchor, recoveredInputScope, preserveRecoveredInput, showRecoveredInput };
+    timelineAnchor, restoreTimelineAnchor, recoveredInputScope, preserveRecoveredInput, showRecoveredInput,
+    getActionDraftStorage, saveActiveActionDraft, resolveActiveActionDraft, clearActiveActionDraft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WWPublicHistoryUI = api;
 })(typeof window !== 'undefined' ? window : globalThis);
