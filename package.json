@@ -1,6 +1,6 @@
 {
   "name": "werewolf-ai",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "AI 狼人杀 — 本地网页版，1 名人类玩家 + N 名 AI，OpenAI 兼容接口，运行时零依赖",
   "type": "commonjs",
   "main": "server.js",
