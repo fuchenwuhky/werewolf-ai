@@ -4,7 +4,7 @@ const VERSION = 'speech-guard-1';
 const MAX_ZH_CHARS = 320;
 const MAX_SCAN_CHARS = 4096;
 const HYPOTHETICAL = /(?:如果|假如|假设|要是|倘若|可能|也许|据称|引述|转述|\b(?:if|unless|suppose|imagine|assuming|perhaps|maybe|might|could|would|quoted|reportedly)\b)/i;
-const REPORTED = /(?:他说|她说|有人说|\d{1,2}\s*号.{0,5}(?:声称|说(?:过|了)?[：:]|说自己)|\b(?:seat|player)\s*#?\d{1,2}\s+(?:claims?\b|claimed\b|(?:said|says)\s+(?:that\b|:)))/i;
+const REPORTED = /(?:他说|她说|有人说|又说|还说|\d{1,2}\s*号.{0,5}(?:声称|说(?:过|了)?[：:]|说自己)|\b(?:seat|player)\s*#?\d{1,2}\s+(?:(?:falsely|mistakenly)\s+)?(?:claims?\b|claimed\b|(?:said|says)\s+(?:that\b|:)))/i;
 const NEGATION = /(?:并非|不是|没有|还没|未曾|不能说|别说|不代表|不意味着|不曾|\b(?:not|never|hasn't|haven't|didn't|cannot|can't)\b)/i;
 const HISTORY = /(?:昨天|前天|上一轮|上轮|前一轮|之前那轮|此前那轮|上次|上一局|上局|首轮|第一轮|\b(?:yesterday|previous|last round|last game|first ballot|first round|earlier campaign)\b)/i;
 const CURRENT = /(?:本轮|这一轮|这轮|刚才|刚刚|今天|\b(?:this round|today|just)\b)/i;
@@ -34,14 +34,17 @@ function historical(clause, index) {
 }
 function statedSpeakers(clause) {
   const patterns = [
-    /(\d{1,2})\s*号(?:(?:刚才|刚刚)(?:已经|已)?(?:说|发言|表示|指出|声称)|(?:本轮|这一轮|这轮)?(?:已经|已)(?:说|发言|表示|指出)|(?:说了|说过|发言了|发言过))/g,
-    /\b(?:seat|player)\s*#?(\d{1,2})\s+(?:(?:has|had)\s+)?(?:(?:already|just)\s+)?(?:spoke|spoken|said|stated|announced)\b/gi,
+    /(\d{1,2})\s*号(?:(?:刚才|刚刚)(?:都|也)?(?:已经|已)?(?:说|发言|表示|指出|声称|同意|认可|支持)|(?:(?:本轮|这一轮|这轮)?(?:都|也)?(?:已经|已|确实已经)|(?:都|也)(?:已经|已)?)(?:说|发言|表示|指出|声称|同意|认可|支持)|(?:说了|说过|发言了|发言过|发言过了))/g,
+    /\b(?:seats?|players?)\s*#?(\d{1,2})(?:\s+and\s+(?:(?:seat|player)\s*#?)?(\d{1,2}))?\s+(?:(?:has|had|have)\s+)?(?:(?:already|just|indeed|also)\s+)?(?:spoke|spoken|said|stated|announced|agreed)\b/gi,
   ];
-  return patterns.flatMap(re => [...clause.matchAll(re)].map(m => ({ seat: Number(m[1]), index: m.index, end: m.index + m[0].length })));
+  return patterns.flatMap(re => [...clause.matchAll(re)].flatMap(m => {
+    const list = [m[1], m[2]].filter(Boolean);
+    return list.map(s => ({ seat: Number(s), index: m.index, end: m.index + m[0].length }));
+  }));
 }
 function ownChecks(sentence, c) {
   const patterns = [
-    /我(?:在)?(?:首夜|第一夜|昨晚|昨夜|第\d{1,2}夜)?(?:查验(?:了|过)?|验(?:了|过|的)?|首验)\s*(\d{1,2})\s*号(?:\s*(?:和|、|以及)\s*(\d{1,2})\s*号)?/g,
+    /(?:我(?:在)?(?:首夜|第一夜|昨晚|昨夜|第\d{1,2}夜)?|(?:首夜|第一夜|昨晚|昨夜|第\d{1,2}夜))(?:查验(?:了|过)?|验(?:了|过|的)?|首验)\s*(\d{1,2})\s*号(?:\s*(?:和|、|以及)\s*(\d{1,2})\s*号)?/g,
     /(?:^|[，,；;：:\s])首验\s*(\d{1,2})\s*号(?:\s*(?:和|、|以及)\s*(\d{1,2})\s*号)?/g,
     /\b(?:I\s+(?:(?:have|had)\s+)?(?:(?:already|just|first)\s+)?(?:checked|inspected)|My first check\s+(?:was|is))\s+(?:seats?|players?)\s*#?(\d{1,2})(?:\s+and\s+(?:(?:seat|player)\s*#?)?(\d{1,2}))?\b/gi,
   ];
@@ -68,13 +71,13 @@ function futureBallot(clause, c, sentence, offset) {
     const denied = m && /^(?:[\s，,:：]*(?:还没|尚未|未|不|未知|待|not\b|unknown\b|pending\b|unavailable\b)|n['’]t\b)/i.test(clause.slice(m.index + m[0].length));
     return m && !denied && affirmative(sentence, offset + m.index, clause.slice(0, m.index)) && !historical(clause, m.index);
   };
-  if (['campaign', 'sheriff_pk'].includes(c.round) && asserted(/(?:警长(?:已经|已)当选|\d{1,2}\s*号(?:已经|已)当选警长|\b(?:the\s+)?sheriff\s+(?:has\s+)?(?:already\s+)?(?:been\s+)?elected\b)/i)) return true;
+  if (['campaign', 'sheriff_pk'].includes(c.round) && asserted(/(?:警长(?:已经|已)当选|\d{1,2}\s*号(?:已经|已)当选警长|\b(?:the\s+)?sheriff\s+(?:has\s+)?(?:already\s+)?(?:been\s+)?elected\b|\b(?:already\s+)?won the badge\b)/i)) return true;
   if (['campaign', 'sheriff_pk', 'day'].includes(c.round)) {
-    if (asserted(/(?:今天(?:的)?(?:放逐)?(?:投票|票型|票数|投票结果)(?:已经|已|结果是|是)|今天(?:已经|已)放逐|\btoday['’]s\s+(?:exile\s+)?(?:ballot|votes?|tally|result)\s+(?:already\s+)?(?:was|is|shows|elected|exiled)\b)/i)) return true;
+    if (asserted(/(?:(?:今天(?:的)?)?(?:放逐)?(?:投票|票型|票数|投票结果)(?:已经|已|结果是|是|结束了|已经证实|已证实)|今天(?:已经|已)放逐|\b(?:today['’]s\s+)?(?:exile\s+)?(?:ballot|votes?|tally|result)\s+(?:already\s+)?(?:was|is|shows|elected|exiled|concluded|ended|finished|eliminated|confirmed)\b)/i)) return true;
     const voted = asserted(/(?:我(?:已经|已|刚才)投(?:了|过)|本轮我投了|\bI\s+(?:(?:have|had)\s+)?(?:(?:already|just)\s+)?(?:voted|cast my (?:vote|ballot))\b)/i);
     if (voted && (CURRENT.test(clause) || !c.hasOwnVote)) return true;
   }
-  return ['sheriff_pk', 'exile_pk'].includes(c.round) && asserted(/(?:重投(?:票)?(?:结果|票型|票数)(?:已经|已|是)|\b(?:runoff|tie-break)\s+(?:ballot|vote|result|tally)\s+(?:already\s+)?(?:was|is|shows|elected|exiled)\b)/i);
+  return ['sheriff_pk', 'exile_pk'].includes(c.round) && asserted(/(?:重投(?:票)?(?:结果|票型|票数|投票结果)(?:已经|已|是|出来了)|\b(?:runoff|tie-break)\s+(?:ballot|vote|result|tally|outcome)\s+(?:already\s+)?(?:was|is|shows|elected|exiled|concluded|finished)\b)/i);
 }
 function reversedCause(sentence, c) {
   const cause = /(?:因为|由于|依据|\bbecause\b|\bbased on\b)/i.exec(sentence);
