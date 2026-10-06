@@ -34,21 +34,38 @@
       async load(asset, signal, transcript) {
         const digest = async bytes => [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes))].map(v => v.toString(16).padStart(2, '0')).join('');
         if (await digest(new TextEncoder().encode(transcript)) !== asset.scriptHash) throw Error('AUDIO_SCRIPT_CHANGED');
-        const response = await root.fetch(asset.path, { signal });
+        let response = null;
+        if (root.caches) {
+          try {
+            const packCache = await root.caches.open('ww-audio-' + asset.locale);
+            response = await packCache.match(asset.path);
+          } catch (_) {}
+          if (!response) {
+            try { response = await root.caches.match(asset.path); } catch (_) {}
+          }
+        }
+        if (!response) {
+          response = await root.fetch(asset.path, { signal });
+        }
         if (!response.ok) throw Error('AUDIO_ASSET_MISSING');
         // A corrupt local pack must not allocate an unbounded response before validation.
-        const reader = response.body.getReader(), chunks = []; let total = 0;
-        try {
-          for (;;) {
-            const chunk = await reader.read(); if (chunk.done) break;
-            total += chunk.value.byteLength;
-            if (total > asset.bytes) throw Error('AUDIO_ASSET_CHANGED');
-            chunks.push(chunk.value);
-          }
-        } catch (error) { await reader.cancel().catch(() => {}); throw error; }
-        const joined = new Uint8Array(total); let offset = 0;
-        for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.byteLength; }
-        const bytes = joined.buffer;
+        let bytes;
+        if (response.body && typeof response.body.getReader === 'function') {
+          const reader = response.body.getReader(), chunks = []; let total = 0;
+          try {
+            for (;;) {
+              const chunk = await reader.read(); if (chunk.done) break;
+              total += chunk.value.byteLength;
+              if (total > asset.bytes) throw Error('AUDIO_ASSET_CHANGED');
+              chunks.push(chunk.value);
+            }
+          } catch (error) { await reader.cancel().catch(() => {}); throw error; }
+          const joined = new Uint8Array(total); let offset = 0;
+          for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.byteLength; }
+          bytes = joined.buffer;
+        } else {
+          bytes = await response.arrayBuffer();
+        }
         if (bytes.byteLength !== asset.bytes) throw Error('AUDIO_ASSET_CHANGED');
         const hash = await digest(bytes);
         if (hash !== asset.assetHash) throw Error('AUDIO_ASSET_CHANGED');
@@ -160,7 +177,201 @@
     };
     return api;
   }
-  const api = { TRACKS, VOLUME_KEYS, DEFAULTS, preferences, validateManifest, browserTransport, create };
+  function createPackManager({ caches = root.caches, fetch = root.fetch ? root.fetch.bind(root) : null, crypto = root.crypto, ResponseClass = root.Response } = {}) {
+    const digest = async bytes => {
+      const subtle = crypto?.subtle;
+      if (!subtle) throw Error('CRYPTO_UNSUPPORTED');
+      const hashBuf = await subtle.digest('SHA-256', bytes);
+      return [...new Uint8Array(hashBuf)].map(v => v.toString(16).padStart(2, '0')).join('');
+    };
+
+    async function checkStatus(locale, manifest) {
+      if (!['en-US', 'zh-CN'].includes(locale)) throw Error('AUDIO_LOCALE_INVALID');
+      let assets = [];
+      if (manifest && Array.isArray(manifest.assets)) {
+        assets = manifest.assets.filter(a => a.locale === locale);
+      }
+      const totalBytes = assets.reduce((sum, a) => sum + (a.bytes || 0), 0);
+      if (!assets.length) {
+        return { locale, total: 0, cached: 0, totalBytes: 0, cachedBytes: 0, isReady: false, status: 'empty', staleCount: 0 };
+      }
+      if (!caches) {
+        return { locale, total: assets.length, cached: 0, totalBytes, cachedBytes: 0, isReady: false, status: 'unsupported', staleCount: 0 };
+      }
+      try {
+        const cache = await caches.open('ww-audio-' + locale);
+        let cached = 0, cachedBytes = 0;
+        const validPaths = new Set(assets.map(a => a.path));
+        for (const a of assets) {
+          const match = await cache.match(a.path);
+          if (match) {
+            cached++;
+            cachedBytes += (a.bytes || 0);
+          }
+        }
+        let staleCount = 0;
+        if (typeof cache.keys === 'function') {
+          const keys = await cache.keys();
+          for (const req of keys) {
+            const path = req.url ? new URL(req.url, 'http://localhost').pathname : (typeof req === 'string' ? req : '');
+            if (!validPaths.has(path)) staleCount++;
+          }
+        }
+        const isReady = cached === assets.length && assets.length > 0;
+        return {
+          locale,
+          total: assets.length,
+          cached,
+          totalBytes,
+          cachedBytes,
+          isReady,
+          status: isReady ? 'ready' : (cached > 0 ? 'partial' : 'unloaded'),
+          staleCount,
+        };
+      } catch (_) {
+        return { locale, total: assets.length, cached: 0, totalBytes, cachedBytes: 0, isReady: false, status: 'error', staleCount: 0 };
+      }
+    }
+
+    async function downloadPack(locale, manifest, { onProgress, signal, concurrency = 2 } = {}) {
+      if (!['en-US', 'zh-CN'].includes(locale)) throw Error('AUDIO_LOCALE_INVALID');
+      if (!caches) throw Error('CACHE_UNSUPPORTED');
+      if (!fetch) throw Error('FETCH_UNSUPPORTED');
+      validateManifest(manifest);
+      const assets = manifest.assets.filter(a => a.locale === locale);
+      if (!assets.length) return { ok: true, completed: 0, total: 0, totalBytes: 0 };
+
+      const cache = await caches.open('ww-audio-' + locale);
+      const totalBytes = assets.reduce((sum, a) => sum + a.bytes, 0);
+      const validPaths = new Set(assets.map(a => a.path));
+
+      if (typeof cache.keys === 'function') {
+        const keys = await cache.keys();
+        for (const req of keys) {
+          const path = req.url ? new URL(req.url, 'http://localhost').pathname : (typeof req === 'string' ? req : '');
+          if (!validPaths.has(path)) {
+            await cache.delete(req);
+          }
+        }
+      }
+
+      let completed = 0;
+      let completedBytes = 0;
+      const pendingAssets = [];
+      for (const a of assets) {
+        const match = await cache.match(a.path);
+        if (match) {
+          completed++;
+          completedBytes += a.bytes;
+        } else {
+          pendingAssets.push(a);
+        }
+      }
+
+      if (onProgress) {
+        onProgress({
+          completed,
+          total: assets.length,
+          completedBytes,
+          totalBytes,
+          percent: Math.round((completed / assets.length) * 100),
+          cueId: null,
+          skipped: true,
+        });
+      }
+
+      if (pendingAssets.length === 0) {
+        return { ok: true, completed, total: assets.length, totalBytes };
+      }
+
+      let nextIndex = 0;
+      async function worker() {
+        while (nextIndex < pendingAssets.length) {
+          if (signal?.aborted) throw Error('AUDIO_DOWNLOAD_ABORTED');
+          const a = pendingAssets[nextIndex++];
+          if (!a) break;
+
+          const res = await fetch(a.path, { signal });
+          if (!res.ok) throw Error(`AUDIO_DOWNLOAD_FAILED: ${res.status}`);
+
+          let bytes;
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const chunks = [];
+            let received = 0;
+            try {
+              for (;;) {
+                if (signal?.aborted) throw Error('AUDIO_DOWNLOAD_ABORTED');
+                const { done, value } = await reader.read();
+                if (done) break;
+                received += value.byteLength;
+                if (received > a.bytes) throw Error('AUDIO_ASSET_CHANGED');
+                chunks.push(value);
+              }
+            } catch (err) {
+              await reader.cancel().catch(() => {});
+              throw err;
+            }
+            const joined = new Uint8Array(received);
+            let offset = 0;
+            for (const c of chunks) {
+              joined.set(c, offset);
+              offset += c.byteLength;
+            }
+            bytes = joined.buffer;
+          } else {
+            bytes = await res.arrayBuffer();
+          }
+
+          if (bytes.byteLength !== a.bytes) throw Error('AUDIO_ASSET_CHANGED');
+          const hash = await digest(bytes);
+          if (hash !== a.assetHash) throw Error('AUDIO_ASSET_CHANGED');
+
+          const responseToCache = ResponseClass ? new ResponseClass(bytes, {
+            headers: {
+              'Content-Type': 'audio/' + a.format,
+              'Content-Length': String(a.bytes),
+            },
+          }) : { ok: true, status: 200, arrayBuffer: async () => bytes };
+
+          await cache.put(a.path, responseToCache);
+
+          completed++;
+          completedBytes += a.bytes;
+          if (onProgress) {
+            onProgress({
+              completed,
+              total: assets.length,
+              completedBytes,
+              totalBytes,
+              percent: Math.round((completed / assets.length) * 100),
+              cueId: a.cueId,
+              skipped: false,
+            });
+          }
+        }
+      }
+
+      const workers = [];
+      const poolSize = Math.max(1, Math.min(concurrency, pendingAssets.length));
+      for (let i = 0; i < poolSize; i++) {
+        workers.push(worker());
+      }
+      await Promise.all(workers);
+
+      return { ok: true, completed, total: assets.length, totalBytes };
+    }
+
+    async function deletePack(locale) {
+      if (!['en-US', 'zh-CN'].includes(locale)) throw Error('AUDIO_LOCALE_INVALID');
+      if (!caches) return { ok: false, error: 'CACHE_UNSUPPORTED' };
+      await caches.delete('ww-audio-' + locale);
+      return { ok: true };
+    }
+
+    return { checkStatus, downloadPack, deletePack };
+  }
+  const api = { TRACKS, VOLUME_KEYS, DEFAULTS, preferences, validateManifest, browserTransport, create, createPackManager };
   root.WWAudioPlayer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

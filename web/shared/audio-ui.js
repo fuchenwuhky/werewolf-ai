@@ -4,12 +4,23 @@
   function create({ I18N, profile, context, save }) {
     const Player = root.WWAudioPlayer, Locale = root.WWLocaleState, panels = new Set(), draft = new Map();
     const player = Player.create({ text: (key, locale) => I18N.lookup(key, locale) || I18N.t('common.unavailable') });
+    const packManager = Player.createPackManager ? Player.createPackManager() : null;
     let draftProfile = null, saveMessage = null;
+    let currentManifest = null, packStatus = null;
+    let isDownloading = false, downloadAbort = null, downloadProgress = null, downloadError = null;
     function prefs() { return Locale.normalizePrefs(profile()?.preferences); }
     function effectiveLocale(p) { return I18N.getLocale() === 'en-US' ? 'en-US' : p.audioLocale; }
     function node(tag, cls, key) {
       const n = document.createElement(tag); if (cls) n.className = cls;
       if (key) I18N.bind(n, key); return n;
+    }
+    function refreshPackStatus() {
+      if (!packManager || !currentManifest) return;
+      const targetLocale = effectiveLocale(prefs());
+      packManager.checkStatus(targetLocale, currentManifest).then(st => {
+        packStatus = st;
+        draw();
+      }).catch(() => {});
     }
     function refresh() {
       const p = profile();
@@ -17,7 +28,9 @@
       const values = { ...prefs(), ...Object.fromEntries(draft) };
       const c = context();
       player.setScope(p && c ? { profileId: p.id, ...c, locale: effectiveLocale(values) } : null);
-      player.setPreferences(values); draw();
+      player.setPreferences(values);
+      refreshPackStatus();
+      draw();
     }
     async function change(key, value) {
       const pid = profile()?.id;
@@ -57,6 +70,46 @@
         I18N.bind(panel.pause, s.paused ? 'audio.resume' : 'audio.pause');
         panel.skip.disabled = !s.queued && !['loading', 'playing', 'paused'].includes(s.state);
         panel.replay.disabled = !s.cueId || !p.audioEnabled;
+
+        if (panel.offlineBox) {
+          if (!currentManifest || !currentManifest.assets || !currentManifest.assets.length) {
+            panel.offlineBox.hidden = true;
+          } else {
+            panel.offlineBox.hidden = false;
+            if (isDownloading && downloadProgress) {
+              panel.offlineStatus.textContent = I18N.t('audio.downloadingPack', {
+                done: downloadProgress.completed,
+                total: downloadProgress.total,
+                percent: downloadProgress.percent,
+              });
+              panel.btnDownload.hidden = true;
+              panel.btnCancel.hidden = false;
+              panel.btnDelete.hidden = true;
+            } else {
+              panel.btnCancel.hidden = true;
+              if (downloadError) {
+                panel.offlineStatus.textContent = I18N.t(downloadError);
+                panel.btnDownload.hidden = false;
+                panel.btnDelete.hidden = !packStatus || packStatus.cached === 0;
+              } else if (packStatus?.isReady) {
+                const mb = (packStatus.totalBytes / (1024 * 1024)).toFixed(1) + ' MB';
+                panel.offlineStatus.textContent = I18N.t('audio.packOfflineReady', { n: packStatus.total, size: mb });
+                panel.btnDownload.hidden = true;
+                panel.btnDelete.hidden = false;
+              } else if (packStatus?.total > 0) {
+                panel.offlineStatus.textContent = packStatus.cached > 0
+                  ? I18N.t('audio.downloadInterrupted')
+                  : I18N.t('audio.packNotDownloaded');
+                panel.btnDownload.hidden = false;
+                panel.btnDelete.hidden = !packStatus || packStatus.cached === 0;
+              } else {
+                panel.offlineStatus.textContent = I18N.t('audio.missingPack');
+                panel.btnDownload.hidden = true;
+                panel.btnDelete.hidden = true;
+              }
+            }
+          }
+        }
       }
     }
     function mount(host, controls = true) {
@@ -66,6 +119,7 @@
       const label = node('label', 'ww-audio-enable'), input = node('input'); input.type = 'checkbox'; input.dataset.audioKey = 'audioEnabled';
       input.addEventListener('change', () => void change('audioEnabled', input.checked));
       label.append(node('span', null, 'audio.enabled'), input); box.appendChild(label);
+      let offlineBox = null, offlineStatus = null, btnDownload = null, btnCancel = null, btnDelete = null;
       if (controls) {
         const language = node('label', 'ww-audio-language'), select = node('select'); select.dataset.audioKey = 'audioLocale';
         for (const [value, key] of [['zh-CN', 'audio.languageChinese'], ['en-US', 'audio.languageEnglish']]) {
@@ -82,6 +136,54 @@
           row.append(node('span', null, 'audio.' + track), range, amount); levels.appendChild(row);
         }
         box.append(levels, node('p', 'hint', 'audio.futureTracks'));
+
+        if (packManager) {
+          offlineBox = node('div', 'ww-audio-offline');
+          const offlineTitle = node('h5', 'ww-audio-offline-title', 'audio.offlinePack');
+          offlineStatus = node('p', 'hint');
+          offlineStatus.setAttribute('role', 'status');
+          offlineStatus.setAttribute('aria-live', 'polite');
+          const offlineActions = node('div', 'ww-audio-actions');
+          btnDownload = node('button', 'btn ghost', 'audio.downloadPack');
+          btnDownload.type = 'button';
+          btnDownload.addEventListener('click', async () => {
+            if (!packManager || !currentManifest || isDownloading) return;
+            const targetLocale = effectiveLocale(prefs());
+            isDownloading = true;
+            downloadError = null;
+            downloadAbort = new AbortController();
+            draw();
+            try {
+              await packManager.downloadPack(targetLocale, currentManifest, {
+                signal: downloadAbort.signal,
+                onProgress: p => { downloadProgress = p; draw(); },
+              });
+              downloadProgress = null;
+            } catch (e) {
+              downloadError = e.message === 'AUDIO_DOWNLOAD_ABORTED' ? 'audio.downloadInterrupted' : 'audio.downloadFailed';
+            } finally {
+              isDownloading = false;
+              downloadAbort = null;
+              refreshPackStatus();
+            }
+          });
+          btnCancel = node('button', 'btn ghost', 'audio.cancelDownload');
+          btnCancel.type = 'button';
+          btnCancel.addEventListener('click', () => {
+            if (downloadAbort) downloadAbort.abort();
+          });
+          btnDelete = node('button', 'btn ghost', 'audio.deletePack');
+          btnDelete.type = 'button';
+          btnDelete.addEventListener('click', async () => {
+            if (!packManager) return;
+            const targetLocale = effectiveLocale(prefs());
+            await packManager.deletePack(targetLocale);
+            refreshPackStatus();
+          });
+          offlineActions.append(btnDownload, btnCancel, btnDelete);
+          offlineBox.append(offlineTitle, offlineStatus, offlineActions);
+          box.append(offlineBox);
+        }
       }
       const pack = node('p', 'hint'), status = node('p', 'ww-audio-status'), subtitle = node('p', 'ww-audio-subtitle'), saved = node('p', 'hint');
       saved.setAttribute('role', 'status');
@@ -93,7 +195,8 @@
       const pause = button('audio.pause', () => { if (player.snapshot().paused) { void player.unlock().then(ok => { if (ok) player.resume(); }); } else player.pause(); });
       const skip = button('audio.skip', () => player.skip()), replay = button('audio.replay', async () => { if (await player.unlock()) player.replay(); });
       box.append(pack, saved, status, subtitle, buttons); host.appendChild(box);
-      panels.add({ root: box, seenConnected: box.isConnected, pack, saved, status, subtitle, unlock, preview, pause, skip, replay }); refresh();
+      panels.add({ root: box, seenConnected: box.isConnected, pack, saved, status, subtitle, unlock, preview, pause, skip, replay,
+        offlineBox, offlineStatus, btnDownload, btnCancel, btnDelete }); refresh();
       void Promise.resolve().then(draw);
     }
     player.subscribe(draw);
@@ -104,7 +207,11 @@
     root.addEventListener('pageshow', refresh);
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
     root.fetch('/assets/audio/manifest.json', { signal: controller.signal }).then(r => { if (!r.ok) throw Error('AUDIO_MANIFEST_MISSING'); return r.json(); })
-      .then(value => player.setManifest(value)).catch(() => {}).finally(() => clearTimeout(timer));
+      .then(value => {
+        currentManifest = value;
+        player.setManifest(value);
+        refreshPackStatus();
+      }).catch(() => {}).finally(() => clearTimeout(timer));
     return { player, mount, refresh, ingest(events) { refresh(); player.ingest(events); }, leave() { player.setScope(null); } };
   }
   root.WWAudioUI = { create };
