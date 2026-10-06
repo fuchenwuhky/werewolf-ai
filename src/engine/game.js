@@ -113,7 +113,8 @@ class Game {
     this.crush = {};         // 暗恋者暗恋对象（seat→targetSeat，首夜后终身有效）
     this.activeCurse = [];   // 当前白天被诅咒的座位，票权取建局规则。
     this.lastCurseMap = {};  // crowSeat -> previous target; persists across night anchors.
-    this.witch = { antidoteUsed: false, poisonUsed: false };
+    this.skillState = {};    // 每座位技能实例状态：seat -> { [skillId]: { ...state } }
+    this._legacyWitch = { antidoteUsed: false, poisonUsed: false };
     this._agents = new Map();
     this._decisionCursors = new Map();
     this._agentStates = new Map(); // 恢复对局时的待回填记忆（agent 惰性创建，见 restoreAgentState）
@@ -169,6 +170,50 @@ class Game {
     return this.categoryOf(p) === 'wolf' ? 'wolf' : 'good';
   }
 
+  /**
+   * 女巫药物状态（向后兼容旧单例）：多女巫/扩展板型走 per-seat skillState。
+   * 单女巫局或未指定座位时映射到第一位女巫或 _legacyWitch。
+   */
+  get witch() {
+    const wSeat = this.players?.find(p => p.role === 'witch')?.seat;
+    if (wSeat && this.skillState[wSeat]?.witch) {
+      return this.skillState[wSeat].witch;
+    }
+    return this._legacyWitch;
+  }
+
+  set witch(val) {
+    this._legacyWitch = val || { antidoteUsed: false, poisonUsed: false };
+    const wSeat = this.players?.find(p => p.role === 'witch')?.seat;
+    if (wSeat) {
+      this.skillState[wSeat] = this.skillState[wSeat] || {};
+      this.skillState[wSeat].witch = { ...this._legacyWitch };
+    }
+  }
+
+  /** 获取指定座位的技能实例状态（多实例/继承/借用扩展基础） */
+  getSkill(seat, skillId) {
+    if (!this.skillState[seat]) this.skillState[seat] = {};
+    if (!this.skillState[seat][skillId]) {
+      if (skillId === 'witch') {
+        this.skillState[seat].witch = { ...this._legacyWitch };
+      } else {
+        this.skillState[seat][skillId] = { used: false, count: 1 };
+      }
+    }
+    return this.skillState[seat][skillId];
+  }
+
+  /** 更新指定座位的技能实例状态 */
+  setSkill(seat, skillId, patch) {
+    const st = this.getSkill(seat, skillId);
+    Object.assign(st, patch);
+    if (skillId === 'witch') {
+      this._legacyWitch = { ...st };
+    }
+    return st;
+  }
+
   // ---------- 事件 ----------
   /**
    * 发事件。**可见性 fail-closed**：类型未登记、私密事件没给座位、混合类型走默认值，一律抛错。
@@ -198,6 +243,11 @@ class Game {
     this.emit('phase', { data: { code: 'setup', params: { count: this.players.length }, title: `游戏开始（${this.players.length}人局）` }, text: '游戏开始，身份牌随机发放。' });
     this.players.forEach((p, i) => {
       p.role = deck[i];
+      p.originalRole = deck[i];
+      const roleDef = ROLES[p.role] || {};
+      p.category = roleDef.category || 'villager';
+      p.faction = roleDef.category === 'wolf' ? 'wolf' : (roleDef.category === 'third' ? 'third' : 'good');
+      p.winObjective = p.faction === 'wolf' ? 'slaughter_side' : 'kill_all_wolves';
       this.emit('deal', { actor: p.seat, visibleTo: [p.seat], data: { role: p.role }, text: `${p.seat}号获得身份` });
     });
     for (const w of this.wolves()) {
@@ -488,6 +538,8 @@ class Game {
       seed: this.seed, promptNonce: this.promptNonce || null,
       // 暗恋者动态阵营结算需要（整改方案 A12）：统计/复盘按 crush 还原最终阵营
       crush: this.crush,
+      skillState: this.skillState,
+      witch: this.witch,
       ...(this._decisionCursors.size ? { decisionCursors: [...this._decisionCursors] } : {}),
     };
   }
@@ -535,7 +587,7 @@ class Game {
       ...this.toJSON(),
       seq: this.seq,
       pendingDeaths: this.pendingDeaths, lastNightDeaths: this.lastNightDeaths,
-      night: this.night, witch: this.witch,
+      night: this.night, witch: this.witch, skillState: this.skillState,
       crush: this.crush, charmMap: this.charmMap, lastDreamMap: this.lastDreamMap,
       activeCurse: this.activeCurse, lastCurseMap: this.lastCurseMap, lastProtect: this.lastProtect, lastProtectMap: this.lastProtectMap,
       lastSpeechOrder: this.lastSpeechOrder, _shots: this._shots,
@@ -584,6 +636,7 @@ class Game {
     g.pendingDeaths = data.pendingDeaths || [];
     g.lastNightDeaths = data.lastNightDeaths || [];
     g.night = data.night || null;
+    g.skillState = data.skillState || {};
     g.witch = data.witch || { antidoteUsed: false, poisonUsed: false };
     g.crush = data.crush || {};
     g.charmMap = data.charmMap || {};

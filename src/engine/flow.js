@@ -801,13 +801,14 @@ async function witchStep(game) {
     const selfSaveAllowed = game.rules.witchSelfSave === 'always' ||
       (game.rules.witchSelfSave === 'firstNight' && game.day === 1) ||
       (game.rules.witchSelfSave === 'noFirstNight' && game.day !== 1);
-    const canAntidote = !game.witch.antidoteUsed && killTarget > 0;
-    const canPoison = !game.witch.poisonUsed;
+    const wSkill = game.getSkill(w.seat, 'witch');
+    const canAntidote = !wSkill.antidoteUsed && killTarget > 0;
+    const canPoison = !wSkill.poisonUsed;
     game.emit('witch_info', { actor: w.seat, visibleTo: [w.seat], data: { killTarget } });
     const req = { task: 'witch', extra: { killTarget, canAntidote, canPoison, selfSaveAllowed } };
     const v = await askValidated(game, w.seat, req, fb(() => ({ antidote: false, poison: 0 })));
-    if (v.antidote) { game.witch.antidoteUsed = true; game.night.saved = true; }
-    if (v.poison) { game.witch.poisonUsed = true; game.night.poisonTargets.push(v.poison); }
+    if (v.antidote) { game.setSkill(w.seat, 'witch', { antidoteUsed: true }); game.night.saved = true; }
+    if (v.poison) { game.setSkill(w.seat, 'witch', { poisonUsed: true }); game.night.poisonTargets.push(v.poison); }
     game.emit('witch_action', {
       actor: w.seat, visibleTo: [w.seat],
       data: { antidote: v.antidote, killTarget, poison: v.poison },
