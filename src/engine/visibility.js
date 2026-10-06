@@ -63,6 +63,8 @@ const EVENT_VISIBILITY = {
   wolfbeauty_charm: 'private',
   crow_curse: 'private',
   admirer_crush: 'private',
+  gargoyle_check: 'private',
+  gravedigger_info: 'private',
   wolf_propose: 'private',   // 狼队讨论只给狼队（含人类狼）
   wolf_kill: 'private',
   wolf_kill_vote: 'private',
@@ -159,6 +161,8 @@ function auditEventSemantics(game) {
     wolfbeauty_charm: 'wolfbeauty',
     crow_curse: 'crow',
     admirer_crush: 'admirer',
+    gargoyle_check: 'gargoyle',
+    gravedigger_info: 'gravedigger',
   };
   for (const e of game.events) {
     const seats = seatsOf(e);

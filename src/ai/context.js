@@ -28,6 +28,7 @@ const FAST_TASKS = new Set([
   'sheriff_run', 'sheriff_vote', 'vote', 'pk_vote', 'shoot', 'badge_pass',
   'direction', 'explode_check', 'duel_check', 'lastwords',
   'night_dream', 'crow_curse', 'wolfbeauty_charm', 'admirer_crush',
+  'gargoyle_check', 'gravedigger_confirm',
 ]);
 
 /** 任务分层：发言类用主思考强度，快速任务用 fastEffort */
@@ -140,6 +141,8 @@ function privateLedger(game, player, events) {
   }
   const kills = [];
   const checks = [];
+  const gargoyleChecks = [];
+  const gravediggerInfos = [];
   const potions = [];
   const guards = [];
   const dreams = [];
@@ -150,6 +153,8 @@ function privateLedger(game, player, events) {
     if (isEn) {
       if (e.type === 'wolf_kill') kills.push(`Night ${e.day} -> ${d.target ? 'Seat ' + d.target : 'empty attack'}`);
       else if (e.type === 'seer_check') checks.push(`Night ${e.day} checked Seat ${d.target}: ${d.isWolf ? 'wolf' : 'good'}`);
+      else if (e.type === 'gargoyle_check') gargoyleChecks.push(`Night ${e.day} checked Seat ${d.target}: ${roleName(d.role, 'en-US')}`);
+      else if (e.type === 'gravedigger_info') gravediggerInfos.push(`Night ${e.day} learned previous exile Seat ${d.target || 'none'}: ${d.target ? (d.isWolf ? 'wolf' : 'good') : 'no exile'}`);
       else if (e.type === 'witch_action') potions.push(`Night ${e.day} ${d.antidote ? `antidote on Seat ${d.killTarget}` : 'no antidote'}${d.poison ? `, poison on Seat ${d.poison}` : ''}`);
       else if (e.type === 'night_guard') guards.push(`Night ${e.day} guarded ${d.target ? 'Seat ' + d.target : 'no one'}`);
       else if (e.type === 'night_dream') dreams.push(`Night ${e.day} dreamwalked Seat ${d.target}`);
@@ -158,6 +163,8 @@ function privateLedger(game, player, events) {
     } else {
       if (e.type === 'wolf_kill') kills.push(`第${e.day}夜→${d.target ? d.target + '号' : '空刀'}`);
       else if (e.type === 'seer_check') checks.push(`第${e.day}夜验 ${d.target}号：${d.isWolf ? '狼人' : '好人'}`);
+      else if (e.type === 'gargoyle_check') gargoyleChecks.push(`第${e.day}夜验 ${d.target}号具体身份：${roleName(d.role, 'zh-CN')}`);
+      else if (e.type === 'gravedigger_info') gravediggerInfos.push(`第${e.day}夜验前日放逐 ${d.target ? d.target + '号' : '无'}${d.target ? `：${d.isWolf ? '狼人' : '好人'}` : ''}`);
       else if (e.type === 'witch_action') potions.push(`第${e.day}夜 ${d.antidote ? `解药救${d.killTarget}号` : '未救'}${d.poison ? `、毒${d.poison}号` : ''}`);
       else if (e.type === 'night_guard') guards.push(`第${e.day}夜守 ${d.target ? d.target + '号' : '空'}`);
       else if (e.type === 'night_dream') dreams.push(`第${e.day}夜摄梦 ${d.target}号`);
@@ -168,6 +175,8 @@ function privateLedger(game, player, events) {
   if (isEn) {
     if (kills.length && role !== 'whitewolfking') lines.push(`Wolf attack history: ${kills.join(', ')}`);
     if (checks.length) lines.push(`Seer check history: ${checks.join(', ')}`);
+    if (gargoyleChecks.length) lines.push(`Gargoyle check history: ${gargoyleChecks.join(', ')}`);
+    if (gravediggerInfos.length) lines.push(`Gravedigger info history: ${gravediggerInfos.join(', ')}`);
     if (potions.length) lines.push(`Potion history: ${potions.join(', ')}`);
     if (guards.length) lines.push(`Guard history: ${guards.join(', ')}`);
     if (dreams.length) lines.push(`Dreamer history: ${dreams.join(', ')} (2 consecutive nights on same player causes death)`);
@@ -176,6 +185,8 @@ function privateLedger(game, player, events) {
   } else {
     if (kills.length && role !== 'whitewolfking') lines.push(`狼队历史刀口：${kills.join('，')}`);
     if (checks.length) lines.push(`查验记录：${checks.join('，')}`);
+    if (gargoyleChecks.length) lines.push(`石像鬼查验记录：${gargoyleChecks.join('，')}`);
+    if (gravediggerInfos.length) lines.push(`守墓人验尸记录：${gravediggerInfos.join('，')}`);
     if (potions.length) lines.push(`用药记录：${potions.join('，')}`);
     if (guards.length) lines.push(`守护记录：${guards.join('，')}`);
     if (dreams.length) lines.push(`摄梦记录：${dreams.join('，')}（连续两晚同一人则其死亡）`);
@@ -474,8 +485,9 @@ function memoryQuery(game, player, request, ledger, suspicion) {
   const englishTerms={vote:['vote','ballot'],pk_vote:['vote','ballot'],sheriff_vote:['vote','ballot','sheriff'],
     speech:['speech','said','claim'],pk_speech:['speech','said','claim'],sheriff_speech:['speech','claim','sheriff'],
     seer_check:['check','seer'],witch:['antidote','poison','save'],night_guard:['guard','protect'],
-    wolf_kill:['attack','kill'],wolf_chat:['attack','kill'],night_dream:['dream']};
-  const taskLabel = { vote: '投票', pk_vote: '投票', sheriff_vote: '投票', speech: '发言', pk_speech: '发言', sheriff_speech: '发言', seer_check: '查验', witch: '用药', night_guard: '守护', wolf_kill: '刀口', wolf_chat: '刀口', night_dream: '摄梦' }[request.task];
+    wolf_kill:['attack','kill'],wolf_chat:['attack','kill'],night_dream:['dream'],
+    gargoyle_check:['check','gargoyle','role'],gravedigger_confirm:['gravedigger','exile','camp']};
+  const taskLabel = { vote: '投票', pk_vote: '投票', sheriff_vote: '投票', speech: '发言', pk_speech: '发言', sheriff_speech: '发言', seer_check: '查验', witch: '用药', night_guard: '守护', wolf_kill: '刀口', wolf_chat: '刀口', night_dream: '摄梦', gargoyle_check: '验人', gravedigger_confirm: '守墓' }[request.task];
   if(game.contentLocale==='en-US')terms.push(...(englishTerms[request.task]||[]));
   else if (taskLabel) terms.push(taskLabel);
   return { seats: focused, terms, nowDay: today };
@@ -486,7 +498,8 @@ function skeletonDigest(game, ledger, day) {
   const evs = ledger.byDay.get(day) || [];
   if (game.contentLocale === 'en-US') {
     const types = new Set(['death', 'deaths', 'role_reveal', 'sheriff_elected', 'sheriff_none', 'vote_result', 'vote_cast',
-      'wolf_kill', 'seer_check', 'witch_action', 'night_guard', 'night_dream', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush']);
+      'wolf_kill', 'seer_check', 'witch_action', 'night_guard', 'night_dream', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush',
+      'gargoyle_check', 'gravedigger_info']);
     // ledger is already seat-filtered. Keep only typed facts, never free speech or arbitrary payload text.
     const facts = evs.filter(e => types.has(e.type)).map(e => {
       const data = Object.fromEntries(Object.entries(e.data || {}).filter(([key, value]) =>
@@ -504,6 +517,13 @@ function skeletonDigest(game, ledger, day) {
         if(!Number.isInteger(e.data?.target)||e.data.target<1||e.data.target>game.players.length||!result)return null;
         for(const key of Object.keys(data))delete data[key];data.target=e.data.target;data.result=result;
       }
+      if(e.type==='gargoyle_check'){
+        if(!Number.isInteger(e.data?.target)||e.data.target<1||e.data.target>game.players.length||!e.data?.role)return null;
+        for(const key of Object.keys(data))delete data[key];data.target=e.data.target;data.role=e.data.role;
+      }
+      if(e.type==='gravedigger_info'){
+        for(const key of Object.keys(data))delete data[key];data.target=e.data?.target;data.isWolf=e.data?.isWolf;
+      }
       return `Event ${e.seq}: ${e.type}, actor ${e.actor || 'system'}, ${JSON.stringify(data)}`;
     }).filter(Boolean);
     return `Day ${day} factual fallback. Beliefs are not reconstructed.\n${facts.join('\n') || 'No visible structured facts.'}`;
@@ -512,7 +532,8 @@ function skeletonDigest(game, ledger, day) {
   const mine = [];
   for (const e of evs) {
     if (['wolf_kill', 'seer_check', 'witch_action', 'night_guard', 'vote_cast',
-      'night_dream', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush'].includes(e.type)) {
+      'night_dream', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush',
+      'gargoyle_check', 'gravedigger_info'].includes(e.type)) {
       const line = spotlightEvent(game, e, renderEvent(game, e));
       if (line) mine.push(`  ${line}`);
     }

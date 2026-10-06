@@ -214,6 +214,33 @@ const ROLES = {
     short: '首夜最先行动暗选一名暗恋对象，胜负阵营与其终身绑定；预言家查验你永远是好人。',
     description: '第一夜你最先行动，必须暗中选择一名其他玩家作为暗恋对象（对方不会知道）。你的胜负阵营与暗恋对象终身绑定：他是神职你就算神职、平民就算平民、狼人阵营则你随狼人阵营获胜——即使他死了绑定依然有效。但无论绑定谁，预言家查验你的结果永远是"好人"。不要暴露你的身份。',
   },
+
+  gargoyle: {
+    id: 'gargoyle',
+    name: '石像鬼',
+    team: 'wolf',
+    category: 'wolf',
+    emoji: '🗿',
+    color: '#455a64',
+    nightStep: 'gargoyle',
+    deathTrigger: null,
+    selfExplode: false,
+    short: '每晚查验一人具体身份；不能自爆；其他狼人死光后独自带刀。',
+    description: '狼人阵营。每晚可以查验一名玩家的具体真实身份。开局不与狼队友互认，不参与夜聊与夜刀，也不能自爆。当其他所有狼人出局后，你获得带刀能力，每晚可以独自袭击一名玩家。预言家查验你为狼人。',
+  },
+
+  gravedigger: {
+    id: 'gravedigger',
+    name: '守墓人',
+    team: 'good',
+    category: 'god',
+    emoji: '⚰️',
+    color: '#5d4037',
+    nightStep: 'gravedigger',
+    deathTrigger: null,
+    short: '每晚（第二夜起）得知上一天白天被投票放逐者的阵营（好人/狼人）。',
+    description: '好人阵营神职。首夜不睁眼；从第二夜起，每晚可以得知前一天白天被投票放逐的玩家是好人还是狼人。若前一天无人被放逐，则得知无人被放逐。',
+  },
 };
 
 const ROLE_IDS = Object.keys(ROLES);
@@ -280,6 +307,12 @@ const BOARDS = {
     name: '12人暗恋者场',
     desc: '4狼 + 预女猎 + 4民 + 暗恋者；项目配置，官方组成待核',
     roles: { wolf: 4, seer: 1, witch: 1, hunter: 1, admirer: 1, villager: 4 },
+  },
+  gargoyle12: {
+    id: 'gargoyle12',
+    name: '12人石像鬼守墓人场',
+    desc: '3狼+石像鬼 + 预女猎守墓 + 4民；公开赛事组成，细则部分兼容',
+    roles: { wolf: 3, gargoyle: 1, seer: 1, witch: 1, hunter: 1, gravedigger: 1, villager: 4 },
   },
 };
 

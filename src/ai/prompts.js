@@ -117,6 +117,12 @@ function taskInstruction(game, player, req, contract) {
       return `第一夜开始了，你是暗恋者，必须暗中选择一名玩家作为暗恋对象（对方不知情）。你的胜负阵营与他终身绑定：他是神你算神、民你算民、狼你随狼营（但预言家查验你永远是好人）。选前只能参考板子比例、座位等开局已知信息；首夜尚无公开发言，不能假称已观察其发言风格。绑狼风险高但验人免疫是护身符。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
     case 'seer_check':
       return `请选择今晚查验的对象。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
+    case 'gargoyle_check':
+      return `你是石像鬼，今晚选择一名玩家查验其具体真实身份（不能是自己）。你查验到的是对方的完整角色牌（如女巫、平民、预言家等）。你不能自爆，当前不参与普通夜刀。${cand(req.candidates)}请输出 {"target":<座位号>}。${base}${retryNote}`;
+    case 'gravedigger_confirm': {
+      const ex = req.extra || {};
+      return `你是守墓人。${ex.exiledSeat ? `你得知昨日被投票放逐的 ${ex.exiledSeat}号 玩家真实阵营为【${ex.isWolf ? '狼人' : '好人'}】。` : '昨日无人被放逐出局。'}请确认已知晓此信息。请输出 {"confirmed":true}。${base}${retryNote}`;
+    }
     case 'witch': {
       const ex = req.extra || {};
       const lines = [];

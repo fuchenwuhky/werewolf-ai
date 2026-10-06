@@ -7,7 +7,8 @@ const PUBLIC_TASKS = new Set(['speech', 'sheriff_speech', 'pk_speech', 'lastword
 const INTENTS = ['report', 'question', 'challenge', 'recommend', 'conceal'];
 const OMIT = new Set(['await_input', 'ai_thinking', 'ai_reasoning', 'llm_error', 'ai_status', 'vote_progress', 'game_paused']);
 const PRIVATE_RESULTS = new Set(['seer_check', 'witch_info', 'witch_action', 'night_guard', 'night_dream',
-  'wolf_kill', 'wolf_kill_vote', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush', 'deal', 'teammates']);
+  'wolf_kill', 'wolf_kill_vote', 'wolfbeauty_charm', 'crow_curse', 'admirer_crush', 'deal', 'teammates',
+  'gargoyle_check', 'gravedigger_info']);
 const MAX_RECORDS = 12;
 const seats = values => [...new Set((Array.isArray(values) ? values : []).filter(n => Number.isInteger(n) && n > 0))];
 const authorized = (e, seat) => e.visibleTo === 'all' || Array.isArray(e.visibleTo) && e.visibleTo.includes(seat);
@@ -22,6 +23,8 @@ function record(event) {
   if (event.type === 'claim') row.claim = { kind: ['seer','witch','guard','hunter','villager','other'].includes(d.kind) ? d.kind : 'other',
     subject: Number.isInteger(d.subject) ? d.subject : 0, value: ['self','wolf','good','save','poison'].includes(d.value) ? d.value : 'unknown' };
   if (event.type === 'seer_check') row.check = { target: d.target, result: d.isWolf ? 'wolf' : 'good' };
+  if (event.type === 'gargoyle_check') row.check = { target: d.target, role: ROLES[d.role] ? d.role : 'unknown' };
+  if (event.type === 'gravedigger_info') row.gravedigger = { target: d.target, isWolf: typeof d.isWolf === 'boolean' ? d.isWolf : null };
   if (event.type === 'deaths') row.seats = seats((d.deaths || []).map(item => item.seat));
   if (event.type === 'role_reveal') row.reveal = { seat: d.seat, role: ROLES[d.role] ? d.role : 'unknown' };
   if (event.type === 'sheriff_elected') row.seat = d.seat;

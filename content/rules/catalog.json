@@ -16,7 +16,7 @@
     {"id":"hiddenwolf","engineId":"hiddenwolf","nameZh":"隐狼","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"wolfking","engineId":"wolfking","nameZh":"狼王","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"whitewolfking","engineId":"whitewolfking","nameZh":"白狼王","sourceIds":["cards"],"status":"implemented_partial"},
-    {"id":"gargoyle","nameZh":"石像鬼","sourceIds":["cards"],"status":"catalogued"},
+    {"id":"gargoyle","engineId":"gargoyle","nameZh":"石像鬼","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"evilknight","nameZh":"恶夜骑士","sourceIds":["cards"],"status":"catalogued"},
     {"id":"redmoon","nameZh":"赤月使徒","sourceIds":["cards"],"status":"catalogued"},
     {"id":"mirrorgirl","nameZh":"魔镜少女","sourceIds":["cards"],"status":"catalogued"},
@@ -41,7 +41,7 @@
     {"id":"knight","engineId":"knight","nameZh":"骑士","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"villager","engineId":"villager","nameZh":"平民","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"crow","engineId":"crow","nameZh":"乌鸦","sourceIds":["cards"],"status":"implemented_partial"},
-    {"id":"gravedigger","nameZh":"守墓人","sourceIds":["cards"],"status":"catalogued"},
+    {"id":"gravedigger","engineId":"gravedigger","nameZh":"守墓人","sourceIds":["cards"],"status":"implemented_partial"},
     {"id":"demonhunter","nameZh":"猎魔人","sourceIds":["cards"],"status":"catalogued"},
     {"id":"cursedfox","nameZh":"咒狐","sourceIds":["cards"],"status":"catalogued"},
     {"id":"admirer","engineId":"admirer","nameZh":"孤独少女","aliasesZh":["暗恋者"],"sourceIds":["cards","admirer2020"],"status":"implemented_partial"},
@@ -117,7 +117,8 @@
     "guard12":{"catalogId":null,"evidenceStatus":"project_variant","labelZh":"项目自定义变体"},
     "wwknight12":{"catalogId":null,"evidenceStatus":"project_variant","labelZh":"项目配置·官方组成待核"},
     "crowhidden12":{"catalogId":null,"evidenceStatus":"project_variant","labelZh":"项目配置·官方组成待核"},
-    "wolfbeautyknight12":{"catalogId":null,"evidenceStatus":"project_variant","labelZh":"项目配置·本轮官方组成待核"}
+    "wolfbeautyknight12":{"catalogId":null,"evidenceStatus":"project_variant","labelZh":"项目配置·本轮官方组成待核"},
+    "gargoyle12":{"catalogId":"gargoyle_gravedigger","evidenceStatus":"verified_composition","labelZh":"公开赛事组成·细则部分兼容"}
   },
   "disputes": [
     {"id":"R01","status":"corrected_new_ruleset","sourceIds":["classic2017","salon2026"],"summaryZh":"经典10/12人新局暗牌，旧局保留原翻牌规则"},

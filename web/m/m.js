@@ -3784,6 +3784,16 @@ function renderEventNode(e) {
     case 'wolf_kill_vote': return el('div', 'msg private wolf', `🔒 ${seatLabel(e.actor)} 投刀：${d.target ? seatLabel(d.target) : '空刀'}`);
     case 'wolf_kill': return el('div', 'msg private wolf', `🔒 狼队决定袭击 ${d.target ? seatLabel(d.target) : '无人（空刀）'}`);
     case 'seer_check': return el('div', 'msg private', `🔒 ${isMine(e) ? '你' : seatLabel(e.actor)}查验 ${seatLabel(d.target)}：${d.isWolf ? '🐺 狼人' : '✅ 好人'}`);
+    case 'gargoyle_check': {
+      const who = isMine(e) ? '你' : seatLabel(e.actor);
+      const roleName = roleInfo(d.role)?.name || d.role;
+      return el('div', 'msg private', `🔒 ${who}查验 ${seatLabel(d.target)} 具体身份：${roleName}`);
+    }
+    case 'gravedigger_info': {
+      const who = isMine(e) ? '你' : seatLabel(e.actor);
+      const res = d.target ? `${seatLabel(d.target)} 为 ${d.isWolf ? '🐺 狼人阵营' : '✅ 好人阵营'}` : '昨日无玩家被放逐';
+      return el('div', 'msg private', `🔒 ${who}（守墓人）验尸得知：${res}`);
+    }
     case 'witch_info': return el('div', 'msg private', `🔒 ${isMine(e) ? '今晚被袭击的是' : seatLabel(e.actor) + ' 得知被袭击的是'}：${d.killTarget ? seatLabel(d.killTarget) : '无人'}`);
     case 'witch_action': return el('div', 'msg private', `🔒 ${isMine(e) ? '用药' : seatLabel(e.actor) + ' 用药'}：${d.antidote ? `解药→${seatLabel(d.killTarget)}；` : ''}${d.poison ? `毒药→${seatLabel(d.poison)}` : ''}${!d.antidote && !d.poison ? '空过' : ''}`);
     case 'night_guard': return el('div', 'msg private', `🔒 ${isMine(e) ? '你守护了' : seatLabel(e.actor) + ' 守护了'} ${d.target ? seatLabel(d.target) : '无人（空守）'}`);
@@ -4296,6 +4306,8 @@ const TASK_LABEL = {
   wolfbeauty_charm: '狼美人·选魅惑对象（你出局时他殉情）',
   crow_curse: '乌鸦·选诅咒对象（附加票数见本局规则，不可选择列表外玩家）',
   admirer_crush: '暗恋者·暗选心动对象（胜负阵营终身绑定）',
+  gargoyle_check: '石像鬼·查验具体身份牌',
+  gravedigger_confirm: '守墓人·确认前一日放逐者阵营',
 };
 
 /** 需要"点座位选人"的任务 → 确认键文案 / 允许的免选键 / 目标名词（FIX-15 可读提示用） */
@@ -4312,6 +4324,7 @@ const TARGET_TASKS = {
   sheriff_vote: ['投票', '弃票', '投票对象'],
   shoot: ['开枪', '不开枪', '开枪目标'],
   badge_pass: ['移交', '撕毁警徽', '接任警长'],
+  gargoyle_check: ['查验', null, '查验目标'],
 };
 
 /**
@@ -4823,6 +4836,14 @@ function buildActionUI(v, p, keys, dlg) {
       keyEl(I18N.t('game.cw'), 'on', () => simple({ direction: 'cw' })),
       keyEl(I18N.t('game.ccw'), 'alt', () => simple({ direction: 'ccw' }))
     );
+    return;
+  }
+  if (p.task === 'gravedigger_confirm') {
+    const ex = p.extra || {};
+    const factionText = ex.isWolf ? I18N.t('game.gravediggerWolf') : I18N.t('game.gravediggerGood');
+    const msg = ex.target ? I18N.t('game.gravediggerExileTarget', { target: seatLabel(ex.target), faction: factionText }) : I18N.t('game.gravediggerNoneExiled');
+    dlg.appendChild(el('div', 'hint', I18N.t('game.gravediggerExileResult', { msg })));
+    keys.appendChild(keyEl(I18N.t('game.confirmInfo') || '已知悉', 'on', () => simple({ confirmed: true })));
     return;
   }
 

@@ -54,6 +54,12 @@ function computeScores(game) {
         r._checks++;
         if (d.isWolf) r._checksHit++;
       }
+    } else if (e.type === 'gargoyle_check') {
+      const r = rows.get(e.actor);
+      if (r) {
+        r._checks++;
+        if (d.role && ROLES[d.role] && ROLES[d.role].category !== 'wolf') r._checksHit++;
+      }
     }
   }
 
@@ -84,6 +90,7 @@ function computeScores(game) {
 
     // ---- 技能价值 ----
     if (r.role === 'seer' && r._checksHit) add(r.seat, r._checksHit * 5, `验出狼 ${r._checksHit} 次`, 'check_hits', { n: r._checksHit });
+    if (r.role === 'gargoyle' && r._checksHit) add(r.seat, r._checksHit * 4, `验出好人身份 ${r._checksHit} 次`, 'gargoyle_check_hits', { n: r._checksHit });
     if (role.team === 'wolf' && wolfKillHits) add(r.seat, wolfKillHits * 3, `狼刀得手 ${wolfKillHits} 夜（全队共享）`, 'wolf_hits', { n: wolfKillHits });
     if (r.role === 'witch') {
       for (const e of events) {

@@ -4293,6 +4293,16 @@ function renderEventNode(e, repaint = false) {
       const who = isMine(e) ? '你' : seatLabel(e.actor);
       return el('div', 'msg private', `🔒 ${who}查验 ${seatLabel(d.target)}：${d.isWolf ? '🐺 狼人' : '✅ 好人'}`);
     }
+    case 'gargoyle_check': {
+      const who = isMine(e) ? '你' : seatLabel(e.actor);
+      const roleName = roleInfo(d.role)?.name || d.role;
+      return el('div', 'msg private', `🔒 ${who}查验 ${seatLabel(d.target)} 具体身份：${roleName}`);
+    }
+    case 'gravedigger_info': {
+      const who = isMine(e) ? '你' : seatLabel(e.actor);
+      const res = d.target ? `${seatLabel(d.target)} 为 ${d.isWolf ? '🐺 狼人阵营' : '✅ 好人阵营'}` : '昨日无玩家被放逐';
+      return el('div', 'msg private', `🔒 ${who}（守墓人）验尸得知：${res}`);
+    }
     case 'witch_info': {
       const who = isMine(e) ? '今晚被袭击的是' : `${seatLabel(e.actor)}（女巫）得知被袭击的是`;
       return el('div', 'msg private', `🔒 ${who}：${d.killTarget ? seatLabel(d.killTarget) : '无人（空刀）'}`);
@@ -5319,6 +5329,25 @@ function buildActionUI(v, p, box) {
       box.appendChild(targetPicker(p.candidates));
       const btnRow = el('div', 'btnrow');
       btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
+      box.appendChild(btnRow);
+      break;
+    }
+    case 'gargoyle_check': {
+      box.appendChild(targetPicker(p.candidates));
+      const btnRow = el('div', 'btnrow');
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ target: pickedTarget(labels()[2]) })));
+      box.appendChild(btnRow);
+      break;
+    }
+    case 'gravedigger_confirm': {
+      const ex = p.extra || {};
+      const factionText = ex.isWolf ? I18N.t('game.gravediggerWolf') : I18N.t('game.gravediggerGood');
+      const roleName = ex.role ? (roleInfo(ex.role)?.name || ex.role) : '';
+      const targetText = ex.target ? (seatLabel(ex.target) + (roleName ? ` (${roleName})` : '')) : '';
+      const msg = ex.target ? I18N.t('game.gravediggerExileTarget', { target: targetText, faction: factionText }) : I18N.t('game.gravediggerNoneExiled');
+      box.appendChild(el('div', 'hint', I18N.t('game.gravediggerExileResult', { msg })));
+      const btnRow = el('div', 'btnrow');
+      btnRow.appendChild(confirm(() => labels()[0], () => ({ confirmed: true })));
       box.appendChild(btnRow);
       break;
     }

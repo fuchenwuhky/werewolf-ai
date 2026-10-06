@@ -14,8 +14,8 @@ test('规则目录完整对应资料附件；没有把待核身份/板型伪开�
   assert.deepEqual(validateCatalog(), []);
   assert.equal(catalog.roles.filter(r => r.dealable !== false).length, 64);
   assert.equal(catalog.boards.length, 36);
-  assert.equal(catalog.roles.filter(r => r.engineId).length, 15);
-  assert.equal(Object.keys(BOARDS).length, 10);
+  assert.equal(catalog.roles.filter(r => r.engineId).length, 17);
+  assert.equal(Object.keys(BOARDS).length, 11);
   assert.equal(catalog.disputes.length, 10);
   assert.equal(ROLES.idiot.officialNameZh, '愚者');
   assert.ok(ROLES.idiot.aliasesZh.includes('白痴'));

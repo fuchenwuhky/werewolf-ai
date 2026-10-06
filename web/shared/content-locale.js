@@ -5,6 +5,7 @@
     villager: 'Villager', wolf: 'Werewolf', wolfking: 'Wolf King', whitewolfking: 'White Wolf King',
     seer: 'Seer', witch: 'Witch', hunter: 'Hunter', guard: 'Guard', idiot: 'Idiot',
     knight: 'Knight', dreamer: 'Dreamer', wolfbeauty: 'Wolf Beauty', crow: 'Crow', hiddenwolf: 'Hidden Wolf', admirer: 'Admirer',
+    gargoyle: 'Gargoyle', gravedigger: 'Gravedigger',
   });
   // Project translations, not official English role names. Display copies never change engine metadata.
   const ROLE_COPY_EN = Object.freeze({
@@ -23,6 +24,8 @@
     crow: ['Curse another player to add exile votes the next day. Vote weight and repeat-target restrictions follow this match\u2019s rules.', 'Curse another player each night to add votes against them in the next day\u2019s exile vote. The Sheriff election is unaffected. Use the match\u2019s effective vote bonus and consecutive-target restriction: new matches default to one extra vote and no consecutive repeat, while older saves retain their original rules. Runoff and all-abstain details use project conventions pending official verification.'],
     hiddenwolf: ['You know the wolves, but they do not know you. Checks register good; no self-reveal. Taking over the attack follows this match\u2019s rules.', 'You are a concealed wolf. While other wolves remain, you know them but they do not know you; you do not join wolf discussion, vote on the attack or see the victim. When all other wolves are eliminated, you gain a night attack only if this match enables takeover. Legacy matches may never grant an attack. Seer checks always register you as good. You win with the wolves and cannot self-reveal.'],
     admirer: ['Privately choose a player on the first night. Your winning team follows that player for the match; checks always register you as good.', 'Act first on the first night and secretly choose another player to admire. They are not told. Your win-condition category follows theirs for the entire match: power role, villager or wolf. The bond persists after their death. Regardless of the bond, Seer checks always register you as good. You have no other active ability.'],
+    gargoyle: ['Check one player\u2019s exact role each night. You do not know wolves at start and cannot self-reveal. You take over the attack when ordinary wolves die.', 'You are in the wolf faction. Each night, check another living player and privately learn their exact role card. At the start, wolves do not know you and you do not know them. Seer checks register you as a wolf. You cannot self-reveal. When all ordinary wolves are eliminated, you take over the wolf attack each night.'],
+    gravedigger: ['From Night 2, privately learn whether the previous day\u2019s exiled player was good or wolf.', 'You are a power role on the good team. You take no action on the first night. From Night 2 onwards, you privately learn whether the player exiled by voting on the preceding day was good or wolf (or that no one was exiled). You do not learn about deaths from night attacks, poison or shots.'],
   });
   // Stable strategy IDs from /api/meta. These are examples used by this project, not official rules.
   const STRATEGIES_EN = Object.freeze({
@@ -72,6 +75,12 @@
     'ad-haoren': ['Start with good-player reasoning', 'The template assumes a roughly two-thirds chance of choosing a good bond. Reason seriously and help identify wolves; even with a wolf bond, good check registration can help you survive before changing sides. This is a board-dependent tactic, not a fixed game probability.'],
     'ad-guicha': ['Watch check claims', 'Follow public check reports to infer the side of your bond. If someone reports your admired player as wolf, consider that you may follow the wolves and adjust carefully rather than immediately giving them strong public support.'],
     'ad-zangpai': ['Conceal your bond', 'Keep both your role and your chosen bond hidden. Adjust your public play to the winning team you actually follow.'],
+    'gg-toushen': ['Probe power roles', 'Prioritize checking suspected power roles at night to learn their exact role cards. This gives you information to guide attacks late in the match or recognize wolf teammates when checked.'],
+    'gg-hantiao': ['Precise false claim', 'Use knowledge of exact roles to make an informed false Seer or Gravedigger claim and disrupt the good team. Remember you cannot self-reveal, so ensure your speeches leave room to adapt.'],
+    'gg-canju': ['Late-game attack takeover', 'Disguise yourself as an ordinary villager early on. When ordinary wolves are eliminated, take over the night attack and use accumulated role knowledge to eliminate remaining power roles.'],
+    'gd-panzhen': ['Identify exile camps', 'Learn the true camp of each day’s exiled player at night. In the day, compare this with competing Seer claims and the table state. If no one was exiled, record that fact accurately.'],
+    'gd-qitiao': ['Timely reveal', 'Reveal your role when an exile result can decisively verify a real Seer or resolve a critical conflict, reporting the exiled player’s camp to lead the good team.'],
+    'gd-shenshui': ['Hidden Gravedigger', 'Quietly accumulate exile camp information early to avoid drawing a wolf attack, saving your reveal for a game-deciding round.'],
   });
   const BOARDS_EN = Object.freeze({
     adv12: ['12-player Wolf King & Guard', 'Public tournament composition; some rule details use project compatibility settings.'],
@@ -84,6 +93,7 @@
     wolfbeautyknight12: ['12-player Wolf Beauty & Knight', 'Project configuration; official composition pending verification. The Witch cannot save herself.'],
     crowhidden12: ['12-player Crow & Hidden Wolf', 'Project configuration; the official composition is not yet verified.'],
     admirer12: ['12-player Admirer', 'Project configuration; the official composition is not yet verified.'],
+    gargoyle12: ['12-player Gargoyle & Gravedigger', 'Standard tournament composition: 3 Werewolves, 1 Gargoyle, 4 Villagers, Seer, Witch, Hunter, Gravedigger.'],
     custom: ['Custom board', 'Choose the number of each role to create your own composition.'],
   });
   // Translations describe the current engine, not a claim that every option is official.

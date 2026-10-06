@@ -19,6 +19,8 @@ const TASK_META = {
   admirer_crush: { label: '选择暗恋对象', needTarget: true },
   wolf_kill: { label: '投票选择今晚的刀口', needTarget: true },
   seer_check: { label: '选择查验目标', needTarget: true },
+  gargoyle_check: { label: '选择查验具体身份目标', needTarget: true },
+  gravedigger_confirm: { label: '确认放逐结果', special: 'confirm' },
   witch: { label: '使用药剂', special: 'witch' },
   sheriff_run: { label: '是否上警竞选警长', special: 'bool' },
   sheriff_vote: { label: '投票选出警长', needTarget: true },
@@ -86,6 +88,8 @@ function renderEvent(game, e, localeArg) {
     case 'wolf_kill_vote': return `${seatName(game, e.actor)} 投刀：${d.target ? seatName(game, d.target) : '空刀'}`;
     case 'wolf_kill': return `狼队最终决定：今晚袭击 ${d.target ? seatName(game, d.target) : '无人（空刀）'}。`;
     case 'seer_check': return `你查验了 ${seatName(game, d.target)}：${d.isWolf ? '狼人' : '好人'}。`;
+    case 'gargoyle_check': return `你查验了 ${seatName(game, d.target)}：具体身份为【${ROLES[d.role]?.name || d.role}】。`;
+    case 'gravedigger_info': return d.exiledSeat ? `你得知昨日被放逐的 ${seatName(game, d.exiledSeat)} 为：【${d.isWolf ? '狼人' : '好人'}】。` : '你得知昨日无人被放逐。';
     case 'witch_info': return d.killTarget ? `今晚被狼人袭击的是 ${seatName(game, d.killTarget)}。` : '今晚是空刀，无人被袭击。';
     case 'witch_action': return `你的用药：${d.antidote ? `对 ${seatName(game, d.killTarget)} 使用了解药。` : '未使用解药。'}${d.poison ? `对 ${seatName(game, d.poison)} 使用了毒药。` : '未使用毒药。'}`;
     case 'deaths': {

@@ -113,6 +113,7 @@ class Game {
     this.crush = {};         // 暗恋者暗恋对象（seat→targetSeat，首夜后终身有效）
     this.activeCurse = [];   // 当前白天被诅咒的座位，票权取建局规则。
     this.lastCurseMap = {};  // crowSeat -> previous target; persists across night anchors.
+    this.lastExiled = null;  // 上一个被投票放逐的玩家（守墓人验尸用）：{ day, seat, role, isWolf }
     this.skillState = {};    // 每座位技能实例状态：seat -> { [skillId]: { ...state } }
     this._legacyWitch = { antidoteUsed: false, poisonUsed: false };
     this._agents = new Map();
@@ -136,20 +137,28 @@ class Game {
   aliveOfRole(roleId) { return this.players.filter((p) => p.alive && p.role === roleId); }
   sheriff() { return this.players.find((p) => p.isSheriff) || null; }
 
-  /** 某玩家"可见"的狼队队友：隐狼认识所有狼，但其他狼不知道隐狼（网易官方互认规则） */
+  /** 某玩家"可见"的狼队队友：隐狼认识所有狼，但其他狼不知道隐狼；石像鬼不进狼队且互不知道（网易官方互认规则） */
   matesOf(player) {
+    if (player.role === 'gargoyle') return [];
     return this.wolves().filter((w) => {
       if (w.seat === player.seat) return false;
+      if (w.role === 'gargoyle') return false;
       if (player.role === 'hiddenwolf') return true;
       return w.role !== 'hiddenwolf';
     });
   }
 
-  /** 隐狼只有在其他狼人全出局、且本局开启接刀时才获得夜间行动权。 */
+  /**
+   * 参与夜晚袭击的狼人：
+   * 1. 普通狼人在场时：排除隐狼与石像鬼（均不进狼队袭击）
+   * 2. 普通狼人全出局时：石像鬼接刀；隐狼在 rules.hiddenWolfTakeover 开启时接刀
+   */
   nightWolves() {
     const alive = this.aliveWolves();
-    const ordinary = alive.filter(p => p.role !== 'hiddenwolf');
-    return ordinary.length || !this.rules.hiddenWolfTakeover ? ordinary : alive;
+    const ordinary = alive.filter(p => p.role !== 'hiddenwolf' && p.role !== 'gargoyle');
+    if (ordinary.length) return ordinary;
+    const takers = alive.filter(p => p.role === 'gargoyle' || (p.role === 'hiddenwolf' && this.rules.hiddenWolfTakeover));
+    return takers.length ? takers : [];
   }
 
   /** 玩家的有效阵营类别（暗恋者随绑定对象终身变动，用于屠边胜负判定） */
@@ -538,6 +547,7 @@ class Game {
       seed: this.seed, promptNonce: this.promptNonce || null,
       // 暗恋者动态阵营结算需要（整改方案 A12）：统计/复盘按 crush 还原最终阵营
       crush: this.crush,
+      lastExiled: this.lastExiled,
       skillState: this.skillState,
       witch: this.witch,
       ...(this._decisionCursors.size ? { decisionCursors: [...this._decisionCursors] } : {}),
@@ -587,7 +597,7 @@ class Game {
       ...this.toJSON(),
       seq: this.seq,
       pendingDeaths: this.pendingDeaths, lastNightDeaths: this.lastNightDeaths,
-      night: this.night, witch: this.witch, skillState: this.skillState,
+      night: this.night, witch: this.witch, skillState: this.skillState, lastExiled: this.lastExiled,
       crush: this.crush, charmMap: this.charmMap, lastDreamMap: this.lastDreamMap,
       activeCurse: this.activeCurse, lastCurseMap: this.lastCurseMap, lastProtect: this.lastProtect, lastProtectMap: this.lastProtectMap,
       lastSpeechOrder: this.lastSpeechOrder, _shots: this._shots,
@@ -637,6 +647,7 @@ class Game {
     g.lastNightDeaths = data.lastNightDeaths || [];
     g.night = data.night || null;
     g.skillState = data.skillState || {};
+    g.lastExiled = data.lastExiled || null;
     g.witch = data.witch || { antidoteUsed: false, poisonUsed: false };
     g.crush = data.crush || {};
     g.charmMap = data.charmMap || {};

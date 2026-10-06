@@ -55,6 +55,7 @@ const samples = {
   witch_action: { antidote: true, killTarget: 2, poison: 0 }, night_guard: { target: 2 }, night_dream: { target: 2, consecutive: true },
   wolfbeauty_charm: { target: 2 }, crow_curse: { target: 2, voteBonus: 1 }, admirer_crush: { target: 2 }, idiot_save: { seat: 2 },
   duel: { target: 2 }, explode: { target: 2 }, shoot: { target: 2 },
+  gargoyle_check: { target: 2, role: 'seer' }, gravedigger_info: { exiledSeat: 2, isWolf: true },
   game_over: { winner: 'good', reason: '所有狼人已出局，好人阵营获胜！' }, game_paused: { kind: 'quota' },
   ai_status: {}, ai_reasoning: { text: 'Only publicly known evidence.' },
 };

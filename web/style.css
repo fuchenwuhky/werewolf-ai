@@ -1610,6 +1610,8 @@ body[data-phase='vote'] .phase-chip::before { content: '⚖'; }
 .card-frame[data-role='dreamer'] { --fr-accent: #c8a8f2; }
 .card-frame[data-role='crow'] { --fr-accent: #c4c4d0; }
 .card-frame[data-role='admirer'] { --fr-accent: #e9c8ff; }
+.card-frame[data-role='gargoyle'] { --fr-accent: #90a4ae; }
+.card-frame[data-role='gravedigger'] { --fr-accent: #bcaaa4; }
 
 /* 徽记按阵营换图形：狼爪 / 神星（四芒星）/ 民麦（麦苗）/ 第三方心（命运红线）。
    默认（没有 data-faction，例如牌背）露狼爪 —— 那是这个游戏的品牌记号。

@@ -77,7 +77,7 @@
       id: 'roles',
       title: '角色图鉴',
       blocks: [
-        { t: 'p', text: '共 15 种身份。实际出现哪些、各几个，由开局前选的板子决定（狼人与平民通常有多名）。' },
+        { t: 'p', text: '共 17 种身份。实际出现哪些、各几个，由开局前选的板子决定（狼人与平民通常有多名）。' },
         {
           t: 'table',
           head: ['角色', '阵营', '能力', '限制'],
@@ -171,6 +171,18 @@
               '好人（首夜绑定后随对象：神 / 民 / 狼）',
               '首夜最先行动，暗选一名玩家作暗恋对象（对方不知道）；胜负阵营与其终身绑定。',
               '没有其他技能；绑定对象死亡也不解绑；被查验永远是「好人」。',
+            ],
+            [
+              '石像鬼',
+              '狼人',
+              '每晚查验一名存活玩家的具体身份牌；不能自爆；普通狼人死光后独自带刀。',
+              '开局与狼队互不相认，不能自爆；被预言家查验为狼人；普通狼人全部出局后获得夜刀，每晚独自袭击一人。',
+            ],
+            [
+              '守墓人',
+              '好人（神职）',
+              '每晚（第二夜起）得知前一天白天被投票放逐者的真实阵营（好人 / 狼人）。',
+              '首夜不睁眼；仅获知白天被投票放逐者的阵营，夜死/毒杀/开枪等不报；若前一日无人被放逐则获知无放逐。',
             ],
           ],
         },
@@ -518,7 +530,7 @@
       note('Good must eliminate all wolves. Wolves must clear either the entire power-role category or the entire villager category. Having a numerical majority alone is not enough.'),
     ] },
     { id: 'roles', title: 'Role reference', blocks: [
-      p('There are 15 implemented roles. Your selected board determines which roles appear and how many of each are dealt; wolves and villagers often have several copies. English names are project translations, not official NetEase English names.'),
+      p('There are 17 implemented roles. Your selected board determines which roles appear and how many of each are dealt; wolves and villagers often have several copies. English names are project translations, not official NetEase English names.'),
       table(['Role', 'Team', 'Ability', 'Restrictions'], [
         ['Villager', 'Good · villager', 'Reason, speak and vote to help good win; no active ability.', 'No night action. Counts toward the villager elimination win condition.'],
         ['Werewolf', 'Wolf', 'Join the team night attack. A self-reveal on an eligible daytime speaking turn ends the day.', 'An ordinary self-reveal takes no other player. Attack targets must be living non-wolf players. Skipping the attack is allowed by default.'],
@@ -535,6 +547,8 @@
         ['Crow', 'Good · power role', 'Curse another player to add one exile vote against them the next day; no consecutive target in new matches.', 'Cannot curse yourself. Sheriff election votes are unaffected; a new curse replaces the previous one. Runoff scope follows a project convention pending official evidence. Older matches retain their effective bonus and repeat settings.'],
         ['Hidden Wolf', 'Wolf', 'Know the wolves and win with them. Always register as good to checks.', 'While other wolves remain: no wolf discussion, attack vote or victim information. New matches grant an attack after all other wolves are eliminated; legacy matches follow their settings. Other wolves do not know you. No self-reveal.'],
         ['Admirer', 'Initially good; bond determines win category', 'Act first on the first night and secretly choose a bond. Follow that player’s power-role, villager or wolf win category.', 'No other active ability. The bond persists after the chosen player dies. That player is not told. Always register as good to checks.'],
+        ['Gargoyle', 'Wolf', 'Check one living player’s exact role card each night. Cannot self-reveal. Takes over the night attack when ordinary wolves are eliminated.', 'Does not recognize wolf teammates at start; registers as wolf to Seer checks; cannot self-reveal. When all ordinary wolves are eliminated, attacks alone at night.'],
+        ['Gravedigger', 'Good · power role', 'From Night 2 onwards, privately learn whether the previous day’s exiled player was good or wolf.', 'Does not act on Night 1. Only learns about daytime exile votes, not night attacks, poison or shots. Learns that no player was exiled if there was no exile.'],
       ]),
     ] },
     { id: 'night', title: 'Night actions', blocks: [

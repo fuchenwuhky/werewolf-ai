@@ -33,8 +33,8 @@ const DEFAULT_RULES = {
     shotVictim: false, // 被枪带走者无遗言（白狼王带走者官方明确无）
     explodeFirstDay: true, // 狼自爆仅首日有遗言
   },
-  // 11. 夜晚行动顺序（每晚固定；暗恋者仅首夜行动，板子里不存在的步骤自动跳过）
-  nightOrder: ['admirer', 'guard', 'dreamer', 'wolf', 'wolfbeauty', 'seer', 'witch', 'crow'],
+  // 11. 夜晚行动顺序（每晚固定；暗恋者仅首夜行动，守墓人第二夜起，板子里不存在的步骤自动跳过）
+  nightOrder: ['admirer', 'gravedigger', 'guard', 'dreamer', 'gargoyle', 'wolf', 'wolfbeauty', 'seer', 'witch', 'crow'],
   // 12. 经典 10/12 人暗牌规则；训练明牌可显式开启。
   revealOnDeath: false,
   crowVoteBonus: 1,
@@ -52,8 +52,10 @@ const LEGACY_RULES = { ...DEFAULT_RULES, revealOnDeath: true, crowVoteBonus: 0.5
 
 const NIGHT_STEPS = [
   { key: 'admirer', label: '暗恋者心动' },
+  { key: 'gravedigger', label: '守墓人行动' },
   { key: 'guard', label: '守卫行动' },
   { key: 'dreamer', label: '摄梦人行动' },
+  { key: 'gargoyle', label: '石像鬼查验' },
   { key: 'wolf', label: '狼人行动' },
   { key: 'wolfbeauty', label: '狼美人行动' },
   { key: 'seer', label: '预言家查验' },
@@ -231,8 +233,13 @@ function describeRules(rules, board) {
   if (!board || board.crow) lines.push(`乌鸦诅咒：次日放逐额外+${rules.crowVoteBonus}票；${rules.crowNoRepeat ? '不可连续两晚同目标' : '允许连续同目标'}，竞选不加票`);
   if (!board || board.hiddenwolf) lines.push(`隐狼夜刀：${rules.hiddenWolfTakeover ? '其他狼人全出局后接刀；此前不知刀口' : '全局不接刀（旧版变体）'}`);
   lines.push(`遗言：首夜死者${rules.lastWords.night1 ? '有' : '无'}遗言；被放逐者${rules.lastWords.exiled ? '有' : '无'}遗言；被枪带走者${rules.lastWords.shotVictim ? '有' : '无'}遗言`);
-  const stepNames = { admirer: '暗恋者', guard: '守卫', dreamer: '摄梦人', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
-  lines.push(`夜晚顺序：${rules.nightOrder.map((s) => stepNames[s] || s).join(' → ')}`);
+  const stepNames = { admirer: '暗恋者', gravedigger: '守墓人', guard: '守卫', dreamer: '摄梦人', gargoyle: '石像鬼', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
+  const hasStep = (s) => {
+    if (!board) return true;
+    if (s === 'wolf') return Object.keys(board).some((k) => ['wolf', 'wolfking', 'whitewolfking', 'wolfbeauty', 'hiddenwolf', 'gargoyle'].includes(k) && board[k] > 0);
+    return (board[s] || 0) > 0;
+  };
+  lines.push(`夜晚顺序：${rules.nightOrder.filter(hasStep).map((s) => stepNames[s] || s).join(' → ')}`);
   return lines.map((l) => '· ' + l).join('\n');
 }
 

@@ -141,6 +141,7 @@
     idiot: 'god', knight: 'god', dreamer: 'god', crow: 'god',
     villager: 'villager',
     admirer: 'third',
+    gargoyle: 'wolf', gravedigger: 'god',
   };
 
   /**
@@ -543,6 +544,7 @@
     seer: '预言家', witch: '女巫', hunter: '猎人', guard: '守卫', idiot: '白痴',
     knight: '骑士', dreamer: '摄梦人', wolfbeauty: '狼美人', crow: '乌鸦',
     hiddenwolf: '隐狼', admirer: '暗恋者',
+    gargoyle: '石像鬼', gravedigger: '守墓人',
   };
   const NAME_UNKNOWN = '未揭示';
   const ARIA_HIDDEN = '统一牌背，身份未揭示';

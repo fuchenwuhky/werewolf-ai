@@ -15,7 +15,7 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const noHan = value => assert.doesNotMatch(String(value), /\p{Script=Han}/u);
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('15 full role display copies keep IDs, capabilities, evidence and authoritative Chinese data immutable', () => {
+test('17 full role display copies keep IDs, capabilities, evidence and authoritative Chinese data immutable', () => {
   const before = JSON.stringify(ROLES);
   assert.deepEqual(Object.keys(Content.ROLE_COPY_EN).sort(), Object.keys(ROLES).sort());
   for (const [id, source] of Object.entries(ROLES)) {
@@ -31,9 +31,9 @@ test('15 full role display copies keep IDs, capabilities, evidence and authorita
   noHan(Content.role('unknown', { name: '未知', short: '未翻译', description: '原文' }, 'en-US').description);
 });
 
-test('46 strategy translations map to exact stable IDs, not array order or translated names', () => {
+test('52 strategy translations map to exact stable IDs, not array order or translated names', () => {
   const source = Object.values(STRATEGY_TEMPLATES).flat(), before = JSON.stringify(source);
-  assert.equal(source.length, 46);
+  assert.equal(source.length, 52);
   assert.deepEqual(Object.keys(Content.STRATEGIES_EN).sort(), source.map(s => s.id).sort());
   for (const s of source.reverse()) {
     const copy = Content.strategy(s, 'en-US'); noHan(copy.name); noHan(copy.text);

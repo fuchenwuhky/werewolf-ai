@@ -5,7 +5,7 @@ const { renderEvent } = require('../engine/render');
 const Locale = require('../../web/shared/game-locale');
 const P = require('./private-displays'), D = require('./history-displays');
 const TYPES = new Set(['deal', 'teammates', 'vote_cast', 'seer_check', 'witch_info', 'witch_action', 'night_guard', 'night_dream',
-  'wolfbeauty_charm', 'crow_curse', 'admirer_crush', 'wolf_propose', 'speech', 'wolf_kill', 'wolf_kill_vote', 'role_reveal', 'system', 'ai_reasoning']);
+  'wolfbeauty_charm', 'crow_curse', 'admirer_crush', 'gargoyle_check', 'gravedigger_info', 'wolf_propose', 'speech', 'wolf_kill', 'wolf_kill_vote', 'role_reveal', 'system', 'ai_reasoning']);
 const seat = value => Number.isInteger(value) && value >= 0 && value <= 128;
 const txt = value => typeof value === 'string' ? value : '';
 function isPrivateHistoryEvent(e, scope) {
@@ -35,6 +35,8 @@ function projectPrivateHistoryRow(e, source, scope) {
     case 'teammates': required('seats', value => Array.isArray(value) && value.length <= 128 && value.every(s => seat(s) && s > 0)); break;
     case 'role_reveal': required('role', id => Object.hasOwn(ROLES, id)); required('seat', s => seat(s) && s > 0); break;
     case 'seer_check': required('target', s => seat(s) && s > 0); required('isWolf', value => typeof value === 'boolean'); break;
+    case 'gargoyle_check': required('target', s => seat(s) && s > 0); required('role', id => Object.hasOwn(ROLES, id)); break;
+    case 'gravedigger_info': optional('day', n => Number.isInteger(n) && n >= 0); required('exiledSeat', seat); optional('isWolf', value => typeof value === 'boolean' || value === null); break;
     case 'witch_info': required('killTarget', seat); break;
     case 'witch_action': required('antidote', value => typeof value === 'boolean'); required('killTarget', seat); required('poison', seat); break;
     case 'night_guard': case 'wolf_kill': case 'wolf_kill_vote': case 'vote_cast': required('target', seat); break;

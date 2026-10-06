@@ -79,10 +79,12 @@ const BUILDERS = {
   pk_vote: (req) => strictObj({ target: seatProp(req.candidates, { allowZero: !!req.allowNone }) }),
   sheriff_vote: (req) => strictObj({ target: seatProp(req.candidates, { allowZero: !!req.allowNone }) }),
   seer_check: (req) => strictObj({ target: seatProp(req.candidates) }),
+  gargoyle_check: (req) => strictObj({ target: seatProp(req.candidates) }),
   night_dream: (req) => strictObj({ target: seatProp(req.candidates) }),
   crow_curse: (req) => strictObj({ target: seatProp(req.candidates) }),
   wolfbeauty_charm: (req) => strictObj({ target: seatProp(req.candidates) }),
   admirer_crush: (req) => strictObj({ target: seatProp(req.candidates) }),
+  gravedigger_confirm: () => strictObj({ confirmed: BOOL }),
 
   // 女巫：解药布尔 + 毒药目标（无候选，用存活座位）
   witch: (req, o) => strictObj({ antidote: BOOL, poison: seatProp(o.aliveSeats, { allowZero: true }) }),

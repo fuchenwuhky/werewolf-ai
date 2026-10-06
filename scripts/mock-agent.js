@@ -61,7 +61,10 @@ function makeMockAgentFactory(rnd = Math.random, opts = {}) {
         case 'crow_curse':
         case 'wolfbeauty_charm':
         case 'admirer_crush':
+        case 'gargoyle_check':
           return { target: pick(r.candidates) };
+        case 'gravedigger_confirm':
+          return { confirmed: true };
         case 'seer_check':
           return { target: pick(r.candidates) };
         case 'witch': {

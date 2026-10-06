@@ -316,9 +316,9 @@ test('几何：素材路径由共享层统一给出（桌面 / 、手机 /m/、�
 
 // ---------------------------------------------------------------- ③ 主题与名称
 
-test('主题映射：15 个角色 → wolf/oracle/village/fate，未知/非法 → neutral', () => {
+test('主题映射：17 个角色 → wolf/oracle/village/fate，未知/非法 → neutral', () => {
   const ids = Object.values(ROLES).map((r) => r.id).filter(Boolean).sort();
-  assert.strictEqual(ids.length, 15, `引擎角色数应为 15（读到 ${ids.length}）`);
+  assert.strictEqual(ids.length, 17, `引擎角色数应为 17（读到 ${ids.length}）`);
   assert.deepStrictEqual(Object.keys(CF.THEME).sort(), ids, '主题表必须与引擎角色表逐条对应（多/少都是漂移）');
   const want = { wolf: 'wolf', god: 'oracle', villager: 'village' };
   for (const r of Object.values(ROLES)) {

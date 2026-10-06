@@ -191,6 +191,7 @@ const V = {
     if (!alive.includes(t)) return fail('开枪目标不合法');
     return { ok: true, value: { target: t } };
   },
+  confirmOnly: ({ payload }) => ({ ok: true, value: { confirmed: !payload || payload.confirmed !== false } }),
 };
 
 const TASK_VALIDATORS = {
@@ -215,6 +216,8 @@ const TASK_VALIDATORS = {
   crow_curse: V.mustPickOther,
   wolfbeauty_charm: V.mustPickOther,
   admirer_crush: V.mustPickOther,
+  gargoyle_check: V.mustPickOther,
+  gravedigger_confirm: V.confirmOnly,
   witch: V.witch,
   sheriff_run: V.sheriffRun,
   badge_pass: V.badgePass,
@@ -371,8 +374,20 @@ const NIGHT_STEPS = {
     actors: (g) => g.aliveOfRole('admirer'),
     run: admirerStep,
   },
+  gravedigger: {
+    label: '守墓人 · 墓碑低语',
+    present: (g) => g.day > 1 && (g.board.gravedigger || 0) > 0,
+    actors: (g) => g.aliveOfRole('gravedigger'),
+    run: gravediggerStep,
+  },
   guard: { label: '守卫 · 执灯守夜', present: (g) => (g.board.guard || 0) > 0, actors: (g) => g.aliveOfRole('guard'), run: guardStep },
   dreamer: { label: '摄梦人 · 邀你入梦', present: (g) => (g.board.dreamer || 0) > 0, actors: (g) => g.aliveOfRole('dreamer'), run: dreamerStep },
+  gargoyle: {
+    label: '石像鬼 · 凝眸辨形',
+    present: (g) => (g.board.gargoyle || 0) > 0,
+    actors: (g) => g.aliveOfRole('gargoyle'),
+    run: gargoyleStep,
+  },
   wolf: { label: '狼人 · 狼影掠过', present: (g) => g.wolves().length > 0, actors: (g) => g.nightWolves(), run: wolfStep },
   wolfbeauty: { label: '狼美人 · 魅影低语', present: (g) => (g.board.wolfbeauty || 0) > 0, actors: (g) => g.aliveOfRole('wolfbeauty'), run: wolfbeautyStep },
   seer: { label: '预言家 · 天眼窥探', present: (g) => (g.board.seer || 0) > 0, actors: (g) => g.aliveOfRole('seer'), run: seerStep },
@@ -674,6 +689,40 @@ async function crowStep(game) {
     game.night.curses.push({ seat: c.seat, target: v.target });
     game.lastCurseMap[c.seat] = v.target;
     game.emit('crow_curse', { actor: c.seat, visibleTo: [c.seat], data: { target: v.target, voteBonus: game.rules.crowVoteBonus } });
+  }
+}
+
+/** 守墓人：每晚（第二夜起）得知上一天白天被放逐者的阵营（好人/狼人） */
+async function gravediggerStep(game) {
+  if (game.day < 2) return;
+  const diggers = game.aliveOfRole('gravedigger');
+  const prevExiled = (game.lastExiled && game.lastExiled.day === game.day - 1) ? game.lastExiled : null;
+  for (const g of diggers) {
+    const info = prevExiled
+      ? { day: game.day - 1, target: prevExiled.seat, exiledSeat: prevExiled.seat, isWolf: prevExiled.isWolf, role: prevExiled.role }
+      : { day: game.day - 1, target: 0, exiledSeat: 0, isWolf: null, role: null };
+    game.emit('gravedigger_info', {
+      actor: g.seat,
+      visibleTo: [g.seat],
+      data: info,
+    });
+    const req = { task: 'gravedigger_confirm', extra: info };
+    await askValidated(game, g.seat, req, fb(() => ({ confirmed: true })));
+  }
+}
+
+/** 石像鬼：每晚查验一名玩家具体真实身份（不能是自己）。不参与普通夜刀，不能自爆 */
+async function gargoyleStep(game) {
+  for (const g of game.aliveOfRole('gargoyle')) {
+    const candidates = game.aliveSeats().filter((x) => x !== g.seat);
+    if (!candidates.length) continue;
+    const v = await askValidated(game, g.seat, { task: 'gargoyle_check', candidates }, fb(() => ({ target: candidates[0] })));
+    const target = game.player(v.target);
+    game.emit('gargoyle_check', {
+      actor: g.seat,
+      visibleTo: [g.seat],
+      data: { target: v.target, role: target.role },
+    });
   }
 }
 
@@ -1244,6 +1293,8 @@ async function exile(game, seat) {
     game.emit('idiot_save', { actor: seat, data: { seat } });
     return;
   }
+  const isWolf = ROLES[p.role]?.category === 'wolf';
+  game.lastExiled = { day: game.day, seat, role: p.role, isWolf };
   await settleDeath(game, seat, 'vote_out', {});
   await processShots(game);
   checkEnd(game);
@@ -1354,4 +1405,4 @@ async function runGameInner(game, resumeFrom = null) {
 
 module.exports = { runGame, validatePayload, secretVote, buildSpeechOrder, checkWinWithPending,
   // 供单元测试直接驱动内部阶段
-  _internals: { askValidated, nightPhase, resolveNightDeaths, dawnPhase, settleDeath, electionPhase, speechPhase, votePhase, exile, handleExplode, consumeExplodeRequest, handleDuel, consumeDuelRequest, daySkillCheck, witchStep, guardStep, wolfStep, seerStep, admirerStep, dreamerStep, wolfbeautyStep, crowStep, NIGHT_STEPS, TASK_VALIDATORS, tallyWolfKill, advanceStaleDays, STALE_DAYS, setWinner } };
+  _internals: { askValidated, nightPhase, resolveNightDeaths, dawnPhase, settleDeath, electionPhase, speechPhase, votePhase, exile, handleExplode, consumeExplodeRequest, handleDuel, consumeDuelRequest, daySkillCheck, witchStep, guardStep, wolfStep, seerStep, admirerStep, dreamerStep, wolfbeautyStep, crowStep, gravediggerStep, gargoyleStep, NIGHT_STEPS, TASK_VALIDATORS, tallyWolfKill, advanceStaleDays, STALE_DAYS, setWinner } };
