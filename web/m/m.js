@@ -1213,6 +1213,53 @@ async function openModelSettings() {
       if (await session.save(readDraft()) && requestId === settingsRequestId && mobileSettingsReturn === context) closeMobileSettings();
     });
   }
+  const usageSection = el('div', 'ng-usage-section');
+  usageSection.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid var(--ng-card-border,#333)';
+  const usageBtn = lb('btn ghost small', 'usage.refresh');
+  usageBtn.type = 'button';
+  const usageSummary = el('p', 'hint');
+  const usageDetails = el('div', 'hint');
+  usageDetails.style.cssText = 'display:none;margin-top:8px;font-size:12px;line-height:1.5;';
+  usageSection.append(usageBtn, usageSummary, usageDetails);
+  controls.appendChild(usageSection);
+
+  usageBtn.addEventListener('click', async () => {
+    usageSummary.textContent = I18N.t('common.loading');
+    try {
+      const res = await api('GET', '/api/device/usage');
+      const costStr = res.cost?.known ? res.cost.displayCost : I18N.t('usage.unknownCost');
+      usageSummary.textContent = I18N.t('usage.summary', {
+        requests: res.totalRequests || 0,
+        succeeded: res.succeeded || 0,
+        failed: res.failed || 0,
+        cost: costStr,
+      });
+      const lines = [];
+      if (res.cost?.known) {
+        lines.push(I18N.t('usage.priceInfo', {
+          model: res.cost.model,
+          currency: res.cost.currency,
+          source: res.cost.source,
+          date: res.cost.effectiveDate,
+        }));
+      } else if (res.cost?.reason) {
+        lines.push(I18N.getLang() === 'zh' ? (res.cost.reasonZh || res.cost.reason) : (res.cost.reasonEn || res.cost.reason));
+      }
+      if (res.cost?.hasUnknownUsage) {
+        lines.push(I18N.t('usage.unknownWarning', { count: res.cost.unknownUsageRequests }));
+      }
+      lines.push(I18N.t('usage.tokens', {
+        prompt: res.reported?.promptTokens || 0,
+        completion: res.reported?.completionTokens || 0,
+        cached: res.reported?.cachedTokens || 0,
+      }));
+      usageDetails.style.display = '';
+      usageDetails.innerHTML = lines.map(l => escapeHtml(l)).join('<br>');
+    } catch (err) {
+      usageSummary.textContent = String(err.message || err);
+    }
+  });
+
   const arrangedActions = window.WWPresentation.modelForm(controls, 'ms');
   // The footer owns real layout space: fields never scroll underneath its buttons.
   // Separate disabled fieldsets keep cancellation outside the diagnostic lock.

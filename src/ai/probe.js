@@ -17,10 +17,13 @@ function costError() { return Object.assign(new Error('MODEL_PROBE_REQUEST_LIMIT
 function take(budget) { if (budget.remaining <= 0) throw costError(); budget.remaining--; }
 
 /** 单次极短请求 */
-async function defaultOneCall({ baseUrl, apiKey, model, timeoutMs = 20000, signal }) {
+async function defaultOneCall({ baseUrl, apiKey, model, timeoutMs = 20000, signal, accounting = null }) {
   const t0 = Date.now();
   const scope = requestScope({ signal, deadlineAt: Date.now() + timeoutMs });
+  let reqId = null;
   try {
+    reqId = accounting?.begin?.({ model });
+    if (reqId) accounting.sent(reqId);
     // 探测工具按定义不能经调度器：排队会把"要测的额度"本身限掉，测出来的就不是服务商的真实上限
     const res = await scope.run(() => fetch(`${String(baseUrl).replace(/\/+$/, '')}/chat/completions`, { // lint-allow: 探测额度必须绕过调度器，见上一行说明
       method: 'POST',
@@ -34,7 +37,34 @@ async function defaultOneCall({ baseUrl, apiKey, model, timeoutMs = 20000, signa
       signal: scope.signal,
     }));
     const text = await scope.run(() => res.text());
-    return { ok: res.ok, status: res.status, ms: Date.now() - t0, body: text.slice(0, 200) };
+    let parsedUsage = null;
+    try {
+      const data = JSON.parse(text);
+      if (data && data.usage) {
+        parsedUsage = {
+          promptTokens: Number(data.usage.prompt_tokens) || 0,
+          cachedTokens: Number(data.usage.prompt_tokens_details?.cached_tokens) || 0,
+          completionTokens: Number(data.usage.completion_tokens) || 0,
+        };
+      }
+    } catch (_) {}
+    if (reqId) {
+      accounting?.settle?.(reqId, {
+        status: res.ok ? 'success' : 'failed',
+        usage: parsedUsage,
+        httpStatus: res.status,
+      });
+    }
+    return { ok: res.ok, status: res.status, ms: Date.now() - t0, body: text.slice(0, 200), usage: parsedUsage };
+  } catch (err) {
+    if (reqId) {
+      accounting?.settle?.(reqId, {
+        status: scope.signal.aborted ? 'cancelled' : 'failed',
+        httpStatus: null,
+        errorCode: 'PROBE_FAILED',
+      });
+    }
+    throw err;
   } finally {
     scope.close();
   }
@@ -51,7 +81,7 @@ function isRateLimited(r) {
  * @returns {{limit:number, tested:number, reason:string, results:Array, fatal:boolean}}
  *   limit 语义 = "**已知**能跑通的最高并发"（失败档的前一档，至少 1）
  */
-async function probeKey({ baseUrl, apiKey, model, max = 4, oneCall = defaultOneCall, signal, deadlineAt, requestBudget = { remaining: MAX_REQUESTS } } = {}) {
+async function probeKey({ baseUrl, apiKey, model, max = 4, oneCall = defaultOneCall, signal, deadlineAt, requestBudget = { remaining: MAX_REQUESTS }, accounting = null } = {}) {
   max = Math.max(1, Math.min(Math.floor(Number(max)) || 4, 8));
   const scope = requestScope({ signal, deadlineAt });
   try {
@@ -71,7 +101,7 @@ async function probeKey({ baseUrl, apiKey, model, max = 4, oneCall = defaultOneC
         // 这里的并发就是被测对象本身（要制造 n 路同时在途才能知道服务商放不放行），必须绕过调度器
         const settled = await scope.run(() => Promise.allSettled(Array.from({ length: n }, (_, i) => { // lint-allow: 探测的并发即被测对象；等待所有同档请求收尾以免遗留在途请求
           take(requestBudget);
-          return oneCall({ baseUrl, apiKey, model, signal: scope.signal, tag: `n${n}-${i}` });
+          return oneCall({ baseUrl, apiKey, model, signal: scope.signal, tag: `n${n}-${i}`, accounting });
         })));
         const failed = settled.find(item => item.status === 'rejected');
         if (failed) throw failed.reason;
@@ -98,14 +128,14 @@ async function probeKey({ baseUrl, apiKey, model, max = 4, oneCall = defaultOneC
 }
 
 /** 探所有 Key（串行：同一账号的多把 Key 会互相干扰，逐把探结论才干净） */
-async function probeKeys(cfg, { max = 4, keys = null, oneCall = defaultOneCall, signal, deadlineAt } = {}) {
+async function probeKeys(cfg, { max = 4, keys = null, oneCall = defaultOneCall, signal, deadlineAt, accounting = null } = {}) {
   const list = keys && keys.length ? keys : [cfg.apiKey].filter(Boolean);
   max = Math.max(1, Math.min(Math.floor(Number(max)) || 4, 8));
   if (list.length * max * (max + 1) / 2 > MAX_REQUESTS) throw costError();
   const out = [];
   const requestBudget = { remaining: MAX_REQUESTS };
   for (let i = 0; i < list.length; i++) {
-    const r = await probeKey({ baseUrl: cfg.baseUrl, apiKey: list[i], model: cfg.modelFast || cfg.model, max, oneCall, signal, deadlineAt, requestBudget });
+    const r = await probeKey({ baseUrl: cfg.baseUrl, apiKey: list[i], model: cfg.modelFast || cfg.model, max, oneCall, signal, deadlineAt, requestBudget, accounting });
     out.push({ index: i, key: mask(list[i]), ...r });
   }
   return out;

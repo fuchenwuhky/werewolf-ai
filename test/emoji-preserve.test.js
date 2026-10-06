@@ -100,7 +100,8 @@ const REQUIRED_LITERALS = [
     //   的 null 兜底写进了 web/app.js（+10 行）。B1 将 tooltip 改为语言安全显示名解析：
     //   中文模式仍保留玩家原昵称与 emoji；行为由 locale-foundation 的显示名用例验证。
     // B1bb adds setup roster rendering above the tooltip. Literal and ±25 window stay unchanged.
-    file: 'web/app.js', line: 763, window: 25,
+    // COST01 adds device usage ledger block above it (+45 lines).
+    file: 'web/app.js', line: 808, window: 25,
     literal: "$('#home-nick').title = I18N.profileName(profile)",
     note: '大厅归属 tooltip 使用语言安全显示名，不改写原昵称或 emoji；Nocturne 使用统一图标',
   },
@@ -130,7 +131,8 @@ const REQUIRED_LITERALS = [
   { file: 'web/index.html', line: 330, window: 25, literal: '👤 档案管理', note: '桌面档案管理按钮（Nocturne 首页结构新增后下移）' },
   { file: 'web/m/index.html', line: 339, window: 25, literal: 'id="m-tab-me" data-ww-icon="players"', note: '手机名单入口接线；系统导航统一 SVG，玩家输入的 emoji 保留' },
   // B1ab extracts duplicate profile writes. Re-anchor only; literal and ±25 window are unchanged.
-  { file: 'web/m/m.js', line: 2258, window: 25, literal: "openSheet(I18N.t('profile.listTitle')", note: '手机逐座位名单接线使行号下移；窗口与原字面量不变' },
+  // COST01 adds mobile device ledger settings (+64 lines).
+  { file: 'web/m/m.js', line: 2322, window: 25, literal: "openSheet(I18N.t('profile.listTitle')", note: '手机逐座位名单接线使行号下移；窗口与原字面量不变' },
 ];
 
 test('档案姓名与非头像 👤 文案：6 处必须仍在（逐条点名文件 / 大致位置 / 字面量）', () => {

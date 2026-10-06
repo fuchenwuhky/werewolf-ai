@@ -613,6 +613,50 @@ async function initSetup() {
     I18N.clear(status); list.style.display = '';
     list.replaceChildren(getProfileDataUI().recoveryBlock());
   });
+  const usageBtn = document.querySelector('#btn-device-usage');
+  if (usageBtn) {
+    const refreshUsage = async () => {
+      const summary = $('#device-usage-summary'), details = $('#device-usage-details');
+      if (!summary || !details) return;
+      summary.textContent = I18N.t('common.loading');
+      try {
+        const res = await fetch('/api/device/usage');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const costStr = data.cost?.known ? data.cost.displayCost : I18N.t('usage.unknownCost');
+        summary.textContent = I18N.t('usage.summary', {
+          requests: data.totalRequests || 0,
+          succeeded: data.succeeded || 0,
+          failed: data.failed || 0,
+          cost: costStr,
+        });
+        const lines = [];
+        if (data.cost?.known) {
+          lines.push(I18N.t('usage.priceInfo', {
+            model: data.cost.model,
+            currency: data.cost.currency,
+            source: data.cost.source,
+            date: data.cost.effectiveDate,
+          }));
+        } else if (data.cost?.reason) {
+          lines.push(I18N.getLang() === 'zh' ? (data.cost.reasonZh || data.cost.reason) : (data.cost.reasonEn || data.cost.reason));
+        }
+        if (data.cost?.hasUnknownUsage) {
+          lines.push(I18N.t('usage.unknownWarning', { count: data.cost.unknownUsageRequests }));
+        }
+        lines.push(I18N.t('usage.tokens', {
+          prompt: data.reported?.promptTokens || 0,
+          completion: data.reported?.completionTokens || 0,
+          cached: data.reported?.cachedTokens || 0,
+        }));
+        details.style.display = '';
+        details.innerHTML = lines.map(l => escapeHtml(l)).join('<br>');
+      } catch (err) {
+        summary.textContent = String(err.message || err);
+      }
+    };
+    usageBtn.addEventListener('click', refreshUsage);
+  }
   ['#pref-font', '#pref-layout', '#pref-motion'].forEach((sel) => {
     const c = document.querySelector(sel);
     if (c) c.addEventListener('change', onPrefControlChange);

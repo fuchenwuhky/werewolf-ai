@@ -113,6 +113,9 @@ const { completedReview } = require('./reviews/transfer');
 const ReviewDisplays = require('./reviews/display-copy');
 const { previewReviewTranslation, BUDGET_MS: REVIEW_TRANSLATION_MS } = require('./translations/review-preview');
 const { generateCoachReview, ruleReview, ruleDisplayTexts } = require('./ai/coach');
+const { DeviceLedgerStore, accountingForDevice, CATEGORIES: DEVICE_LEDGER_CATEGORIES } = require('./ai/device-ledger');
+const { calculateCost: calculateModelCost } = require('./ai/pricing');
+const { BatchTranslationManager } = require('./translations/batch-manager');
 const { extractLiveText } = require('./ai/stream');
 
 const APP_DATA_DIR = process.env.WW_DATA_DIR || process.env.DATADIR;
@@ -181,7 +184,9 @@ class Api {
     this.games = new Map();    // gameId → {game, tokens:{player,god}, running, error, saveTimer}
     this.creations = new GameCreationStore(path.join(path.dirname(this.saveDir), 'create-requests'));
     this.experience = new ExperienceStore(this.saveDir, logger); // 跨局经验池（按角色沉淀 AI 复盘教训）
-    this.requestLedger = new RequestLedgerStore(path.join(this.saveDir, 'request-ledger'));
+    this.deviceLedger = new DeviceLedgerStore(path.join(this.saveDir, 'device-ledger.json'));
+    this.requestLedger = new RequestLedgerStore(path.join(this.saveDir, 'request-ledger'), { deviceLedger: this.deviceLedger });
+    this.batchTranslation = new BatchTranslationManager({ deviceLedger: this.deviceLedger, logger: this.logger });
     this.reviewJobs = new ReviewJobStore(path.join(this.saveDir, 'review-jobs'));
     this.reviewRuntimeId = crypto.randomUUID();
     // 决策 journal：恢复重放时命中磁盘答案 → 零重复 LLM 调用、逐字复现（P1-1/P1-2）
@@ -1005,7 +1010,12 @@ class Api {
         if (!c.apiKey) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
         return await this.runModelOperation(req, res, 'test', c, async operation => {
           const attempt = this.modelConnection.begin(c);
-          const r = await testConnection(this.aiConfig(c), this.logger, { signal: operation.signal });
+          const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+            category: 'test',
+            model: c.model,
+            inMatch: false,
+          });
+          const r = await testConnection(this.aiConfig(c), this.logger, { signal: operation.signal, accounting: devAcc });
           operation.check();
           if (['MODEL_TEST_OUTPUT_LIMIT', 'MODEL_CONTEXT_BUDGET'].includes(r.errorCode)) return this.json(res, 422, { ...r, connectionStatus: this.modelConnection.snapshot() });
           const connectionStatus = this.modelConnection.complete(attempt, this.config.get(), r);
@@ -1030,7 +1040,12 @@ class Api {
         const max = Math.max(1, Math.min(Math.floor(Number(body && body.max)) || 4, 8));
         this.logger.warn('api', `开始探测并发额度（最多 ${max} 档 × ${keys.length} 把 Key 的极短请求）`);
         return await this.runModelOperation(req, res, 'probe', c, async operation => {
-          const results = await probeKeys(c, { max, keys, signal: operation.signal });
+          const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+            category: 'probe',
+            model: c.modelFast || c.model,
+            inMatch: false,
+          });
+          const results = await probeKeys(c, { max, keys, signal: operation.signal, accounting: devAcc });
           operation.check();
           if (results.some(r => !r.results.some(round => round.ok))) return this.json(res, 502, { ok: false, errorCode: 'MODEL_PROBE_FAILED' });
           // Synchronize slots only after all keys have usable, current evidence.
@@ -1044,6 +1059,29 @@ class Api {
             pool: snap,
           });
         });
+      }
+
+      if (pathname === '/api/device/usage' && method === 'GET') {
+        const snap = this.deviceLedger.getLedger().snapshot();
+        const cfg = this.config.get();
+        const cost = calculateModelCost({
+          model: cfg.model,
+          baseUrl: cfg.baseUrl,
+          reported: snap.reported,
+          estimated: snap.estimated,
+          unknownUsageRequests: snap.unknownUsageRequests,
+        });
+        return this.json(res, 200, {
+          ok: true,
+          ...snap,
+          cost,
+          categories: DEVICE_LEDGER_CATEGORIES,
+        });
+      }
+      if (pathname === '/api/device/usage/reset' && method === 'POST') {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        this.deviceLedger.getLedger().reset();
+        return this.json(res, 200, { ok: true });
       }
 
       const gameMatch = pathname.match(/^\/api\/games\/([^/]+)(\/.*)?$/);
@@ -1194,6 +1232,24 @@ class Api {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
         if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
         return this.profileSaveReview(res, profileReviewSave[1], profileReviewSave[2]);
+      }
+      const batchTranslationMatch = pathname.match(/^\/api\/translations\/batch(?:\/([a-zA-Z0-9_-]+)(?:\/(cancel))?)?$/);
+      if (batchTranslationMatch) {
+        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+        const [, jobId, cancel] = batchTranslationMatch;
+        if (!jobId && method === 'POST') {
+          return this.handleBatchTranslationStart(req, res, await this.readBody(req));
+        }
+        if (jobId && cancel && method === 'POST') {
+          const ok = this.batchTranslation.cancel(jobId);
+          return this.json(res, 200, { ok, jobId, cancelled: ok });
+        }
+        if (jobId && !cancel && method === 'GET') {
+          const job = this.batchTranslation.getJob(jobId);
+          if (!job) return this.json(res, 404, { error: 'Job not found' });
+          return this.json(res, 200, { ok: true, job });
+        }
+        return this.json(res, 405, { error: 'Method not allowed' });
       }
       const profileHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history$/);
       if (profileHistoryMatch && method === 'GET') {
@@ -3458,7 +3514,12 @@ class Api {
       res.on('close', disconnect);
       timer = setTimeout(() => controller.abort(ReviewDisplays.fail(504, 'REVIEW_DISPLAY_TIMEOUT')), REVIEW_TRANSLATION_MS);
       const aborted = new Promise((_, reject) => { abortListener = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', abortListener, { once: true }); });
-      const out = await Promise.race([this._reviewTranslator(cfg, review.text, { signal: controller.signal }), aborted]);
+      const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+        category: 'translation',
+        model: cfg.model,
+        inMatch: false,
+      });
+      const out = await Promise.race([this._reviewTranslator(cfg, review.text, { signal: controller.signal, accounting: devAcc }), aborted]);
       if (controller.signal.aborted) throw controller.signal.reason;
       const latest = resolve(); ReviewDisplays.check(latest, record(latest), body);
       try { ReviewDisplays.validText(out.text); if (/```/u.test(out.text)) throw Error('Fence'); }
@@ -3655,9 +3716,14 @@ class Api {
       res.on('close', disconnect);
       timer = setTimeout(() => controller.abort(HistoryDisplays.fail(504, 'HISTORY_DISPLAY_TIMEOUT')), HISTORY_PREVIEW_MS);
       const aborted = new Promise((_, reject) => { abortListener = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', abortListener, { once: true }); });
-      // The outer deadline also bounds provider implementations that ignore cancellation.
       const translator = context ? this._privateTranslator : this._historyTranslator;
+      const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+        category: 'translation',
+        model: cfg.model,
+        inMatch: false,
+      });
       const out = await Promise.race([translator(cfg, before.sourceText, { signal: controller.signal,
+        accounting: devAcc,
         ...(context ? { privateScope: scope } : {}) }), aborted]);
       if (controller.signal.aborted) throw controller.signal.reason;
       HistoryDisplays.checkSnapshot(row(), records(), body, scope);
@@ -3708,6 +3774,109 @@ class Api {
       if (body.viewerScope !== c.scope) throw HistoryDisplays.fail(400, 'HISTORY_DISPLAY_REQUEST_INVALID');
       return this.profileHistoryDisplayWrite(req, res, c.pid, c.gid, seq, body, preview, true, c);
     } catch (e) { return this.json(res, this.statusOf(e), { error: e.errorCode || e.message, ...(e.errorCode ? { errorCode: e.errorCode } : {}) }); }
+  }
+
+  async handleBatchTranslationStart(req, res, body = {}) {
+    try {
+      const pid = body.profileId;
+      const gid = body.gameId;
+      const scope = body.scope || 'owner-public-display';
+      const maxRequests = Math.max(1, Math.min(Number(body.maxRequests) || 10, 50));
+      if (!isValidId(pid)) return this.json(res, 400, { error: 'Invalid profileId' });
+      const profile = this.profiles.get(pid);
+      if (!profile || profile.archivedAt) return this.json(res, 404, { error: 'Profile not found' });
+
+      const isPrivate = scope !== 'owner-public-display';
+      let events = [];
+      const entry = this.games.get(gid);
+      if (entry && entry.game) {
+        events = isPrivate
+          ? entry.game.visibleEvents(scope, 0)
+          : entry.game.events.filter(e => HistoryDisplays.isPublicHistoryEvent(e));
+      } else {
+        const archived = this.profiles.getGame(pid, gid);
+        if (archived && archived.events) {
+          events = isPrivate
+            ? archived.events.filter(e => PrivateDisplays.isPrivateDisplayEvent(e, scope))
+            : archived.events.filter(e => HistoryDisplays.isPublicHistoryEvent(e));
+        }
+      }
+
+      const existingRecords = isPrivate
+        ? (this.privateDisplays.get(pid, gid)[scope] || {})
+        : this.historyDisplays.get(pid, gid);
+
+      const tasks = [];
+      for (const e of events) {
+        if (!e || !e.seq) continue;
+        const seq = Number(e.seq);
+        const row = isPrivate
+          ? PrivateDisplays.projectPrivateDisplayRow(e, null, true, scope)
+          : HistoryDisplays.applyDisplay({ seq, text: e.text || e.content || '', presentation: { sourceHash: e.sourceHash || '', sourceEventHash: e.sourceEventHash || '' } }, existingRecords, scope);
+        const display = HistoryDisplays.snapshot(row, existingRecords, scope);
+        if (display.status === 'missing' || display.status === 'stale') {
+          tasks.push({
+            id: String(seq),
+            seq,
+            text: row.sourceText || row.text,
+            sourceHash: display.sourceHash,
+            sourceEventHash: display.sourceEventHash,
+            expectedRevision: display.translation?.revision || 0,
+            scope,
+            isPrivate,
+          });
+        }
+      }
+
+      const jobId = crypto.randomUUID();
+      const cfg = this.aiConfig();
+
+      void this.batchTranslation.runJob({
+        jobId,
+        tasks,
+        maxRequests,
+        translator: async (task, { signal }) => {
+          const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+            category: 'translation',
+            model: cfg.model,
+            inMatch: false,
+          });
+          const translator = task.isPrivate ? this._privateTranslator : this._historyTranslator;
+          const out = await translator(cfg, task.text, {
+            signal,
+            accounting: devAcc,
+            ...(task.isPrivate ? { privateScope: task.scope } : {}),
+          });
+          const record = {
+            seq: task.seq,
+            targetLocale: 'en-US',
+            viewerScope: task.isPrivate ? task.scope : 'owner-public-display',
+            sourceHash: task.sourceHash,
+            sourceEventHash: task.sourceEventHash,
+            text: out.text,
+            revision: (task.expectedRevision || 0) + 1,
+            editedByUser: true,
+            translatorVersion: out.translatorVersion,
+            updatedAt: new Date().toISOString(),
+          };
+          if (task.isPrivate) {
+            this.privateDisplays.put(pid, gid, task.scope, { [task.seq]: record });
+          } else {
+            this.historyDisplays.put(pid, gid, { [task.seq]: record });
+          }
+          return { seq: task.seq, text: out.text };
+        },
+      });
+
+      return this.json(res, 202, {
+        ok: true,
+        jobId,
+        total: tasks.length,
+        maxRequests,
+      });
+    } catch (err) {
+      return this.json(res, 500, { error: err.message });
+    }
   }
 
   // ---------- 私人标注（NOTE-02）----------
@@ -3766,7 +3935,12 @@ class Api {
       controller = new AbortController();
       disconnect = () => { if (!res.writableEnded) controller.abort(); };
       res.on?.('close', disconnect);
-      const preview = await this._noteTranslator(cfg, before.sourceNote, { signal: controller.signal });
+      const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+        category: 'translation',
+        model: cfg.model,
+        inMatch: false,
+      });
+      const preview = await this._noteTranslator(cfg, before.sourceNote, { signal: controller.signal, accounting: devAcc });
       if (controller.signal.aborted) throw NoteTranslation.fail(409, 'NOTE_TRANSLATION_CANCELLED');
       const latest = NoteTranslation.checkSnapshot(this.annotations.get(pid, gid, { strict: true }), body.seat, body.sourceHash, body.expectedRevision);
       // Preview only. Even a successful model response cannot replace a manual display record.

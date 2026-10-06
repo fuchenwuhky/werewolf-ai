@@ -355,6 +355,13 @@
                 <button class="btn ghost" id="btn-device-profiles" type="button" data-ww-icon="players" data-i18n="settings.manageData">👤 档案管理（导入 / 导出 / 战绩）</button>
                 <a class="btn ghost" data-ww-icon="mobile" data-i18n="settings.mobilePage" href="/m/">手机端页面</a>
               </div>
+              <div class="device-usage-box" id="device-usage-box" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--ng-card-border,#333)">
+                <div class="btnrow">
+                  <button class="btn ghost small" id="btn-device-usage" type="button" data-i18n="usage.refresh">刷新设备用量</button>
+                  <span class="hint" id="device-usage-summary"></span>
+                </div>
+                <div id="device-usage-details" class="hint" style="display:none;margin-top:8px;font-size:12px;line-height:1.5;"></div>
+              </div>
               <p class="hint" id="pairing-status"></p>
             </div>
 

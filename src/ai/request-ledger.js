@@ -105,8 +105,9 @@ class RequestLedger {
   }
 }
 class RequestLedgerStore {
-  constructor(root, { io = fs, cacheLimit = 256 } = {}) {
+  constructor(root, { io = fs, cacheLimit = 256, deviceLedger = null } = {}) {
     this.root = root; this.io = io; this.ledgers = new Map();
+    this.deviceLedger = deviceLedger;
     this.cacheLimit = count(cacheLimit) && cacheLimit > 0 ? Math.min(cacheLimit, 1024) : 256;
   }
   trim(keep) {
@@ -169,7 +170,21 @@ function accountingFor(game, config, store, kind) {
       }
     },
     sent(id) { forGame(game, store).sent(id); },
-    settle(id, result) { forGame(game, store).settle(id, result); },
+    settle(id, result) {
+      forGame(game, store).settle(id, result);
+      try {
+        store?.deviceLedger?.getLedger?.()?.recordExternalSettlement({
+          category: kind,
+          model: config.model,
+          inMatch: true,
+          gameId: game.id,
+          status: result?.status,
+          usage: result?.usage,
+          httpStatus: result?.httpStatus,
+          errorCode: result?.errorCode,
+        });
+      } catch (_) {}
+    },
   };
 }
 module.exports = { RequestLedger, RequestLedgerStore, forGame, accountingFor, initial, valid, RECENT_LIMIT, failure };

@@ -810,12 +810,12 @@ async function chatCompletion(cfg, messages, { logger, meta = {}, effort, maxTok
 }
 
 /** 测试连通性（设置页"测试连接"）：要求模型真实返回非空内容才算成功 */
-async function testConnection(cfg, logger, { signal, deadlineAt, scheduler } = {}) {
+async function testConnection(cfg, logger, { signal, deadlineAt, scheduler, accounting = null } = {}) {
   const t0 = Date.now();
   try {
     const out = await chatCompletion({ ...cfg, temperature: 0, retries: 0 },
       [{ role: 'user', content: 'Reply exactly: Connected.' }], { logger, meta: { label: '连接测试' }, stream: false,
-        signal, deadlineAt, scheduler, effort: 'low', maxTokens: 1024, hardCap: 1024, requestBudget: { remaining: 1 } });
+        signal, deadlineAt, scheduler, effort: 'low', maxTokens: 1024, hardCap: 1024, requestBudget: { remaining: 1 }, accounting });
     const reply = (out.content || '').trim();
     if (!reply) {
       return { ok: false, latencyMs: Date.now() - t0, error: '接口返回了空内容：base_url/model/apiKey 很可能配置不对' };
