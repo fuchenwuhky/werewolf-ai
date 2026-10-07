@@ -40,34 +40,33 @@ const causeCn = (c) => CAUSE_CN[c] || c || '出局';
  * 抽取人类座位（seat）的复盘事实。
  * 对局结束后角色已公开，因此这里可以放心使用真实阵营做"事后视角"的判定。
  */
-function reviewFacts(game, seat) {
-  const me = game.player(seat);
-  if (!me) return null;
-  const myTeam = teamOf(game, seat);
-  const events = game.events || [];
-  const scores = computeScores(game);
-  const myRow = scores.rows.find((r) => r.seat === seat) || null;
-
-  // 每天放逐了谁、什么阵营：用死亡台账（放逐不一定有 deaths 事件）
+/**
+ * 提取全场被放逐出局的玩家信息
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @returns {Array<{ day: number, seat: number, name: string, role: string, team: string }>}
+ */
+function _extractExiles(game) {
   const exiles = [];
   for (const p of game.players) {
     if (p.deathCause === 'vote_out' && p.deathDay) {
       exiles.push({ day: p.deathDay, seat: p.seat, name: p.name, role: p.role, team: teamOf(game, p.seat) });
     }
   }
-  const exileOfDay = new Map(exiles.map((e) => [e.day, e]));
-  // 当晚狼刀是否得手（守刀/解药是否生效都靠它判断）
-  const killedByWolfOn = (day) => game.players.some((p) => p.deathCause === 'wolf_kill' && p.deathDay === day);
-  // 当晚狼刀目标（守卫"挡刀"必须同时满足"刀的就是我守的人"且"当晚没人被刀死"）
-  const wolfKillTargetOn = new Map();
-  for (const e of events) {
-    if (e.type === 'wolf_kill' && e.data && e.data.target) wolfKillTargetOn.set(e.day, e.data.target);
-  }
+  return exiles;
+}
 
-  // ---- 我的放逐投票（用公开的 vote_reveal，而不是私密 vote_cast：口径与观众看到的一致）----
-  // 注意 target=0 是"没投票"（弃票 / 落选警长当天不能投 / 已出局）——这本身是有意义的事实，
-  // 不能当噪声丢掉：只报"投了谁"，会把"那一轮我根本没投"这段如实记录漏掉。
+/**
+ * 提取指定座位的公开投票记录
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {number} seat - 座位号
+ * @param {Map<number, object>} exileOfDay - 每日放逐映射
+ * @returns {Array<object>}
+ */
+function _extractPlayerVotes(game, seat, exileOfDay) {
   const votes = [];
+  const events = game.events || [];
   for (const e of events) {
     if (e.type !== 'vote_reveal' || !e.data || !Array.isArray(e.data.votes)) continue;
     const mine = e.data.votes.find((v) => v.seat === seat);
@@ -89,18 +88,39 @@ function reviewFacts(game, seat) {
       exiledWasMyTarget: !!(ex && !abstained && ex.seat === mine.target),
     });
   }
+  return votes;
+}
 
-  // ---- 发言 ----
+/**
+ * 提取指定座位的白天公开发言统计
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {number} seat - 座位号
+ * @returns {{ speeches: number, speechesByDay: Record<number, number> }}
+ */
+function _extractSpeeches(game, seat) {
   const speechesByDay = {};
   let speeches = 0;
-  for (const e of events) {
+  for (const e of game.events || []) {
     if (e.type === 'speech' && e.actor === seat && e.data && e.data.context === 'day') {
       speeches++;
       speechesByDay[e.day] = (speechesByDay[e.day] || 0) + 1;
     }
   }
+  return { speeches, speechesByDay };
+}
 
-  // ---- 我的技能动作（按我的角色取）----
+/**
+ * 提取指定座位的技能动作执行明细
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {number} seat - 座位号
+ * @param {Map<number, number>} wolfKillTargetOn - 每日狼刀目标映射
+ * @param {(day: number) => boolean} killedByWolfOn - 判定指定日狼刀是否得手
+ * @param {string} myTeam - 玩家阵营 ('good' | 'wolf')
+ * @returns {object}
+ */
+function _extractSkillActions(game, seat, wolfKillTargetOn, killedByWolfOn, myTeam) {
   const checks = [];
   const witchActs = [];
   const guards = [];
@@ -108,7 +128,7 @@ function reviewFacts(game, seat) {
   const shots = [];
   const duels = [];
   const explodes = [];
-  for (const e of events) {
+  for (const e of game.events || []) {
     const d = e.data || {};
     if (e.type === 'seer_check' && e.actor === seat && d.target) {
       checks.push({ day: e.day, target: d.target, targetName: nameOf(game, d.target), isWolf: !!d.isWolf, targetRole: (game.player(d.target) || {}).role });
@@ -125,11 +145,9 @@ function reviewFacts(game, seat) {
       });
     } else if (e.type === 'night_guard' && e.actor === seat) {
       const t = d.target || 0;
-      // Legacy outcome marker: matched the attack with no wolf death, not exclusive causal proof of protection.
       const blocked = !!t && wolfKillTargetOn.get(e.day) === t && !killedByWolfOn(e.day);
       guards.push({ day: e.day, target: t || null, targetName: t ? nameOf(game, t) : null, blockedKill: blocked });
     } else if (e.type === 'wolf_kill' && myTeam === 'wolf' && d.target) {
-      // 注意括号：`!!(x) === 'wolf_kill'` 会先算 `!!x` 再和字符串比，恒为 false（曾因此把每次得手都写成"被挡"）
       const victim = game.player(d.target) || {};
       myKills.push({
         day: e.day,
@@ -146,43 +164,66 @@ function reviewFacts(game, seat) {
       explodes.push({ day: e.day, target: d.target || null, targetName: d.target ? nameOf(game, d.target) : null });
     }
   }
+  return { checks, witchActs, guards, myKills, shots, duels, explodes };
+}
 
-  // ---- 警长 ----
+/**
+ * 提取指定座位的警长竞选与当选状态
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {number} seat - 座位号
+ * @returns {{ ran: boolean, elected: boolean, day: number|null }}
+ */
+function _extractSheriffInfo(game, seat) {
   let sheriff = { ran: false, elected: false, day: null };
-  for (const e of events) {
+  for (const e of game.events || []) {
     if (e.type === 'sheriff_run' && e.actor === seat) sheriff = { ...sheriff, ran: !!e.data.run, day: e.day };
     if (e.type === 'sheriff_elected' && e.data && e.data.seat === seat) sheriff = { ...sheriff, elected: true, day: e.day };
   }
+  return sheriff;
+}
 
-  // ---- 事后视角的得与失（给模型做锚点，避免它泛泛而谈）----
-  //
-  // 关键：利弊必须**按我自己所属阵营**判定，不能一律"投中狼=好"。
-  // 对狼人来说，把好人投出去才符合阵营利益；投中队友往往是卖队友（也可能是为藏身份的倒钩），
-  // 这种语义模糊的情形单列到 notes，不硬判成亮点或失误 —— 教练讲错了比不讲更伤信任。
-  const helpsMe = (t) => (t === 'wolf') !== (myTeam === 'wolf'); // 目标是敌方 → 对我有利
+/**
+ * 事后视角的得失评价与高光/失误/说明条目生成
+ *
+ * @param {object} params
+ * @param {Array<object>} params.votes - 投票列表
+ * @param {Array<object>} params.checks - 查验列表
+ * @param {Array<object>} params.witchActs - 女巫行动列表
+ * @param {Array<object>} params.guards - 守卫守护列表
+ * @param {Array<object>} params.myKills - 狼刀列表
+ * @param {Array<object>} params.shots - 猎人开枪列表
+ * @param {Array<object>} params.duels - 骑士决斗列表
+ * @param {Array<object>} params.explodes - 自爆列表
+ * @param {string} params.myTeam - 玩家阵营
+ * @param {number} params.seat - 座位号
+ * @param {import('./game').Game} params.game - 对局实例
+ * @returns {{ highlights: string[], missteps: string[], notes: string[], assessmentEntries: { highlights: object[], missteps: object[], notes: object[] } }}
+ */
+function _evaluateAssessments({ votes, checks, witchActs, guards, myKills, shots, duels, explodes, myTeam, seat, game }) {
+  const helpsMe = (t) => (t === 'wolf') !== (myTeam === 'wolf');
   const iAmWolf = myTeam === 'wolf';
   const allyCn = (t) => (t === 'wolf' ? '狼人' : '好人');
   const missteps = [];
   const highlights = [];
   const notes = [];
-  // Stable facts, not translated prose: all displays share the same faction-aware judgement.
   const assessmentEntries = { highlights: [], missteps: [], notes: [] };
   const buckets = { highlights, missteps, notes };
   const addFact = (bucket, text, code, params) => {
     buckets[bucket].push(text);
     assessmentEntries[bucket].push({ code, ...params });
   };
+
   for (const v of votes) {
     const where = `第${v.day}天${v.stage}投给 ${v.target}号${v.targetName}（${roleName(v.targetRole)}）`;
     if (v.abstained) {
-      // 没投票不是"决策失误"，但要如实写出来（多半是落选警长当天不能投，或已出局）
       addFact('notes', `第${v.day}天${v.stage}：没有投票（弃票、失去投票权或已出局）`, 'vote_abstain', v);
       continue;
     }
     if (v.phase === 'sheriff') {
       const ally = v.targetTeam === myTeam;
       addFact(ally ? 'highlights' : 'missteps', `${where} —— 支持${ally ? '本方' : '敌方'}警长候选人`, ally ? 'sheriff_ally' : 'sheriff_enemy', v);
-      continue; // Electing an ally is not the same action as exiling an ally.
+      continue;
     }
     if (helpsMe(v.targetTeam)) {
       addFact('highlights', iAmWolf ? `${where} —— 投向${allyCn(v.targetTeam)}，符合狼队利益${v.exiledWasMyTarget ? '，且目标当天被放逐' : ''}` : `${where} —— 投中狼人`, 'vote_enemy', v);
@@ -194,12 +235,13 @@ function reviewFacts(game, seat) {
       addFact('missteps', `${where} —— 投到了好人${v.exiledWasMyTarget ? '，且当天被放逐的就是他' : ''}`, 'vote_ally', v);
     }
   }
+
   for (const c of checks) {
     const where = `第${c.day}夜查验 ${c.target}号${c.targetName}（${roleName(c.targetRole)}）`;
-    // 查验不是失误：事前不可能知道结果；只有"没验到狼"这个事实值得说
     if (c.isWolf) addFact('highlights', `${where} —— 验出狼人`, 'check_wolf', c);
     else addFact('notes', `${where} —— 查验结果为非狼，不代表准确身份或最终阵营`, 'check_good', c);
   }
+
   for (const w of witchActs) {
     if (w.antidote && w.savedSeat) {
       const savedTeam = teamOf(game, w.savedSeat);
@@ -215,31 +257,46 @@ function reviewFacts(game, seat) {
       else addFact('missteps', `${where} —— 毒药目标是己方`, 'poison_ally', params);
     }
   }
+
   for (const gd of guards) {
     const where = `第${gd.day}夜守护 ${gd.target}号${gd.targetName}`;
     if (gd.blockedKill) addFact('highlights', `${where} —— 守中刀口且未记录狼刀死亡，不能单独归因于守护`, 'guard_block', gd);
     else if (gd.target) addFact('notes', `${where} —— 未确认挡下狼刀`, 'guard_no_block', gd);
   }
+
   for (const k of myKills) {
     const where = `第${k.day}夜狼队刀 ${k.target}号${k.targetName}（${roleName(k.targetRole)}）`;
     if (k.succeeded) addFact('highlights', `${where} —— 得手`, 'kill_success', k);
     else addFact('notes', `${where} —— 未造成狼刀死亡`, 'kill_no_death', k);
   }
+
   for (const s of shots) {
     const where = `第${s.day}天向 ${s.target}号${s.targetName}（${roleName((game.player(s.target) || {}).role)}）开枪`;
     if (helpsMe(s.targetTeam)) addFact('highlights', `${where} —— 开枪目标是敌方`, 'shot_enemy', s);
     else addFact('missteps', `${where} —— 开枪目标是己方`, 'shot_ally', s);
   }
+
   for (const d of duels) {
     const where = `第${d.day}天决斗 ${d.target}号${d.targetName}（${roleName((game.player(d.target) || {}).role)}）`;
     if (helpsMe(d.targetTeam)) addFact('highlights', `${where} —— 决斗目标是敌方`, 'duel_enemy', d);
     else addFact('missteps', `${where} —— 决斗目标是己方`, 'duel_ally', d);
   }
+
   for (const x of explodes) {
     addFact('notes', `第${x.day}天自爆${x.target ? `并带走 ${x.target}号${x.targetName}` : ''}`, 'self_reveal', x);
   }
 
-  // ---- 全局转折点（与"我"无关也要给，模型才有局势感）----
+  return { highlights, missteps, notes, assessmentEntries };
+}
+
+/**
+ * 提取全局转折点事件（放逐与狼刀死亡）
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {Array<object>} exiles - 放逐列表
+ * @returns {string[]} 按日排序的转折点文字列表
+ */
+function _extractTurningPoints(game, exiles) {
   const turningPoints = [];
   for (const ex of exiles) {
     turningPoints.push(`第${ex.day}天放逐 ${ex.seat}号${ex.name}（${roleName(ex.role)}${ex.team === 'wolf' ? '，狼人' : '，好人'}）`);
@@ -248,8 +305,58 @@ function reviewFacts(game, seat) {
     if (p.deathCause === 'wolf_kill' && p.deathDay) turningPoints.push(`第${p.deathDay}夜 ${p.seat}号${p.name}（${roleName(p.role)}）${causeCn(p.deathCause)}`);
   }
   turningPoints.sort((a, b) => (parseInt(a.slice(1), 10) || 0) - (parseInt(b.slice(1), 10) || 0));
+  return turningPoints;
+}
 
+/**
+ * 抽取人类座位（seat）的复盘事实
+ * 对局结束后角色已公开，因此这里可以放心使用真实阵营做"事后视角"的判定。
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {number} seat - 目标玩家座位号
+ * @returns {object|null} 复盘事实结构体，若座位无效返回 null
+ */
+function reviewFacts(game, seat) {
+  const me = game.player(seat);
+  if (!me) return null;
+  const myTeam = teamOf(game, seat);
+  const events = game.events || [];
+  const scores = computeScores(game);
+  const myRow = scores.rows.find((r) => r.seat === seat) || null;
+
+  // 死亡台账与狼刀目标提取
+  const exiles = _extractExiles(game);
+  const exileOfDay = new Map(exiles.map((e) => [e.day, e]));
+  const killedByWolfOn = (day) => game.players.some((p) => p.deathCause === 'wolf_kill' && p.deathDay === day);
+  const wolfKillTargetOn = new Map();
+  for (const e of events) {
+    if (e.type === 'wolf_kill' && e.data && e.data.target) wolfKillTargetOn.set(e.day, e.data.target);
+  }
+
+  // 投票、发言、技能与警长信息提取
+  const votes = _extractPlayerVotes(game, seat, exileOfDay);
+  const { speeches, speechesByDay } = _extractSpeeches(game, seat);
+  const skills = _extractSkillActions(game, seat, wolfKillTargetOn, killedByWolfOn, myTeam);
+  const sheriff = _extractSheriffInfo(game, seat);
+
+  // 事后视角的得失评估
+  const assessments = _evaluateAssessments({
+    votes,
+    checks: skills.checks,
+    witchActs: skills.witchActs,
+    guards: skills.guards,
+    myKills: skills.myKills,
+    shots: skills.shots,
+    duels: skills.duels,
+    explodes: skills.explodes,
+    myTeam,
+    seat,
+    game,
+  });
+
+  const turningPoints = _extractTurningPoints(game, exiles);
   const death = deathInfo(game, seat);
+
   return {
     gameId: game.id,
     contentLocale: game.contentLocale || 'zh-CN',
@@ -262,8 +369,6 @@ function reviewFacts(game, seat) {
     role: me.role,
     roleName: roleName(me.role),
     team: myTeam,
-    // 整改（审核 P2-9）：teamOf 只返回 good|wolf，「神职」必须用 categoryOf 展示，
-    // 否则神职复盘永远被标成村民阵营
     teamCn: myTeam === 'wolf' ? '狼人阵营' : game.categoryOf(me) === 'god' ? '神职阵营' : '村民阵营',
     won: (game.winner === 'good' || game.winner === 'wolf') && (myTeam === 'wolf') === (game.winner === 'wolf'),
     death,
@@ -274,17 +379,17 @@ function reviewFacts(game, seat) {
     speechesByDay,
     sheriff,
     votes,
-    checks,
-    witchActs,
-    guards,
-    kills: myKills,
-    shots,
-    duels,
-    explodes,
-    missteps,
-    highlights,
-    notes,
-    assessmentEntries,
+    checks: skills.checks,
+    witchActs: skills.witchActs,
+    guards: skills.guards,
+    kills: skills.myKills,
+    shots: skills.shots,
+    duels: skills.duels,
+    explodes: skills.explodes,
+    missteps: assessments.missteps,
+    highlights: assessments.highlights,
+    notes: assessments.notes,
+    assessmentEntries: assessments.assessmentEntries,
     exiles,
     turningPoints: turningPoints.slice(0, 24),
   };

@@ -897,13 +897,19 @@ class Api {
     return null;
   }
 
-  async handle(req, res, pathname, query) {
-    const method = req.method;
-    try {
-      const authRoute = this._authEndpoints(req, res, pathname);
-      if (authRoute !== null) return authRoute;
-      const mgmt = this.auth.isManagement(req);
-      if (pathname === '/api/meta' && method === 'GET') return this.json(res, 200, {
+  /**
+   * 分发系统元数据与配置路由（单一职责：处理 /api/meta 与 /api/config*）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchMetaAndConfig(req, res, pathname, query, method, mgmt) {
+    if (pathname === '/api/meta' && method === 'GET') {
+      return this.json(res, 200, {
         version: productVersion,
         roles: ROLES,
         boards: BOARDS,
@@ -914,509 +920,569 @@ class Api {
         personas: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, tag: p.tag })),
         roleStrategies: STRATEGY_TEMPLATES,
         roleArt: roleArtMap(),
-        // 节奏档位（P2-6）：设置页据此渲染选择器，并如实展示"这一档动了哪些内部参数"
         paces: Object.entries(PACES).map(([id, p]) => ({ id, label: p.label, desc: p.desc, values: p.values })),
       });
+    }
 
-      if (pathname === '/api/config' && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        const c = this.config.get();
-        // 直接下发全部配置项（只摘掉密钥），而不是手工维护一份白名单。
-        // 白名单曾经漏掉 keepAlive：设置页把它读成 undefined → 复选框永远显示"已勾选"，
-        // 用户取消勾选后再改别的设置保存，就会把 keepAlive 静默改回 true。
-        // 从 DEFAULT_CONFIG 派生后，新增配置项不会再出现"只能写、读不回来"。
-        const cfg = { ...c };
-        delete cfg.apiKey;
-        // 多出来的 Key（apiKeys）同样是密钥：只回"有几把"，绝不回内容。
-        // 不回数量也不行 —— 前端就无从判断"留空"到底是"不修改"还是"清空"。
-        delete cfg.apiKeys;
-        delete cfg.keyBinding; // Internal credential digest is not a UI field.
-        return this.json(res, 200, {
-          ...cfg,
-          keyBindingValid: this.keyBindingValid(),
-          connectionStatus: this.modelConnection.sync(c),
-          // 档位是**派生**的：按当前参数反查属于哪一档，都不匹配则 'custom'（前端显示"自定义"，不谎报）
-          pace: detectPace(c),
-          apiKeyMasked: maskKey(c.apiKey), hasKey: !!c.apiKey,
-          extraKeys: (c.apiKeys || []).length,
-          channels: resolveChannels(c),
-          // 调度器**实时**状态：每把 Key 当前被允许几条泳道（自适应学到/探测到的结果）。
-          // 这是"实际可用并发数"的唯一可信来源 —— 不要再用 resolveChannels 反推。
-          pool: poolSnapshot(),
-        });
-      }
-      if (pathname === '/api/config' && method === 'PUT') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        const body = await this.readBody(req);
-        delete body.keyBinding; // 审核 P1-2：绑定指纹只由服务端内部写入，永不接受客户端输入
-        delete body.connectionStatus; // Only a server-observed connection test may certify this device.
-        // 审核 P0-1/P1（三轮反例）最终规则：
-        //   · 地址未变 → 同一已确认主机，凭证增删自由重绑（无外带风险）；
-        //   · 地址变更 → 必须重输主 apiKey（非掩码且清洗后仍在）；此时附加 Key 不随迁
-        //     （它们从未被授权用于新地址，随迁 = 旧 Key 外带），清空后按主 Key 单独重绑；
-        //   · 其余一切（掩码占位、清空 extras、两步组合）一律 fail-closed 保持失配。
-        const wasValid = this.keyBindingValid();
-        const baseUrlBefore = this.config.get().baseUrl;
-        const apiKeyBefore = this.config.get().apiKey;
-        const apiKeysBefore = JSON.stringify(this.config.get().apiKeys || []);
-        const saved = this.config.save(body);
-        const after = this.config.get();
-        const urlChanged = after.baseUrl !== baseUrlBefore;
-        const mainKeyResupplied = typeof body.apiKey === 'string' && body.apiKey.trim() !== ''
-          && !body.apiKey.includes('****') && after.apiKey === body.apiKey;
-        const credsChanged = after.apiKey !== apiKeyBefore
-          || JSON.stringify(after.apiKeys || []) !== apiKeysBefore;
-        // 无 Key 配置（纯 Mock 试玩）没有可外带的凭证，地址变更不触发 fail-closed
-        const hasKey = !!this.config.get().apiKey;
-        if (urlChanged && !mainKeyResupplied && hasKey) {
-          // 改地址未重输 Key：fail-closed（须重输主 Key 才能恢复）
-          this.baseUrlNeedsRekey = true;
-        } else if (mainKeyResupplied) {
-          // 显式重输主 Key：为（可能变化了的）地址重新背书。
-          // 换地址时附加 Key 不随迁（旧 extras 从未获准用于新地址，随迁 = 旧 Key 外带）；
-          // 同地址则保留本请求里显式重输的 extras。
-          if (urlChanged && body.apiKeys === undefined) this.config.save({ apiKeys: [] });
-          this.config.save({ keyBinding: keyBindingOf(this.config.get()) });
-          this.baseUrlNeedsRekey = false;
-        } else if (wasValid && credsChanged) {
-          // 同一已确认主机上的凭证增删：自由重绑
-          this.config.save({ keyBinding: keyBindingOf(this.config.get()) });
-          this.baseUrlNeedsRekey = false;
-        } else {
-          // 失配期间的同地址变更：保持失配，须重输主 Key 解锁
-          this.baseUrlNeedsRekey = !this.keyBindingValid();
-        }
-        // 通道数变了要对所有在跑的调度器生效：llm.js 每次调用都会校对，这里只记一条日志便于自查
-        const channels = resolveChannels(saved);
-        this.invalidateModelOperations();
-        this.logger.info('api', 'API 配置已更新', {
-          baseUrl: saved.baseUrl, model: saved.model, key: maskKey(saved.apiKey),
-          keys: parseApiKeys(saved).length, channels,
-        });
-        return this.json(res, 200, {
-          ok: true, apiKeyMasked: maskKey(saved.apiKey), hasKey: !!saved.apiKey,
-          keyBindingValid: this.keyBindingValid(),
-          connectionStatus: this.modelConnection.sync(this.config.get()),
-          extraKeys: (saved.apiKeys || []).length,
-          channels,
-          pool: poolSnapshot(),
-        });
-      }
-      if (pathname === '/api/config/test' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (!this._rateAllow(req, 'cfgtest', 6)) return this.json(res, 429, { error: '测试过于频繁，请稍后再试' });
-        const c = structuredClone(this.config.get());
-        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再测试（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
-        if (!c.apiKey) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
-        return await this.runModelOperation(req, res, 'test', c, async operation => {
-          const attempt = this.modelConnection.begin(c);
-          const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
-            category: 'test',
-            model: c.model,
-            inMatch: false,
-          });
-          const r = await testConnection(this.aiConfig(c), this.logger, { signal: operation.signal, accounting: devAcc });
-          operation.check();
-          if (['MODEL_TEST_OUTPUT_LIMIT', 'MODEL_CONTEXT_BUDGET'].includes(r.errorCode)) return this.json(res, 422, { ...r, connectionStatus: this.modelConnection.snapshot() });
-          const connectionStatus = this.modelConnection.complete(attempt, this.config.get(), r);
-          if (!connectionStatus) return this.json(res, 409, { ok: false, errorCode: 'CONFIG_VERIFICATION_STALE' });
-          return this.json(res, r.ok ? 200 : 502, { ...r, connectionStatus });
-        });
-      }
-      /**
-       * 探测每把 Key 的**实际**并发额度，并直接写进调度器。
-       * 为什么需要：自适应（撞限流砍半、有人排队就加档）最终会收敛，但收敛要赔上几次 429；
-       * 主动探一次能直接把起始值放对。代价是每档 n 个 max_tokens=8 的极短请求 —— 必须由用户点击触发。
-       */
-      if (pathname === '/api/config/probe' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (!this._rateAllow(req, 'probe', 3)) return this.json(res, 429, { error: '探测过于频繁，请稍后再试' });
-        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再探测（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
-        const body = await this.readBody(req);
-        const c = structuredClone(this.config.get());
-        if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, errorCode: 'MODEL_BINDING_INVALID' });
-        const keys = parseApiKeys(c);
-        if (!keys.length) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
-        const max = Math.max(1, Math.min(Math.floor(Number(body && body.max)) || 4, 8));
-        this.logger.warn('api', `开始探测并发额度（最多 ${max} 档 × ${keys.length} 把 Key 的极短请求）`);
-        return await this.runModelOperation(req, res, 'probe', c, async operation => {
-          const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
-            category: 'probe',
-            model: c.modelFast || c.model,
-            inMatch: false,
-          });
-          const results = await probeKeys(c, { max, keys, signal: operation.signal, accounting: devAcc });
-          operation.check();
-          if (results.some(r => !r.results.some(round => round.ok))) return this.json(res, 502, { ok: false, errorCode: 'MODEL_PROBE_FAILED' });
-          // Synchronize slots only after all keys have usable, current evidence.
-          defaultScheduler.setPool({ keys: keys.length, maxPerKey: c.maxChannelsPerKey, adaptive: c.adaptiveConcurrency !== false });
-          for (const r of results) defaultScheduler.setKeyLimit(r.index, r.limit, 'probe');
-          const snap = poolSnapshot();
-          this.logger.info('api', `探测完成：每把 Key 的并发额度 ${results.map((r) => r.limit).join('/')} → 当前容量 ${snap.channels}`);
-          return this.json(res, 200, {
-            ok: true, max,
-            results: results.map((r) => ({ index: r.index, key: r.key, limit: r.limit, reason: r.reason })),
-            pool: snap,
-          });
-        });
-      }
+    if (pathname === '/api/config' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      const c = this.config.get();
+      const cfg = { ...c };
+      delete cfg.apiKey;
+      delete cfg.apiKeys;
+      delete cfg.keyBinding;
+      return this.json(res, 200, {
+        ...cfg,
+        keyBindingValid: this.keyBindingValid(),
+        connectionStatus: this.modelConnection.sync(c),
+        pace: detectPace(c),
+        apiKeyMasked: maskKey(c.apiKey), hasKey: !!c.apiKey,
+        extraKeys: (c.apiKeys || []).length,
+        channels: resolveChannels(c),
+        pool: poolSnapshot(),
+      });
+    }
 
-      if (pathname === '/api/device/usage' && method === 'GET') {
-        const snap = this.deviceLedger.getLedger().snapshot();
-        const cfg = this.config.get();
-        const cost = calculateModelCost({
-          model: cfg.model,
-          baseUrl: cfg.baseUrl,
-          reported: snap.reported,
-          estimated: snap.estimated,
-          unknownUsageRequests: snap.unknownUsageRequests,
-        });
-        return this.json(res, 200, {
-          ok: true,
-          ...snap,
-          cost,
-          categories: DEVICE_LEDGER_CATEGORIES,
-        });
+    if (pathname === '/api/config' && method === 'PUT') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      const body = await this.readBody(req);
+      delete body.keyBinding;
+      delete body.connectionStatus;
+      const wasValid = this.keyBindingValid();
+      const baseUrlBefore = this.config.get().baseUrl;
+      const apiKeyBefore = this.config.get().apiKey;
+      const apiKeysBefore = JSON.stringify(this.config.get().apiKeys || []);
+      const saved = this.config.save(body);
+      const after = this.config.get();
+      const urlChanged = after.baseUrl !== baseUrlBefore;
+      const mainKeyResupplied = typeof body.apiKey === 'string' && body.apiKey.trim() !== ''
+        && !body.apiKey.includes('****') && after.apiKey === body.apiKey;
+      const credsChanged = after.apiKey !== apiKeyBefore
+        || JSON.stringify(after.apiKeys || []) !== apiKeysBefore;
+      const hasKey = !!this.config.get().apiKey;
+      if (urlChanged && !mainKeyResupplied && hasKey) {
+        this.baseUrlNeedsRekey = true;
+      } else if (mainKeyResupplied) {
+        if (urlChanged && body.apiKeys === undefined) this.config.save({ apiKeys: [] });
+        this.config.save({ keyBinding: keyBindingOf(this.config.get()) });
+        this.baseUrlNeedsRekey = false;
+      } else if (wasValid && credsChanged) {
+        this.config.save({ keyBinding: keyBindingOf(this.config.get()) });
+        this.baseUrlNeedsRekey = false;
+      } else {
+        this.baseUrlNeedsRekey = !this.keyBindingValid();
       }
-      if (pathname === '/api/device/usage/reset' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        this.deviceLedger.getLedger().reset();
+      const channels = resolveChannels(saved);
+      this.invalidateModelOperations();
+      this.logger.info('api', 'API 配置已更新', {
+        baseUrl: saved.baseUrl, model: saved.model, key: maskKey(saved.apiKey),
+        keys: parseApiKeys(saved).length, channels,
+      });
+      return this.json(res, 200, {
+        ok: true, apiKeyMasked: maskKey(saved.apiKey), hasKey: !!saved.apiKey,
+        keyBindingValid: this.keyBindingValid(),
+        connectionStatus: this.modelConnection.sync(this.config.get()),
+        extraKeys: (saved.apiKeys || []).length,
+        channels,
+        pool: poolSnapshot(),
+      });
+    }
+
+    if (pathname === '/api/config/test' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (!this._rateAllow(req, 'cfgtest', 6)) return this.json(res, 429, { error: '测试过于频繁，请稍后再试' });
+      const c = structuredClone(this.config.get());
+      if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再测试（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
+      if (!c.apiKey) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
+      return await this.runModelOperation(req, res, 'test', c, async operation => {
+        const attempt = this.modelConnection.begin(c);
+        const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+          category: 'test',
+          model: c.model,
+          inMatch: false,
+        });
+        const r = await testConnection(this.aiConfig(c), this.logger, { signal: operation.signal, accounting: devAcc });
+        operation.check();
+        if (['MODEL_TEST_OUTPUT_LIMIT', 'MODEL_CONTEXT_BUDGET'].includes(r.errorCode)) return this.json(res, 422, { ...r, connectionStatus: this.modelConnection.snapshot() });
+        const connectionStatus = this.modelConnection.complete(attempt, this.config.get(), r);
+        if (!connectionStatus) return this.json(res, 409, { ok: false, errorCode: 'CONFIG_VERIFICATION_STALE' });
+        return this.json(res, r.ok ? 200 : 502, { ...r, connectionStatus });
+      });
+    }
+
+    if (pathname === '/api/config/probe' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (!this._rateAllow(req, 'probe', 3)) return this.json(res, 429, { error: '探测过于频繁，请稍后再试' });
+      if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, error: '接口地址已变更：请重新输入 API Key 再探测（防止密钥被发往未确认的地址）', errorCode: 'MODEL_BINDING_INVALID' });
+      const body = await this.readBody(req);
+      const c = structuredClone(this.config.get());
+      if (!this.keyBindingValid()) return this.json(res, 400, { ok: false, errorCode: 'MODEL_BINDING_INVALID' });
+      const keys = parseApiKeys(c);
+      if (!keys.length) return this.json(res, 400, { ok: false, error: '请先填写 API Key', errorCode: 'MODEL_KEY_REQUIRED' });
+      const max = Math.max(1, Math.min(Math.floor(Number(body && body.max)) || 4, 8));
+      this.logger.warn('api', `开始探测并发额度（最多 ${max} 档 × ${keys.length} 把 Key 的极短请求）`);
+      return await this.runModelOperation(req, res, 'probe', c, async operation => {
+        const devAcc = accountingForDevice(this.deviceLedger.getLedger(), {
+          category: 'probe',
+          model: c.modelFast || c.model,
+          inMatch: false,
+        });
+        const results = await probeKeys(c, { max, keys, signal: operation.signal, accounting: devAcc });
+        operation.check();
+        if (results.some(r => !r.results.some(round => round.ok))) return this.json(res, 502, { ok: false, errorCode: 'MODEL_PROBE_FAILED' });
+        defaultScheduler.setPool({ keys: keys.length, maxPerKey: c.maxChannelsPerKey, adaptive: c.adaptiveConcurrency !== false });
+        for (const r of results) defaultScheduler.setKeyLimit(r.index, r.limit, 'probe');
+        const snap = poolSnapshot();
+        this.logger.info('api', `探测完成：每把 Key 的并发额度 ${results.map((r) => r.limit).join('/')} → 当前容量 ${snap.channels}`);
+        return this.json(res, 200, {
+          ok: true, max,
+          results: results.map((r) => ({ index: r.index, key: r.key, limit: r.limit, reason: r.reason })),
+          pool: snap,
+        });
+      });
+    }
+
+    return null;
+  }
+
+  /**
+   * 分发设备用量相关路由（单一职责：处理 /api/device/*）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchDeviceRoutes(req, res, pathname, query, method, mgmt) {
+    if (pathname === '/api/device/usage' && method === 'GET') {
+      const snap = this.deviceLedger.getLedger().snapshot();
+      const cfg = this.config.get();
+      const cost = calculateModelCost({
+        model: cfg.model,
+        baseUrl: cfg.baseUrl,
+        reported: snap.reported,
+        estimated: snap.estimated,
+        unknownUsageRequests: snap.unknownUsageRequests,
+      });
+      return this.json(res, 200, {
+        ok: true,
+        ...snap,
+        cost,
+        categories: DEVICE_LEDGER_CATEGORIES,
+      });
+    }
+    if (pathname === '/api/device/usage/reset' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      this.deviceLedger.getLedger().reset();
+      return this.json(res, 200, { ok: true });
+    }
+    return null;
+  }
+
+  /**
+   * 分发建局请求查询与全局存档列表（单一职责：处理 /api/game-creations/* 与 /api/games 根路由及统计）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchCreationAndSaves(req, res, pathname, query, method, mgmt) {
+    const creationMatch = pathname.match(/^\/api\/game-creations\/([^/]+)$/);
+    if (creationMatch && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return await this.creationStatus(res, query.get('profileId'), creationMatch[1]);
+    }
+    if (pathname === '/api/games' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (!this._rateAllow(req, 'create', 10)) return this.json(res, 429, { error: '创建过于频繁，请稍后再试' });
+      return await this.createGame(res, await this.readBody(req));
+    }
+    if (pathname === '/api/games' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return this.listSaves(res);
+    }
+    if (pathname === '/api/stats' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return this.stats(res);
+    }
+    return null;
+  }
+
+  /**
+   * 分发玩家档案、头像、导入导出与档案专属对局历史路由（单一职责：处理 /api/profiles* 与 /api/import/recoveries*）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchProfileRoutes(req, res, pathname, query, method, mgmt) {
+    if (pathname === '/api/profiles' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return this.json(res, 200, { profiles: this.profiles.list({ includeArchived: true }), defaultProfileId: this.defaultProfileId });
+    }
+    if (pathname === '/api/profiles' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (!this._rateAllow(req, 'profcreate', 10)) return this.json(res, 429, { error: '创建过于频繁，请稍后再试' });
+      const prof = await this.profiles.create(await this.readBody(req));
+      return this.json(res, 200, { profile: prof });
+    }
+
+    if (pathname === '/api/profiles/trash' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return this.json(res, 200, { items: this.profiles.listTrash(), defaultProfileId: this.defaultProfileId });
+    }
+
+    const trashRestoreMatch = pathname.match(/^\/api\/profiles\/trash\/(.+)\/restore$/);
+    if (trashRestoreMatch && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (!this._rateAllow(req, 'profrestore', 10)) return this.json(res, 429, { error: '恢复过于频繁，请稍后再试' });
+      return this.restoreProfile(res, trashRestoreMatch[1]);
+    }
+
+    if (pathname === '/api/profiles/import/preview' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      try {
+        const body = await this.readBody(req, transfer.MAX_BYTES);
+        const pkg = transfer.validateImportPackage(body.package);
+        return this.json(res, 200, { ok: true, preview: transfer.previewImport(pkg) });
+      } catch (e) {
+        return this.json(res, this.statusOf(e, 400), { error: e.message });
+      }
+    }
+
+    if (pathname === '/api/import/recoveries' && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      let files = [];
+      try { files = fs.readdirSync(this.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json')); } catch (_) {}
+      const items = [];
+      for (const name of files) {
+        try {
+          const rec = JSON.parse(fs.readFileSync(path.join(this.saveDir, name), 'utf8'));
+          items.push({ file: name, profileId: rec.profileId || null, residue: rec.residue || [], error: String(rec.error || '').slice(0, 120), createdAt: rec.createdAt || null });
+        } catch (_) { items.push({ file: name, reason: 'corrupt' }); }
+      }
+      return this.json(res, 200, { items });
+    }
+
+    if (pathname === '/api/import/recoveries/retry' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      const r = await this._retryImportRecoveries();
+      return this.json(res, 200, { cleaned: r.cleaned, remaining: r.kept.length, kept: r.kept });
+    }
+
+    if (pathname === '/api/profiles/import' && method === 'POST') {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      const body = await this.readBody(req, transfer.MAX_BYTES);
+      const out = await this.importApplyRes(body.package);
+      if (out.status === 200) {
+        const clean = { ok: true, imported: out.body.imported || 0, profileId: out.body.profileId, gameMap: out.body.gameMap, importedNotes: out.body.importedNotes || 0 };
+        if (Array.isArray(out.body.pendingRecoveries)) clean.pendingRecoveries = out.body.pendingRecoveries;
+        return this.json(res, 200, clean);
+      }
+      return this.json(res, out.status, out.body);
+    }
+
+    const privateHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/private(?:\/(access)|\/translations\/([1-9][0-9]{0,15})(\/preview)?)?$/);
+    if (privateHistoryMatch) {
+      if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+      const [, pid, gid, access, seq, preview] = privateHistoryMatch;
+      if (access && method === 'POST') return this.profilePrivateHistoryAccess(res, pid, gid, await this.readBody(req));
+      if (access && method === 'DELETE') {
+        const body = await this.readBody(req); this.historyCapabilities.revoke(body?.token, pid, gid);
         return this.json(res, 200, { ok: true });
       }
+      if (!access && !seq && method === 'GET') return this.profilePrivateHistory(res, pid, gid, query);
+      if (seq && method === 'GET' && !preview) return this.profilePrivateHistoryDisplayGet(res, pid, gid, Number(seq), query.get('token'));
+      if (seq && (method === 'PUT' && !preview || method === 'POST' && preview)) {
+        return this.profilePrivateHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview);
+      }
+      return this.json(res, 405, { error: 'Method not allowed' });
+    }
 
-      const gameMatch = pathname.match(/^\/api\/games\/([^/]+)(\/.*)?$/);
-      const creationMatch = pathname.match(/^\/api\/game-creations\/([^/]+)$/);
-      if (creationMatch && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return await this.creationStatus(res, query.get('profileId'), creationMatch[1]);
+    const historyDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/translations\/([1-9][0-9]{0,15})(\/preview)?$/);
+    if (historyDisplayMatch) {
+      if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+      const [, pid, gid, seq, preview] = historyDisplayMatch;
+      const allowLive = query.get('live') === '1';
+      if (method === 'GET' && !preview) return this.profileHistoryDisplayGet(res, pid, gid, Number(seq), allowLive);
+      if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
+        return this.profileHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview, allowLive);
       }
-      if (pathname === '/api/games' && method === 'POST') {
+      return this.json(res, 405, { error: 'Method not allowed' });
+    }
+
+    const profileReviewMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review$/);
+    const reviewDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/display(\/preview)?$/);
+    if (reviewDisplayMatch) {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      const [, pid, gid, preview] = reviewDisplayMatch;
+      if (method === 'GET' && !preview) return this.profileReviewDisplay(req, res, pid, gid, null, false);
+      if (method === 'PUT' && !preview || method === 'POST' && preview) return this.profileReviewDisplay(req, res, pid, gid, await this.readBody(req), !!preview);
+      return this.json(res, 405, { error: 'Method not allowed' });
+    }
+    if (profileReviewMatch) {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (method !== 'GET') return this.json(res, 405, { error: 'Method not allowed' });
+      return this.profileGameReview(res, profileReviewMatch[1], profileReviewMatch[2]);
+    }
+    const profileReviewRetry = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/retry$/);
+    if (profileReviewRetry) {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
+      return this.profileRetryReview(res, profileReviewRetry[1], profileReviewRetry[2], await this.readBody(req));
+    }
+    const profileReviewSave = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/save$/);
+    if (profileReviewSave) {
+      if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+      if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
+      return this.profileSaveReview(res, profileReviewSave[1], profileReviewSave[2]);
+    }
+
+    const profileHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history$/);
+    if (profileHistoryMatch && method === 'GET') {
+      if (!mgmt) return this._denyManagement(res);
+      return this.profileGameHistory(res, profileHistoryMatch[1], profileHistoryMatch[2], query);
+    }
+
+    const profileMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})(\/([a-z]+))?$/);
+    if (profileMatch) {
+      const pid = profileMatch[1];
+      const psub = profileMatch[3] || '';
+      if (method === 'PATCH') {
         if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (!this._rateAllow(req, 'create', 10)) return this.json(res, 429, { error: '创建过于频繁，请稍后再试' });
-        return await this.createGame(res, await this.readBody(req));
+        return this.updateProfile(res, pid, await this.readBody(req));
       }
-      if (pathname === '/api/games' && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return this.listSaves(res);
-      }
-      if (pathname === '/api/stats' && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return this.stats(res);
-      }
-      // ---------- 本机玩家档案（方案 §3.6）----------
-      if (pathname === '/api/profiles' && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return this.json(res, 200, { profiles: this.profiles.list({ includeArchived: true }), defaultProfileId: this.defaultProfileId });
-      }
-      if (pathname === '/api/profiles' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (!this._rateAllow(req, 'profcreate', 10)) return this.json(res, 429, { error: '创建过于频繁，请稍后再试' });
-        const prof = await this.profiles.create(await this.readBody(req));
-        return this.json(res, 200, { profile: prof });
-      }
-      // ---------- 回收区 / 恢复（验收 P2：「归档代替删除」的恢复入口）----------
-      // ⚠ 顺序关键：这两条必须排在**任何** /api/profiles/<id> 形态的兜底路由之前。
-      // `trash` 不是 UUID，一旦被后面的 profileMatch（/^\/api\/profiles\/([0-9a-fA-F-]{36})…/）
-      // 或别的兜底吃掉，恢复能力就再次只存在于注释里 —— 这是本次修复的核心顺序约束。
-      if (pathname === '/api/profiles/trash' && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return this.json(res, 200, { items: this.profiles.listTrash(), defaultProfileId: this.defaultProfileId });
-      }
-      // archiveId 段在这里故意放宽到"任意字符"（含 /），再由 restoreProfile 用与 store 完全相同的
-      // 白名单收敛成 400：真实请求入口会先 decodeURIComponent（%2f→/、%2e%2e→..），路径穿越串
-      // 真正到达 api.handle 时是已解码形态；若在正则里就匹配不上，非法 id 会以 404 混过去而不是 400。
-      const trashRestoreMatch = pathname.match(/^\/api\/profiles\/trash\/(.+)\/restore$/);
-      if (trashRestoreMatch && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (!this._rateAllow(req, 'profrestore', 10)) return this.json(res, 429, { error: '恢复过于频繁，请稍后再试' });
-        return this.restoreProfile(res, trashRestoreMatch[1]);
-      }
-      if (pathname === '/api/profiles/import/preview' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        try {
-          const body = await this.readBody(req, transfer.MAX_BYTES); // 预览与导入同上限：先预览后导入不该在体积上双重标准
-          const pkg = transfer.validateImportPackage(body.package);
-          return this.json(res, 200, { ok: true, preview: transfer.previewImport(pkg) });
-        } catch (e) {
-          return this.json(res, this.statusOf(e, 400), { error: e.message });
-        }
-      }
-      if (pathname === '/api/import/recoveries' && method === 'GET') {
-        // AC-08：设备与数据——待清理恢复记录的可见入口（只返回相对名与原因，不含绝对路径）
-        if (!mgmt) return this._denyManagement(res);
-        let files = [];
-        try { files = fs.readdirSync(this.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json')); } catch (_) {}
-        const items = [];
-        for (const name of files) {
-          try {
-            const rec = JSON.parse(fs.readFileSync(path.join(this.saveDir, name), 'utf8'));
-            items.push({ file: name, profileId: rec.profileId || null, residue: rec.residue || [], error: String(rec.error || '').slice(0, 120), createdAt: rec.createdAt || null });
-          } catch (_) { items.push({ file: name, reason: 'corrupt' }); }
-        }
-        return this.json(res, 200, { items });
-      }
-      if (pathname === '/api/import/recoveries/retry' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        const r = await this._retryImportRecoveries();
-        return this.json(res, 200, { cleaned: r.cleaned, remaining: r.kept.length, kept: r.kept });
-      }
-      if (pathname === '/api/profiles/import' && method === 'POST') {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        const body = await this.readBody(req, transfer.MAX_BYTES); // 20MiB：与导出包上限一致（§3.5）
-        // 唯一实现：与内部 importApplyRes 共用，避免双份逻辑漂移（笔记/偏好只随这里落地）
-        const out = await this.importApplyRes(body.package);
-        if (out.status === 200) {
-          // AC-08：成功也必须透传恢复状态白名单字段——损坏/未清完的记录不能在 HTTP 重拼时被丢掉
-          // NEW-08：`imported` 由 importApplyRes **核实落盘之后**给出；这里绝不回退到
-          // `Object.keys(gameMap).length` —— 那正是"用预先生成的映射键数冒充成功数"的旧缺陷。
-          const clean = { ok: true, imported: out.body.imported || 0, profileId: out.body.profileId, gameMap: out.body.gameMap, importedNotes: out.body.importedNotes || 0 };
-          if (Array.isArray(out.body.pendingRecoveries)) clean.pendingRecoveries = out.body.pendingRecoveries;
-          return this.json(res, 200, clean);
-        }
-        return this.json(res, out.status, out.body);
-      }
-      // M2-b §6：档案对局只读历史（仅已结束局，按事件游标分页）。
-      // ⚠ 顺序：必须排在下面 profileMatch 的「任意 DELETE = 移入回收站」之前 —— history 是 GET，
-      // 不被那条吃到；真正的理由是同一类顺序陷阱（长路由被短兜底吃掉）：profileMatch 只允许
-      // id 后面跟**一个**小写字母段，/games/<gameId>/history 不是它的形状，所以这条正则必须独立存在，
-      // 否则整条路由会静默落到 404「not found」。
-      const privateHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/private(?:\/(access)|\/translations\/([1-9][0-9]{0,15})(\/preview)?)?$/);
-      if (privateHistoryMatch) {
-        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
-        const [, pid, gid, access, seq, preview] = privateHistoryMatch;
-        if (access && method === 'POST') return this.profilePrivateHistoryAccess(res, pid, gid, await this.readBody(req));
-        if (access && method === 'DELETE') {
-          const body = await this.readBody(req); this.historyCapabilities.revoke(body?.token, pid, gid);
-          return this.json(res, 200, { ok: true });
-        }
-        if (!access && !seq && method === 'GET') return this.profilePrivateHistory(res, pid, gid, query);
-        if (seq && method === 'GET' && !preview) return this.profilePrivateHistoryDisplayGet(res, pid, gid, Number(seq), query.get('token'));
-        if (seq && (method === 'PUT' && !preview || method === 'POST' && preview)) {
-          return this.profilePrivateHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview);
-        }
-        return this.json(res, 405, { error: 'Method not allowed' });
-      }
-      const historyDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history\/translations\/([1-9][0-9]{0,15})(\/preview)?$/);
-      if (historyDisplayMatch) {
-        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
-        const [, pid, gid, seq, preview] = historyDisplayMatch;
-        const allowLive = query.get('live') === '1';
-        if (method === 'GET' && !preview) return this.profileHistoryDisplayGet(res, pid, gid, Number(seq), allowLive);
-        if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
-          return this.profileHistoryDisplayWrite(req, res, pid, gid, Number(seq), await this.readBody(req), !!preview, allowLive);
-        }
-        return this.json(res, 405, { error: 'Method not allowed' });
-      }
-      const profileReviewMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review$/);
-      const reviewDisplayMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/display(\/preview)?$/);
-      if (reviewDisplayMatch) {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        const [, pid, gid, preview] = reviewDisplayMatch;
-        if (method === 'GET' && !preview) return this.profileReviewDisplay(req, res, pid, gid, null, false);
-        if (method === 'PUT' && !preview || method === 'POST' && preview) return this.profileReviewDisplay(req, res, pid, gid, await this.readBody(req), !!preview);
-        return this.json(res, 405, { error: 'Method not allowed' });
-      }
-      if (profileReviewMatch) {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (method !== 'GET') return this.json(res, 405, { error: 'Method not allowed' });
-        return this.profileGameReview(res, profileReviewMatch[1], profileReviewMatch[2]);
-      }
-      const profileReviewRetry = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/retry$/);
-      if (profileReviewRetry) {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
-        return this.profileRetryReview(res, profileReviewRetry[1], profileReviewRetry[2], await this.readBody(req));
-      }
-      const profileReviewSave = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/review\/save$/);
-      if (profileReviewSave) {
-        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-        if (method !== 'POST') return this.json(res, 405, { error: 'Method not allowed' });
-        return this.profileSaveReview(res, profileReviewSave[1], profileReviewSave[2]);
-      }
-      const batchTranslationMatch = pathname.match(/^\/api\/translations\/batch(?:\/([a-zA-Z0-9_-]+)(?:\/(cancel))?)?$/);
-      if (batchTranslationMatch) {
-        if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
-        const [, jobId, cancel] = batchTranslationMatch;
-        if (!jobId && method === 'POST') {
-          return this.handleBatchTranslationStart(req, res, await this.readBody(req));
-        }
-        if (jobId && cancel && method === 'POST') {
-          const ok = this.batchTranslation.cancel(jobId);
-          return this.json(res, 200, { ok, jobId, cancelled: ok });
-        }
-        if (jobId && !cancel && method === 'GET') {
-          const job = this.batchTranslation.getJob(jobId);
-          if (!job) return this.json(res, 404, { error: 'Job not found' });
-          return this.json(res, 200, { ok: true, job });
-        }
-        return this.json(res, 405, { error: 'Method not allowed' });
-      }
-      const profileHistoryMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})\/games\/([^/]+)\/history$/);
-      if (profileHistoryMatch && method === 'GET') {
-        if (!mgmt) return this._denyManagement(res);
-        return this.profileGameHistory(res, profileHistoryMatch[1], profileHistoryMatch[2], query);
-      }
-      const profileMatch = pathname.match(/^\/api\/profiles\/([0-9a-fA-F-]{36})(\/([a-z]+))?$/);
-      if (profileMatch) {
-        const pid = profileMatch[1];
-        const psub = profileMatch[3] || '';
-        if (method === 'PATCH') {
-          if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-          return this.updateProfile(res, pid, await this.readBody(req));
-        }
-        // M1 §4.3 自定义头像三接口。⚠ 必须排在下面「任意 DELETE = 移入回收站」之前，
-        // 否则 DELETE /api/profiles/<id>/avatar 会被当成"删除整个档案"吃掉（与回收站路由同一类顺序陷阱）。
-        if (psub === 'avatar') {
-          if (method === 'GET') {
-            if (!mgmt) return this._denyManagement(res);
-            return this.getProfileAvatar(req, res, pid, query);
-          }
-          if (method === 'PUT' || method === 'DELETE') {
-            if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-            if (!this._rateAllow(req, 'profavatar', 20)) return this.json(res, 429, { error: '头像操作过于频繁，请稍后再试' });
-            return method === 'PUT'
-              ? this.putProfileAvatar(res, req, pid)
-              : this.deleteProfileAvatar(res, req, pid);
-          }
-        }
-        if (method === 'DELETE') {
-          if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-          return this.trashProfile(res, pid);
-        }
-        if (psub === 'stats' && method === 'GET') {
+      if (psub === 'avatar') {
+        if (method === 'GET') {
           if (!mgmt) return this._denyManagement(res);
-          return this.profileStats(res, pid);
+          return this.getProfileAvatar(req, res, pid, query);
         }
-        // M2-b §6：记录真实最近使用（客户端在档案列表里"选用"这份档案时调用）。
-        // 授权门（管理会话 + Origin 可信）排在**存在性之前** —— 与 NEW-16 同一条纪律：
-        // 未配对调用者对"存在"与"不存在"的档案必须拿到逐字相同的 401，否则状态码差异
-        // 本身就成了"这个 id 是不是真档案"的探针。
-        if (psub === 'touch' && method === 'POST') {
+        if (method === 'PUT' || method === 'DELETE') {
           if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-          if (!this._rateAllow(req, 'proftouch', 60)) return this.json(res, 429, { error: '操作过于频繁，请稍后再试' });
-          return this.touchProfile(res, pid);
-        }
-        void pid;
-        if (psub === 'games' && method === 'GET') {
-          if (!mgmt) return this._denyManagement(res);
-          return this.profileGames(res, pid, query);
-        }
-        if (psub === 'export' && method === 'GET') {
-          if (!mgmt) return this._denyManagement(res);
-          return this.profileExport(res, pid);
+          if (!this._rateAllow(req, 'profavatar', 20)) return this.json(res, 429, { error: '头像操作过于频繁，请稍后再试' });
+          return method === 'PUT'
+            ? this.putProfileAvatar(res, req, pid)
+            : this.deleteProfileAvatar(res, req, pid);
         }
       }
-      if (gameMatch) {
-        const id = gameMatch[1];
-        const sub = gameMatch[2] || '';
-        // 恢复前的只读会话摘要：磁盘局也可读取，不能借此把对局提前放回运行内存。
-        if ((sub === '/session' || sub === '/tokens') && method === 'GET') {
-          const live = this.games.get(id);
-          const doc = live || this.loadSaveDoc(id);
-          const token = query.get('token');
-          const tokenValid = !!doc && !!doc.game && !!token && !!doc.tokens
-            && (token === doc.tokens.player || token === doc.tokens.god);
-          // NEW-16：**授权先于存在性**。非管理会话先过门，再谈"这一局在不在"：
-          //   · /tokens 只认管理会话 ⇒ 未配对一律 401（与"局存在"时同一条响应）；
-          //   · /session 只认管理会话或本局令牌 ⇒ 其余一律 403「token 无效」。
-          // 于是"不存在的局"与"存在但令牌不对"给同一状态码 + 同一报文
-          //（老实现是 404「对局不存在」 vs 403/401 —— 差异即"这个 id 是不是真对局"）。
-          if (sub === '/tokens') {
-            if (!mgmt) return this._denyManagement(res);
-          } else if (!mgmt && !tokenValid) {
-            return this.json(res, 403, { error: 'token 无效' });
-          }
-          // 到这里的只有管理会话（或已持令牌的合法调用者），404 语义保持不变
-          if (!doc || !doc.game) return this.json(res, 404, { error: '对局不存在' });
-          if (sub === '/tokens') return this.json(res, 200, doc.tokens || {});
-          const gm = doc.game;
-          const human = (gm.players || []).find((p) => p.isHuman);
-          return this.json(res, 200, { gameId: id, tokenValid, inMemory: !!live, started: !!gm.started, finished: !!gm.finished,
-            resumable: !gm.finished && (!gm.started || !!doc.anchor),
-            ownerProfileId: doc.ownerProfileId || null, ownerNickname: doc.ownerNicknameSnapshot || null,
-            ownerEnglishName: this.ownerEnglishName(doc),
-            mock: !!doc.mock, day: gm.day, phase: gm.phase, paused: gm.paused || null, contentLocale: normalizeLocale(gm.contentLocale, 'zh-CN'),
-            me: human ? { seat: human.seat } : null });
-        }
-        // 断点恢复：① 内存中因配额/套餐暂停的对局 → 从内存锚点续跑
-        //           ② 服务重启后已不在内存的对局 → 从存档锚点续跑
-        if (sub === '/resume' && method === 'POST') {
-          const body = await this.readBody(req);
-          const live = this.games.get(id);
-          if (live) {
-            // NEW-11：授权先于状态。旧顺序把「对局仍在运行中」的 409 排在令牌检查之前
-            // （令牌检查在 resumePaused 里），未授权调用者据此可判定"该局是否还活在内存里"。
-            if (body.token !== live.tokens.player && body.token !== live.tokens.god) {
-              return this.json(res, 403, { error: 'token 无效' });
-            }
-            if (!live.game.paused) return this.json(res, 409, { error: '对局仍在运行中，直接打开即可' });
-            return this.resumePaused(res, live, body);
-          }
-          const doc = this.loadSaveDoc(id);
-          if (!doc || !doc.game) {
-            // NEW-16：非管理会话下"没有这份存档"必须与"有存档但令牌不对"一致
-            //（后者是 resumeGame 的 403「token 无效」）。管理会话语义不变：仍是 404。
-            if (!mgmt) return this.json(res, 403, { error: 'token 无效' });
-            return this.json(res, 404, { error: '存档不存在' });
-          }
-          return this.resumeGame(res, { id, tokens: doc.tokens || {} }, body);
-        }
-        // 未知 id + 非管理会话 ⇒ 用"令牌永不匹配"的替身继续走**同一条子路由**，
-        // 由该路由自己的授权门给出与"存在但令牌不对"完全一致的响应（详见 _ghostGame）。
-        // 管理会话（本机单机应用）的语义不变：不存在仍是 404「对局不存在」。
-        // 注意替身同样覆盖"未知子路由 / 方法不匹配"（会一路落到下面的 404「not found」）——
-        // 老实现里 `/api/games/<存在的 id>/whatever` 是 404「not found」而未知 id 是
-        // 404「对局不存在」，报文不同 ⇒ 也能判出存在性。
-        const entry = this.getGame(id) || (mgmt ? null : this._ghostGame(id));
-        if (!entry) return this.json(res, 404, { error: '对局不存在' });
-        if (sub === '/start' && method === 'POST') return this.startGame(res, entry, await this.readBody(req));
-        if (sub === '/terminate' && method === 'POST') return this.terminateGame(res, entry, await this.readBody(req));
-        if (sub === '/view' && method === 'GET') return this.view(res, entry, query);
-        if (sub === '/stream' && method === 'GET') return this.stream(req, res, entry, query);
-        if (sub === '/action' && method === 'POST') return this.action(res, entry, await this.readBody(req));
-        if (sub === '/review' && method === 'POST') return this.startReview(res, entry, await this.readBody(req));
-        if (sub === '/review' && method === 'GET') return this.getReview(res, entry, query);
-        if (sub === '/review/save' && method === 'POST') return this.retryReviewSave(res, entry, await this.readBody(req));
-        if (sub === '/explode' && method === 'POST') return this.explodeAction(res, entry, await this.readBody(req));
-        if (sub === '/duel' && method === 'POST') return this.duelAction(res, entry, await this.readBody(req));
-        if (sub === '/wolftalk' && method === 'POST') return this.wolfTalk(res, entry, await this.readBody(req));
-        if (sub === '/logs' && method === 'GET') return this.logs(res, entry, query);
-        // 私人标注（方案 NOTE-02）：归属 = 对局 owner 档案；凭对局令牌或管理会话访问
-        if (sub === '/annotations' && method === 'GET') {
-          return this.gameAnnotationsGet(res, entry, query, req);
-        }
-        if (sub === '/annotations' && method === 'PUT') {
-          return this.gameAnnotationsPut(res, entry, req, await this.readBody(req));
-        }
-        if (sub === '/annotations' && method === 'DELETE') {
-          // 撤销/清除单个座位的笔记（FIN-07 缺口收口）：凭对局令牌或管理会话
-          return this.gameAnnotationDelete(res, entry, req, query);
-        }
-        if (sub === '/annotations/translation' && method === 'PUT') {
-          return this.gameNoteTranslationPut(res, entry, req, await this.readBody(req));
-        }
-        if (sub === '/annotations/translation/preview' && method === 'POST') {
-          return this.gameNoteTranslationPreview(res, entry, req, await this.readBody(req));
-        }
-        const privateDisplayMatch = sub.match(/^\/private-displays\/([1-9][0-9]{0,15})(\/preview)?$/);
-        if (privateDisplayMatch) {
-          const [, seq, preview] = privateDisplayMatch;
-          if (method === 'GET' && !preview) return this.gamePrivateDisplayGet(res, entry, query.get('token'), Number(seq));
-          if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
-            if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
-            return this.gamePrivateDisplayWrite(req, res, entry, Number(seq), await this.readBody(req), !!preview);
-          }
-          return this.json(res, 405, { error: 'Method not allowed' });
-        }
-        if (sub === '/agent' && method === 'GET') return this.agentDebug(res, entry, query);
-        if (sub === '/replay' && method === 'GET') return this.replay(res, entry, query);
+      if (method === 'DELETE') {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        return this.trashProfile(res, pid);
       }
+      if (psub === 'stats' && method === 'GET') {
+        if (!mgmt) return this._denyManagement(res);
+        return this.profileStats(res, pid);
+      }
+      if (psub === 'touch' && method === 'POST') {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        if (!this._rateAllow(req, 'proftouch', 60)) return this.json(res, 429, { error: '操作过于频繁，请稍后再试' });
+        return this.touchProfile(res, pid);
+      }
+      void pid;
+      if (psub === 'games' && method === 'GET') {
+        if (!mgmt) return this._denyManagement(res);
+        return this.profileGames(res, pid, query);
+      }
+      if (psub === 'export' && method === 'GET') {
+        if (!mgmt) return this._denyManagement(res);
+        return this.profileExport(res, pid);
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * 分发批量翻译任务路由（单一职责：处理 /api/translations/batch*）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchTranslationRoutes(req, res, pathname, query, method, mgmt) {
+    const batchTranslationMatch = pathname.match(/^\/api\/translations\/batch(?:\/([a-zA-Z0-9_-]+)(?:\/(cancel))?)?$/);
+    if (batchTranslationMatch) {
+      if (!mgmt || (method !== 'GET' && !isTrustedOrigin(req))) return this._denyManagement(res);
+      const [, jobId, cancel] = batchTranslationMatch;
+      if (!jobId && method === 'POST') {
+        return this.handleBatchTranslationStart(req, res, await this.readBody(req));
+      }
+      if (jobId && cancel && method === 'POST') {
+        const ok = this.batchTranslation.cancel(jobId);
+        return this.json(res, 200, { ok, jobId, cancelled: ok });
+      }
+      if (jobId && !cancel && method === 'GET') {
+        const job = this.batchTranslation.getJob(jobId);
+        if (!job) return this.json(res, 404, { error: 'Job not found' });
+        return this.json(res, 200, { ok: true, job });
+      }
+      return this.json(res, 405, { error: 'Method not allowed' });
+    }
+    return null;
+  }
+
+  /**
+   * 分发对局实例各生命周期动作路由（单一职责：处理 /api/games/:id/*）。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @param {string} method
+   * @param {boolean} mgmt 是否持有管理权限
+   * @returns {Promise<any|null>} 若命中路由则返回响应Promise，未命中返回null
+   */
+  async _dispatchGameRoutes(req, res, pathname, query, method, mgmt) {
+    const gameMatch = pathname.match(/^\/api\/games\/([^/]+)(\/.*)?$/);
+    if (!gameMatch) return null;
+
+    const id = gameMatch[1];
+    const sub = gameMatch[2] || '';
+
+    if ((sub === '/session' || sub === '/tokens') && method === 'GET') {
+      const live = this.games.get(id);
+      const doc = live || this.loadSaveDoc(id);
+      const token = query.get('token');
+      const tokenValid = !!doc && !!doc.game && !!token && !!doc.tokens
+        && (token === doc.tokens.player || token === doc.tokens.god);
+      if (sub === '/tokens') {
+        if (!mgmt) return this._denyManagement(res);
+      } else if (!mgmt && !tokenValid) {
+        return this.json(res, 403, { error: 'token 无效' });
+      }
+      if (!doc || !doc.game) return this.json(res, 404, { error: '对局不存在' });
+      if (sub === '/tokens') return this.json(res, 200, doc.tokens || {});
+      const gm = doc.game;
+      const human = (gm.players || []).find((p) => p.isHuman);
+      return this.json(res, 200, {
+        gameId: id, tokenValid, inMemory: !!live, started: !!gm.started, finished: !!gm.finished,
+        resumable: !gm.finished && (!gm.started || !!doc.anchor),
+        ownerProfileId: doc.ownerProfileId || null, ownerNickname: doc.ownerNicknameSnapshot || null,
+        ownerEnglishName: this.ownerEnglishName(doc),
+        mock: !!doc.mock, day: gm.day, phase: gm.phase, paused: gm.paused || null, contentLocale: normalizeLocale(gm.contentLocale, 'zh-CN'),
+        me: human ? { seat: human.seat } : null
+      });
+    }
+
+    if (sub === '/resume' && method === 'POST') {
+      const body = await this.readBody(req);
+      const live = this.games.get(id);
+      if (live) {
+        if (body.token !== live.tokens.player && body.token !== live.tokens.god) {
+          return this.json(res, 403, { error: 'token 无效' });
+        }
+        if (!live.game.paused) return this.json(res, 409, { error: '对局仍在运行中，直接打开即可' });
+        return this.resumePaused(res, live, body);
+      }
+      const doc = this.loadSaveDoc(id);
+      if (!doc || !doc.game) {
+        if (!mgmt) return this.json(res, 403, { error: 'token 无效' });
+        return this.json(res, 404, { error: '存档不存在' });
+      }
+      return this.resumeGame(res, { id, tokens: doc.tokens || {} }, body);
+    }
+
+    const entry = this.getGame(id) || (mgmt ? null : this._ghostGame(id));
+    if (!entry) return this.json(res, 404, { error: '对局不存在' });
+    if (sub === '/start' && method === 'POST') return this.startGame(res, entry, await this.readBody(req));
+    if (sub === '/terminate' && method === 'POST') return this.terminateGame(res, entry, await this.readBody(req));
+    if (sub === '/view' && method === 'GET') return this.view(res, entry, query);
+    if (sub === '/stream' && method === 'GET') return this.stream(req, res, entry, query);
+    if (sub === '/action' && method === 'POST') return this.action(res, entry, await this.readBody(req));
+    if (sub === '/review' && method === 'POST') return this.startReview(res, entry, await this.readBody(req));
+    if (sub === '/review' && method === 'GET') return this.getReview(res, entry, query);
+    if (sub === '/review/save' && method === 'POST') return this.retryReviewSave(res, entry, await this.readBody(req));
+    if (sub === '/explode' && method === 'POST') return this.explodeAction(res, entry, await this.readBody(req));
+    if (sub === '/duel' && method === 'POST') return this.duelAction(res, entry, await this.readBody(req));
+    if (sub === '/wolftalk' && method === 'POST') return this.wolfTalk(res, entry, await this.readBody(req));
+    if (sub === '/logs' && method === 'GET') return this.logs(res, entry, query);
+
+    if (sub === '/annotations' && method === 'GET') {
+      return this.gameAnnotationsGet(res, entry, query, req);
+    }
+    if (sub === '/annotations' && method === 'PUT') {
+      return this.gameAnnotationsPut(res, entry, req, await this.readBody(req));
+    }
+    if (sub === '/annotations' && method === 'DELETE') {
+      return this.gameAnnotationDelete(res, entry, req, query);
+    }
+    if (sub === '/annotations/translation' && method === 'PUT') {
+      return this.gameNoteTranslationPut(res, entry, req, await this.readBody(req));
+    }
+    if (sub === '/annotations/translation/preview' && method === 'POST') {
+      return this.gameNoteTranslationPreview(res, entry, req, await this.readBody(req));
+    }
+
+    const privateDisplayMatch = sub.match(/^\/private-displays\/([1-9][0-9]{0,15})(\/preview)?$/);
+    if (privateDisplayMatch) {
+      const [, seq, preview] = privateDisplayMatch;
+      if (method === 'GET' && !preview) return this.gamePrivateDisplayGet(res, entry, query.get('token'), Number(seq));
+      if ((method === 'PUT' && !preview) || (method === 'POST' && preview)) {
+        if (!mgmt || !isTrustedOrigin(req)) return this._denyManagement(res);
+        return this.gamePrivateDisplayWrite(req, res, entry, Number(seq), await this.readBody(req), !!preview);
+      }
+      return this.json(res, 405, { error: 'Method not allowed' });
+    }
+
+    if (sub === '/agent' && method === 'GET') return this.agentDebug(res, entry, query);
+    if (sub === '/replay' && method === 'GET') return this.replay(res, entry, query);
+
+    return null;
+  }
+
+  /**
+   * HTTP 请求总入口：统一进行授权验证、各域分发、错误捕获与日志记录。
+   * 单一职责：顶层路由编排与异常统一收口，具体业务逻辑下沉到专属域分发器中。
+   * @param {import('node:http').IncomingMessage} req
+   * @param {import('node:http').ServerResponse} res
+   * @param {string} pathname
+   * @param {URLSearchParams} query
+   * @returns {Promise<any>}
+   */
+  async handle(req, res, pathname, query) {
+    const method = req.method;
+    try {
+      const authRoute = this._authEndpoints(req, res, pathname);
+      if (authRoute !== null) return authRoute;
+      const mgmt = this.auth.isManagement(req);
+
+      // 1. 元数据与配置域
+      const metaOrConfig = await this._dispatchMetaAndConfig(req, res, pathname, query, method, mgmt);
+      if (metaOrConfig !== null) return metaOrConfig;
+
+      // 2. 设备用量域
+      const deviceRoute = await this._dispatchDeviceRoutes(req, res, pathname, query, method, mgmt);
+      if (deviceRoute !== null) return deviceRoute;
+
+      // 3. 建局与全局存档域
+      const creationOrSave = await this._dispatchCreationAndSaves(req, res, pathname, query, method, mgmt);
+      if (creationOrSave !== null) return creationOrSave;
+
+      // 4. 玩家档案域（含头像、导入导出与专属历史）
+      const profileRoute = await this._dispatchProfileRoutes(req, res, pathname, query, method, mgmt);
+      if (profileRoute !== null) return profileRoute;
+
+      // 5. 批量翻译域
+      const translationRoute = await this._dispatchTranslationRoutes(req, res, pathname, query, method, mgmt);
+      if (translationRoute !== null) return translationRoute;
+
+      // 6. 对局实例域（运行态动作、状态机推进与观测）
+      const gameRoute = await this._dispatchGameRoutes(req, res, pathname, query, method, mgmt);
+      if (gameRoute !== null) return gameRoute;
 
       return this.json(res, 404, { error: 'not found' });
     } catch (err) {
       this.logger.error('api', `接口异常 ${method} ${pathname}: ${err.message}`, { stack: err.stack });
-      // 整改 §1.4：携带语义状态码的错误（413/415/400）按码返回，其余 500。
-      // statusOf 负责把 fs 的字符串码（'EPERM'…）归一成 500，绝不写进 res.writeHead。
       return this.json(res, this.statusOf(err), { error: String(err.message || err), ...(err.errorCode ? { code: err.errorCode } : {}) });
     }
   }
@@ -1861,6 +1927,62 @@ class Api {
     catch (_) { return ''; }
   }
 
+  /**
+   * 按观察者视角投影座位玩家列表（单一职责：处理角色隐藏/揭示、昵称与投票标记）。
+   * @param {import('./engine/game').Game} game
+   * @param {number|'god'} viewer 观察者视角（god 或 座位号）
+   * @param {object} entry 内存对局实体
+   * @param {string} ownerEnglishName 档案英文昵称
+   * @returns {Array<object>} 投影后的玩家列表
+   */
+  _projectPlayersForViewer(game, viewer, entry, ownerEnglishName) {
+    const isGod = viewer === 'god';
+    return game.players.map((p) => {
+      const pub = { seat: p.seat, name: p.name, alive: p.alive, isSheriff: p.isSheriff, lostVote: p.lostVote, isHuman: p.isHuman };
+      if (p.isHuman && p.name === entry.ownerNicknameSnapshot && ownerEnglishName) pub.englishName = ownerEnglishName;
+      const canSeeRole = isGod || game.finished || p.revealed || (viewer !== 'god' && p.seat === viewer);
+      if (canSeeRole && p.role) { pub.role = p.role; pub.revealed = p.revealed; }
+      return pub;
+    });
+  }
+
+  /**
+   * 提取当前观察者的挂起交互任务（单一职责：处理 pending 任务与唯一 pendingId）。
+   * @param {import('./engine/game').Game} game
+   * @param {number|'god'} viewer 观察者视角
+   * @param {boolean} interactive 是否处于交互中
+   * @param {boolean} isGod 是否为上帝视角
+   * @returns {object|null}
+   */
+  _buildPendingTask(game, viewer, interactive, isGod) {
+    if (!interactive || !game.pending || isGod || game.pending.seat !== viewer) return null;
+    return {
+      pendingId: game.pending.id || null,
+      task: game.pending.request.task,
+      candidates: game.pending.request.candidates || null,
+      allowNone: !!game.pending.request.allowNone,
+      canExplode: !!game.pending.request.canExplode,
+      canWithdraw: !!game.pending.request.canWithdraw,
+      extra: game.pending.request.extra || null,
+    };
+  }
+
+  /**
+   * 提取已排队但未生效的打断请求（单一职责：提取自爆与决斗的排队展示状态）。
+   * @param {import('./engine/game').Game} game
+   * @param {number|'god'} viewer 观察者视角
+   * @param {boolean} interactive 是否处于交互中
+   * @param {boolean} isGod 是否为上帝视角
+   * @returns {object}
+   */
+  _buildQueuedInterrupts(game, viewer, interactive, isGod) {
+    const isMe = !isGod && viewer;
+    return {
+      explode: interactive && game.explodeRequest && (!isMe || game.explodeRequest.seat === viewer) ? game.explodeRequest : null,
+      duel: interactive && game.duelRequest && (!isMe || game.duelRequest.seat === viewer) ? game.duelRequest : null,
+    };
+  }
+
   buildView(entry, viewer, after) {
     const { game } = entry;
     const terminal = game.finished || game.forceEnded;
@@ -1872,13 +1994,7 @@ class Api {
     const events = game.visibleEvents(viewer, after);
     const isGod = viewer === 'god';
     const ownerEnglishName = this.ownerEnglishName(entry);
-    const players = game.players.map((p) => {
-      const pub = { seat: p.seat, name: p.name, alive: p.alive, isSheriff: p.isSheriff, lostVote: p.lostVote, isHuman: p.isHuman };
-      if (p.isHuman && p.name === entry.ownerNicknameSnapshot && ownerEnglishName) pub.englishName = ownerEnglishName;
-      const canSeeRole = isGod || game.finished || p.revealed || (viewer !== 'god' && p.seat === viewer);
-      if (canSeeRole && p.role) { pub.role = p.role; pub.revealed = p.revealed; }
-      return pub;
-    });
+    const players = this._projectPlayersForViewer(game, viewer, entry, ownerEnglishName);
     const me = (!isGod && viewer) ? game.player(viewer) : null;
     // 狼队讨论状态：人类狼在讨论期间随时可插话/加轮/结束（上帝也能看进度）
     let wolfTalk = null;
@@ -1887,25 +2003,8 @@ class Api {
       const iAmWolf = me && game.nightWolves().some(p => p.seat === me.seat);
       if (isGod || iAmWolf) wolfTalk = { active: true, round: wt.round, rounds: wt.rounds, canTalk: !isGod && !!iAmWolf };
     }
-    // M2-a：pending 里带上**当前任务的唯一 id**（引擎每次 ask 生成新值，任务结束/被替换即作废）。
-    // 客户端提交 action 时必须回传它，服务端在产生任何副作用之前比对（见 action()）。
-    // 兼容说明：只有手工构造的 pending 桩（老测试/内部代码）没有 id —— 那种情况取 null，
-    // 服务端不做 id 比对（没有可比的基准），见 action() 的注释。
-    const pending = (interactive && game.pending && !isGod && game.pending.seat === viewer) ? {
-      pendingId: game.pending.id || null,
-      task: game.pending.request.task,
-      candidates: game.pending.request.candidates || null,
-      allowNone: !!game.pending.request.allowNone,
-      canExplode: !!game.pending.request.canExplode,
-      canWithdraw: !!game.pending.request.canWithdraw,
-      extra: game.pending.request.extra || null,
-    } : null;
-    // 已排队未生效的打断请求（自爆/决斗）：让前端常驻提示"当前发言结束后生效"，避免误以为卡死
-    const isMe = !isGod && viewer;
-    const queued = {
-      explode: interactive && game.explodeRequest && (!isMe || game.explodeRequest.seat === viewer) ? game.explodeRequest : null,
-      duel: interactive && game.duelRequest && (!isMe || game.duelRequest.seat === viewer) ? game.duelRequest : null,
-    };
+    const pending = this._buildPendingTask(game, viewer, interactive, isGod);
+    const queued = this._buildQueuedInterrupts(game, viewer, interactive, isGod);
     return {
       gameId: game.id, day: game.day, phase: game.phase, contentLocale: game.contentLocale,
       observation: { epoch: entry._viewEpoch, revision: entry._viewRevision, fullHistory: after === 0 },

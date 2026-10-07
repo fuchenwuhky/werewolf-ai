@@ -726,62 +726,71 @@ async function gargoyleStep(game) {
   }
 }
 
-async function wolfStep(game) {
-  const wolves = game.nightWolves(); // 包含按本局规则接刀后的隐狼。
-  if (!wolves.length) return;
-  const vis = wolfVis(game);
-  const prey = game.alivePlayers().filter((p) => ROLES[p.role].category !== 'wolf').map((p) => p.seat);
-  if (!prey.length) return;
-  const allowNone = game.rules.allowEmptyKill;
-
-  // ---------- 狼队频道讨论 ----------
-  // 每轮按座位顺序轮流发言：AI 狼给出建议刀口+理由；轮到人类狼时可发言或跳过。
-  // 另可随时插话（队列）、+1 轮（立即生效）、提前结束讨论进入投刀。
-  if (wolves.length > 1) {
-    const baseRounds = game.rules.wolfChatRounds != null ? game.rules.wolfChatRounds : 2;
-    game.wolfTalk = { active: true, round: 0, rounds: baseRounds, endNow: false, queue: [] };
-    const flushHuman = () => {
-      if (!game.wolfTalk.queue.length) return;
-      for (const m of game.wolfTalk.queue.splice(0)) {
-        game.emit('wolf_propose', { actor: m.seat, visibleTo: vis, data: { text: m.text, target: 0, human: true } });
-      }
-    };
-    flushHuman();
-    for (let r = 0; r < game.wolfTalk.rounds && !game.wolfTalk.endNow; r++) {
-      game.wolfTalk.round = r + 1;
-      game.emit('system', { visibleTo: vis, data: { code: 'wolf_discussion', params: { round: game.wolfTalk.round, total: game.wolfTalk.rounds } }, text: `狼队讨论：第 ${game.wolfTalk.round}/${game.wolfTalk.rounds} 轮（按座位顺序发言）` });
-      flushHuman();
-      for (const w of wolves) {
-        if (!w.alive) continue;
-        if (game.wolfTalk.endNow) break;
-        if (w.isHuman) {
-          // 轮到玩家：发言或跳过（无限时）
-          const v = await askValidated(game, w.seat, { task: 'wolf_say' }, fb(() => ({ text: '', skipped: true })));
-          if (v && v.text) {
-            game.emit('wolf_propose', { actor: w.seat, visibleTo: vis, data: { text: v.text, target: 0, human: true } });
-          } else {
-            game.emit('system', { visibleTo: vis, data: { code: 'wolf_skip', params: { seat: w.seat } }, text: `${w.seat}号（你）本轮选择不发话。` });
-          }
-        } else {
-          const req = { task: 'wolf_chat', candidates: prey, allowNone };
-          const v = await askValidated(game, w.seat, req, fb(() => ({ text: '', target: 0 })));
-          if (v && v.text) {
-            game.emit('wolf_propose', { actor: w.seat, visibleTo: vis, data: { text: v.text, target: v.target || 0 } });
-          }
-        }
-        flushHuman();
-      }
+/**
+ * 狼队夜间频道多轮讨论
+ * 每轮按座位顺序轮流发言：AI 狼给出建议刀口与理由；轮到人类狼时可发言或跳过。
+ * 支持即时插话队列、加轮与提前进入投刀。
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {Array<object>} wolves - 存活且拥有夜间行动权的狼人列表
+ * @param {Array<number>} prey - 可袭击的目标座位列表
+ * @param {Array<number>} vis - 狼队可见性座位集合
+ * @param {boolean} allowNone - 是否允许空刀
+ * @returns {Promise<void>}
+ */
+async function conductWolfDiscussion(game, wolves, prey, vis, allowNone) {
+  if (wolves.length <= 1) return;
+  const baseRounds = game.rules.wolfChatRounds != null ? game.rules.wolfChatRounds : 2;
+  game.wolfTalk = { active: true, round: 0, rounds: baseRounds, endNow: false, queue: [] };
+  const flushHuman = () => {
+    if (!game.wolfTalk.queue.length) return;
+    for (const m of game.wolfTalk.queue.splice(0)) {
+      game.emit('wolf_propose', { actor: m.seat, visibleTo: vis, data: { text: m.text, target: 0, human: true } });
     }
+  };
+  flushHuman();
+  for (let r = 0; r < game.wolfTalk.rounds && !game.wolfTalk.endNow; r++) {
+    game.wolfTalk.round = r + 1;
+    game.emit('system', { visibleTo: vis, data: { code: 'wolf_discussion', params: { round: game.wolfTalk.round, total: game.wolfTalk.rounds } }, text: `狼队讨论：第 ${game.wolfTalk.round}/${game.wolfTalk.rounds} 轮（按座位顺序发言）` });
     flushHuman();
-    game.wolfTalk.active = false;
+    for (const w of wolves) {
+      if (!w.alive) continue;
+      if (game.wolfTalk.endNow) break;
+      if (w.isHuman) {
+        // 轮到玩家：发言或跳过（无限时）
+        const v = await askValidated(game, w.seat, { task: 'wolf_say' }, fb(() => ({ text: '', skipped: true })));
+        if (v && v.text) {
+          game.emit('wolf_propose', { actor: w.seat, visibleTo: vis, data: { text: v.text, target: 0, human: true } });
+        } else {
+          game.emit('system', { visibleTo: vis, data: { code: 'wolf_skip', params: { seat: w.seat } }, text: `${w.seat}号（你）本轮选择不发话。` });
+        }
+      } else {
+        const req = { task: 'wolf_chat', candidates: prey, allowNone };
+        const v = await askValidated(game, w.seat, req, fb(() => ({ text: '', target: 0 })));
+        if (v && v.text) {
+          game.emit('wolf_propose', { actor: w.seat, visibleTo: vis, data: { text: v.text, target: v.target || 0 } });
+        }
+      }
+      flushHuman();
+    }
   }
+  flushHuman();
+  game.wolfTalk.active = false;
+}
 
-  // ---------- 投刀（多数决，平票随机；人类狼的投票界面在收票开始时就绪，AI 逐个思考） ----------
-  //
-  // 同样是"**同时指刀**"：讨论已经在上面结束了，最后这一票不该被队友的票带节奏。
-  // 旧实现顺序询问 AI 狼、问一个公布一个（`wolf_kill_vote` 只给狼队可见，是队内信息、不算规则泄露，
-  // 但会让后表态的狼"跟着前面的票走"，而且人类狼本来就是"看不到别人票"的 —— 口径不一致）。
-  // 现在统一为"先收完所有票、再按座位公布"，人类狼与 AI 狼的信息条件完全一致，且可以并发。
+/**
+ * 狼队夜间投刀与计票结算
+ * 并发或顺序收集全体狼人（含人类与AI）的指刀意向，公布投票结果，
+ * 根据狼王平票加权规则确定最终袭击目标并写入 night.wolfKill。
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @param {Array<object>} wolves - 存活且拥有夜间行动权的狼人列表
+ * @param {Array<number>} prey - 可袭击的目标座位列表
+ * @param {Array<number>} vis - 狼队可见性座位集合
+ * @param {boolean} allowNone - 是否允许空刀
+ * @returns {Promise<void>}
+ */
+async function conductWolfKillVoting(game, wolves, prey, vis, allowNone) {
   const killReq = { task: 'wolf_kill', candidates: prey, allowNone };
   const humanWolf = wolves.find((w) => w.isHuman);
   const humanJob = humanWolf
@@ -811,9 +820,8 @@ async function wolfStep(game) {
   }
   votes.sort((a, b) => a.seat - b.seat); // 公布顺序按座位
   for (const v of votes) game.emit('wolf_kill_vote', { actor: v.seat, visibleTo: vis, data: { target: v.target } });
-  // 狼王平票加权（用户批准：首领狼在平票情况下有更高的权重）。
-  // 狼王 = wolfking（roles.js:39；12 人进阶场为"狼王+3狼"），白狼王 whitewolfking 不参与。
-  // 计票抽成纯函数 tallyWolfKill 是为了可确定性测试（见 test/rules-tuning.test.js）。
+
+  // 狼王平票加权（首领狼在平票情况下有更高的权重）
   const kingPlayer = wolves.find((w) => w.role === 'wolfking');
   const tally = tallyWolfKill(votes, kingPlayer ? kingPlayer.seat : null);
   let final = 0;
@@ -828,6 +836,24 @@ async function wolfStep(game) {
   }
   game.emit('wolf_kill', { visibleTo: vis, data: { target: final } });
   game.night.wolfKill = final;
+}
+
+/**
+ * 协调夜间狼人行动（包含讨论与指刀投票两个单职能步骤）
+ *
+ * @param {import('./game').Game} game - 对局实例
+ * @returns {Promise<void>}
+ */
+async function wolfStep(game) {
+  const wolves = game.nightWolves(); // 包含按本局规则接刀后的隐狼。
+  if (!wolves.length) return;
+  const vis = wolfVis(game);
+  const prey = game.alivePlayers().filter((p) => ROLES[p.role].category !== 'wolf').map((p) => p.seat);
+  if (!prey.length) return;
+  const allowNone = game.rules.allowEmptyKill;
+
+  await conductWolfDiscussion(game, wolves, prey, vis, allowNone);
+  await conductWolfKillVoting(game, wolves, prey, vis, allowNone);
 }
 
 async function seerStep(game) {
@@ -1010,16 +1036,12 @@ async function daySkillCheck(game) {
 }
 
 // ---------- 警长竞选 ----------
-async function electionPhase(game) {
-  game.phase = 'sheriff';
-  if (game.badgeSwallowed) return 'ok';
-  game.emit('phase', { data: { code: 'sheriff', title: '警长竞选' } });
-  // 1. 上警报名
-  //
-  // 真实规则是"**同时举手**"：谁上警不该被别人的选择影响。但旧实现是顺序询问、问一个公布一个，
-  // 于是第 12 位报名者看得到前 11 位谁上警了（`sheriff_run` 不在 NOISE_TYPES 里，是真的进了 AI 上下文）。
-  // 现在**先问完所有人、再统一公布**：既符合规则，又让这些调用可以并发（多 Key 时不再排队）。
-  // 单通道与多通道走同一条"先收集后公布"的路径，保证加不加 Key 都是同一套信息。
+/**
+ * 收集全场上警报名候选人（单一职责：并发或顺序征集报名意向，按座位顺序公布）。
+ * @param {import('./game').Game} game
+ * @returns {Promise<number[]>} 最终上警候选人座位号列表
+ */
+async function collectSheriffCandidates(game) {
   const alive = game.alivePlayers();
   const runResults = [];
   const askRun = async (p) => {
@@ -1031,7 +1053,7 @@ async function electionPhase(game) {
   } else {
     for (const p of alive) await askRun(p);
   }
-  runResults.sort((a, b) => a.seat - b.seat); // 公布顺序仍按座位，保证日志与亮票顺序稳定
+  runResults.sort((a, b) => a.seat - b.seat);
   const candidates = [];
   for (const r of runResults) {
     if (r.run) {
@@ -1041,7 +1063,16 @@ async function electionPhase(game) {
     game.emit('sheriff_run', { actor: r.seat, data: { run: r.run } });
   }
   game.emit('system', { visibleTo: 'all', data: { code: 'sheriff_candidates', params: { seats: candidates.slice() } }, text: candidates.length ? `🎩 上警名单：${candidates.join('、')} 号` : '🎩 无人上警，本局没有警长。' });
-  // 2. 警上演讲（可退水/自爆）
+  return candidates;
+}
+
+/**
+ * 运行警上候选人竞选发言（单一职责：处理发言、退水与竞选期自爆）。
+ * @param {import('./game').Game} game
+ * @param {number[]} candidates
+ * @returns {Promise<{ campaignOrder: number[], exploded: boolean, dayEnded: boolean }>}
+ */
+async function conductSheriffCampaignSpeeches(game, candidates) {
   const campaignOrder = [];
   for (const s of candidates) {
     const p = game.player(s);
@@ -1050,8 +1081,8 @@ async function electionPhase(game) {
     const v = await askValidated(game, s, { task: 'sheriff_speech', speechRound: 'campaign', speechOrder: candidates, canExplode, canWithdraw: true, candidates: game.aliveSeats().filter((x) => x !== s) }, fb(() => ({ text: '大家好。', withdraw: false })));
     if (v.explode) {
       const r = await handleExplode(game, s, v, { inElection: true });
-      if (game.badgeSwallowed) { game.emit('sheriff_none', {}); return 'ok'; }
-      if (r === 'dayEnded') return 'dayEnded';
+      if (game.badgeSwallowed) return { campaignOrder, exploded: true, dayEnded: false };
+      if (r === 'dayEnded') return { campaignOrder, exploded: true, dayEnded: true };
       continue;
     }
     campaignOrder.push(s);
@@ -1061,18 +1092,16 @@ async function electionPhase(game) {
       p._withdrawn = true;
     }
   }
-  let remaining = candidates.filter((s) => game.player(s).alive && !game.player(s)._withdrawn);
-  for (const s of candidates) delete game.player(s)._withdrawn;
-  if (!remaining.length) { game.emit('sheriff_none', {}); return 'ok'; }
-  if (remaining.length === 1) { electSheriff(game, remaining[0]); return 'ok'; }
-  // 3. 警下投票（秘密）
-  const voters = game.alivePlayers().filter((p) => !p.everRanSheriff).map((p) => p.seat);
-  let r = await secretVote(game, { task: 'sheriff_vote', voters, candidates: remaining, allowNone: true });
-  if (r.allZero) { game.emit('sheriff_none', {}); return 'ok'; }
-  if (r.topSeats.length === 1) { electSheriff(game, r.topSeats[0]); return 'ok'; }
-  // 4. 平票 PK（与竞选发言顺序相反）后再投
-  game.emit('system', { visibleTo: 'all', data: { code: 'sheriff_tie', params: { seats: r.topSeats.slice() } }, text: `警长竞选平票，${r.topSeats.join('、')} 号 PK 后重新投票。` });
-  const pkOrder = campaignOrder.filter((s) => r.topSeats.includes(s)).reverse();
+  return { campaignOrder, exploded: false, dayEnded: false };
+}
+
+/**
+ * 运行警长竞选平票 PK 发言（单一职责：逆序进行平票候选人发言与自爆处理）。
+ * @param {import('./game').Game} game
+ * @param {number[]} pkOrder
+ * @returns {Promise<{ exploded: boolean, dayEnded: boolean }>}
+ */
+async function conductSheriffPkSpeeches(game, pkOrder) {
   for (const s of pkOrder) {
     const p = game.player(s);
     if (!p.alive) continue;
@@ -1080,12 +1109,52 @@ async function electionPhase(game) {
     const v = await askValidated(game, s, { task: 'sheriff_speech', speechRound: 'sheriff_pk', speechOrder: pkOrder, canExplode, canWithdraw: false, candidates: game.aliveSeats().filter((x) => x !== s) }, fb(() => ({ text: '再给大家讲讲我的逻辑。' })));
     if (v.explode) {
       const r2 = await handleExplode(game, s, v, { inElection: true });
-      if (game.badgeSwallowed) { game.emit('sheriff_none', {}); return 'ok'; }
-      if (r2 === 'dayEnded') return 'dayEnded';
+      if (game.badgeSwallowed) return { exploded: true, dayEnded: false };
+      if (r2 === 'dayEnded') return { exploded: true, dayEnded: true };
       continue;
     }
     emitSpeech(game, s, v, 'pk');
   }
+  return { exploded: false, dayEnded: false };
+}
+
+/**
+ * 警长竞选主流程（报名 -> 发言退水 -> 警下投票 -> 平票PK -> 当选授徽）。
+ * @param {import('./game').Game} game
+ * @returns {Promise<'ok'|'dayEnded'>}
+ */
+async function electionPhase(game) {
+  game.phase = 'sheriff';
+  if (game.badgeSwallowed) return 'ok';
+  game.emit('phase', { data: { code: 'sheriff', title: '警长竞选' } });
+
+  // 1. 上警报名
+  const candidates = await collectSheriffCandidates(game);
+  if (!candidates.length) return 'ok';
+
+  // 2. 警上演讲（可退水/自爆）
+  const campaign = await conductSheriffCampaignSpeeches(game, candidates);
+  if (game.badgeSwallowed) { game.emit('sheriff_none', {}); return 'ok'; }
+  if (campaign.dayEnded) return 'dayEnded';
+
+  let remaining = candidates.filter((s) => game.player(s).alive && !game.player(s)._withdrawn);
+  for (const s of candidates) delete game.player(s)._withdrawn;
+  if (!remaining.length) { game.emit('sheriff_none', {}); return 'ok'; }
+  if (remaining.length === 1) { electSheriff(game, remaining[0]); return 'ok'; }
+
+  // 3. 警下投票（秘密）
+  const voters = game.alivePlayers().filter((p) => !p.everRanSheriff).map((p) => p.seat);
+  let r = await secretVote(game, { task: 'sheriff_vote', voters, candidates: remaining, allowNone: true });
+  if (r.allZero) { game.emit('sheriff_none', {}); return 'ok'; }
+  if (r.topSeats.length === 1) { electSheriff(game, r.topSeats[0]); return 'ok'; }
+
+  // 4. 平票 PK（与竞选发言顺序相反）后再投
+  game.emit('system', { visibleTo: 'all', data: { code: 'sheriff_tie', params: { seats: r.topSeats.slice() } }, text: `警长竞选平票，${r.topSeats.join('、')} 号 PK 后重新投票。` });
+  const pkOrder = campaign.campaignOrder.filter((s) => r.topSeats.includes(s)).reverse();
+  const pkResult = await conductSheriffPkSpeeches(game, pkOrder);
+  if (game.badgeSwallowed) { game.emit('sheriff_none', {}); return 'ok'; }
+  if (pkResult.dayEnded) return 'dayEnded';
+
   const aliveTops = r.topSeats.filter((s) => game.player(s).alive);
   if (!aliveTops.length) { game.emit('sheriff_none', {}); return 'ok'; }
   if (aliveTops.length === 1) { electSheriff(game, aliveTops[0]); return 'ok'; }
@@ -1100,19 +1169,32 @@ function electSheriff(game, seat) {
   game.emit('sheriff_elected', { actor: seat, data: { seat } });
 }
 
-// ---------- 秘密投票（互相不可见；人类投票界面先就绪，AI 逐个思考，人与 AI 同时进行） ----------
-async function secretVote(game, { task, voters, candidates, allowNone }) {
-  // 附加票数随建局版本；保留既有 PK 范围，待专门来源核验。警长竞选不加票。
+/**
+ * 计算当前放逐/PK投票中乌鸦诅咒的加权票数（单一职责：纯计算诅咒目标加权）。
+ * @param {import('./game').Game} game
+ * @param {string} task 任务名称（vote / pk_vote）
+ * @param {number[]} candidates 候选座位列表
+ * @returns {Record<number, number>} 目标座位 -> 加权票数
+ */
+function computeCurseBonus(game, task, candidates) {
   const curseBonus = {};
   if ((task === 'vote' || task === 'pk_vote') && Array.isArray(game.activeCurse)) {
     for (const t of game.activeCurse) {
       if (t && candidates.includes(t)) curseBonus[t] = (curseBonus[t] || 0) + game.rules.crowVoteBonus;
     }
   }
-  const req = { task, candidates, allowNone };
-  const eligible = voters.map((s) => game.player(s)).filter((p) => p.alive && !p.lostVote);
+  return curseBonus;
+}
+
+/**
+ * 收集并等待全场合法投票者的选票（单一职责：处理人机并行/串行投票与进度广播）。
+ * @param {import('./game').Game} game
+ * @param {object} req 任务请求
+ * @param {object[]} eligible 合法投票玩家列表
+ * @returns {Promise<Map<number, object>>} 座位 -> 投票结果载荷
+ */
+async function gatherBallots(game, req, eligible) {
   const human = eligible.find((p) => p.isHuman);
-  // 人类先行挂起（界面立即可投，无限时）；AI 逐个思考，不互相并行（单 API key 防限流）
   const humanJob = human
     ? game.ask(human.seat, req).then(
         (v) => ({ ok: true, v }),
@@ -1121,16 +1203,8 @@ async function secretVote(game, { task, voters, candidates, allowNone }) {
     : null;
   const bySeat = new Map();
   const aiVoters = eligible.filter((p) => !p.isHuman);
-  // 进度可见：一次放逐投票要串行 8~11 次调用，期间**没有任何输出**，玩家只能盯着"正在思考"。
-  // 这里只播报计数（done/total），不带任何目标或座位 —— 泄露投票方向就是泄露游戏信息。
-  // 该事件同时被 context 的 NOISE_TYPES 与 effort 的 CHATTER_TYPES 排除，AI 完全感知不到。
   if (aiVoters.length) game.emit('vote_progress', { data: { done: 0, total: aiVoters.length } });
   if (game.parallelLlm && aiVoters.length > 1) {
-    // 多 Key（keypool P3）：互不依赖的投票可以扇出。**提交顺序仍是座位顺序**，
-    // 每条分支最终都排进同一个调度器（槽位 ↦ Key），所以：
-    //   · 单 Key 时这个分支根本不会走到（parallelLlm=false），行为与旧版逐字节一致；
-    //   · 多 Key 时按通道并行（实测 4 通道约 -23%）；
-    //   · 无论哪种，票型归集都按座位顺序（见下方 votes 循环），亮票顺序与结果不受影响。
     let done = 0;
     await Promise.all(aiVoters.map(async (p) => {
       const v = await askValidated(game, p.seat, req, fb(() => ({ target: 0 })));
@@ -1154,7 +1228,18 @@ async function secretVote(game, { task, voters, candidates, allowNone }) {
       bySeat.set(human.seat, r.v);
     }
   }
-  // 按座位顺序归集（亮票顺序确定）
+  return bySeat;
+}
+
+/**
+ * 统计选票并结算出最高票与平票状态（单一职责：选票加权汇总与结果分析）。
+ * @param {import('./game').Game} game
+ * @param {object[]} eligible 合法投票玩家列表
+ * @param {Map<number, object>} bySeat 座位 -> 选票
+ * @param {Record<number, number>} curseBonus 诅咒加权
+ * @returns {{ votes: object[], tally: Record<string, number>, topSeats: number[], allZero: boolean }}
+ */
+function tallyBallots(game, eligible, bySeat, curseBonus) {
   const votes = [];
   for (const p of eligible) {
     const v = bySeat.get(p.seat) || { target: 0 };
@@ -1162,7 +1247,6 @@ async function secretVote(game, { task, voters, candidates, allowNone }) {
     votes.push({ seat: p.seat, target: v.target, weight });
     game.emit('vote_cast', { actor: p.seat, visibleTo: [p.seat], data: { target: v.target } });
   }
-  // 加权票型
   const tally = {};
   for (const v of votes) {
     const key = String(v.target);
@@ -1173,12 +1257,31 @@ async function secretVote(game, { task, voters, candidates, allowNone }) {
   let max = 0, topSeats = [];
   for (const [t, n] of Object.entries(tally)) {
     const ti = Number(t);
-    if (ti === 0) continue; // 弃票不计入最高票
+    if (ti === 0) continue;
     if (n > max) { max = n; topSeats = [ti]; }
     else if (n === max) topSeats.push(ti);
   }
   const allZero = max === 0;
   return { votes, tally, topSeats, allZero };
+}
+
+// ---------- 秘密投票（互相不可见；人类投票界面先就绪，AI 逐个思考，人与 AI 同时进行） ----------
+/**
+ * 秘密投票主流程（互相不可见；人类与 AI 协同收集、加权统计）。
+ * @param {import('./game').Game} game
+ * @param {object} params
+ * @param {string} params.task
+ * @param {number[]} params.voters
+ * @param {number[]} params.candidates
+ * @param {boolean} params.allowNone
+ * @returns {Promise<{ votes: object[], tally: Record<string, number>, topSeats: number[], allZero: boolean }>}
+ */
+async function secretVote(game, { task, voters, candidates, allowNone }) {
+  const curseBonus = computeCurseBonus(game, task, candidates);
+  const req = { task, candidates, allowNone };
+  const eligible = voters.map((s) => game.player(s)).filter((p) => p.alive && !p.lostVote);
+  const bySeat = await gatherBallots(game, req, eligible);
+  return tallyBallots(game, eligible, bySeat, curseBonus);
 }
 
 // ---------- 白天发言 ----------
