@@ -42,7 +42,14 @@ src/ai/
 ├── coach-en.js                    # 赛后教练：生成英文全场复盘点评
 ├── speech-guard.js                # 发言质量守护与反套话审查器
 ├── spotlight.js                   # 提示词防注入隔离围栏 (Spotlighting 校验码机制)
-└── stream.js                      # 增量文本提取器 (extractLiveText, 实时打字机动画)
+├── stream.js                      # 增量文本提取器 (extractLiveText, 实时打字机动画)
+└── decision/                      # 类型化决策与影子实验模块 (EXP01)
+    ├── evidence-ranker.js         # 证据相关性量化排序模块
+    ├── candidate-selector.js      # 合法行动候选选择与保底器
+    ├── budget-escalator.js        # 思考预算升级推荐器
+    ├── shadow-adapter.js          # 影子实验适配器 (Jev Shadow Evaluation)
+    ├── index.js                   # 决策子系统统一导出
+    └── README.md                  # 决策子系统专属说明文档
 ```
 
 ---
