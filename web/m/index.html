@@ -50,44 +50,43 @@
   <!-- 屏1：首页（FIN-04）：品牌优先 → 当前档案 → 继续上局 → 开始新局（第一步=选板子）→ 次级入口。
        狼冠来自品牌母版派生资源 web/assets/brand/wolf-emblem.svg（FIN-08），不再用 🦇 emoji 当标题。 -->
   <section id="m-boards" class="m-screen">
-    <header class="m-hero">
-      <img class="m-brand-mark" src="../assets/brand/wolf-emblem.svg" alt="月夜狼冠" data-i18n-alt="home.wolfMark" width="72" height="72">
-      <div class="m-brand-txt">
-        <h1 class="m-brand-name" data-i18n="home.brand">AI 狼人杀</h1>
-        <p class="m-brand-sub" data-i18n="home.brandSubtitle">月夜议会 · 与 AI 同桌</p>
-      </div>
-    </header>
-    <div class="m-home-scroll">
-      <section class="m-nocturne-banner" aria-labelledby="m-nocturne-title">
-        <p class="ng-inscription">THE MOONLIT COUNCIL</p>
-        <h2 id="m-nocturne-title" data-i18n="home.heroTitle">月已升，诸位请入席</h2>
-        <p data-i18n="home.heroDescription">一位人类 · 一桌 AI · 每句话都可能改变结局。</p>
-        <button class="btn primary big m-home-cta" id="m-play-new" data-ww-icon="start" data-i18n="home.newMatch" type="button">开始新局</button>
-      </section>
-      <!-- 当前档案行（复用现有档案体系）：头像徽记/自定义头像图 + 昵称 + 管理入口 -->
-      <button class="m-profile-chip" id="m-profile-chip" type="button" data-i18n-title="home.profileHint" title="我的档案（战绩/笔记按档案隔离）">
-        <span class="m-profile-avatar" id="m-profile-avatar"><svg class="ww-avatar-badge" viewBox="0 0 24 24" width="1.2em" height="1.2em" focusable="false"><use href="#wwAvScholar" xlink:href="#wwAvScholar"/></svg></span>
-        <b class="m-profile-nick" id="m-profile-nick">加载中…</b>
-        <span class="m-profile-manage" data-i18n="home.manageShort">管理 ›</span>
-      </button>
-
-      <!-- 继续上局：有可恢复局才显示（模式 / 阶段 / 保存时间见 meta 行） -->
-      <div id="m-resume-card" class="m-resume hidden">
-        <div class="m-resume-info">
-          <b id="m-resume-title" data-ww-icon="resume">继续上局</b>
-          <span class="hint" id="m-resume-meta"></span>
+    <header class="m-hero m-hero-character">
+      <!-- 顶部当前角色名片（展示当前角色、等级与经验，点击直接跳转至个人信息展示页） -->
+      <button class="m-profile-chip m-profile-hero-chip" id="m-profile-chip" type="button" data-i18n-title="home.profileHint" title="个人信息与档案设置">
+        <div class="m-profile-hero-avatar-wrap">
+          <span class="m-profile-avatar" id="m-profile-avatar"><svg class="ww-avatar-badge" viewBox="0 0 24 24" width="1.2em" height="1.2em" focusable="false"><use href="#wwAvScholar" xlink:href="#wwAvScholar"/></svg></span>
+          <span class="m-profile-hero-lvl" id="m-profile-hero-lvl">Lv.1</span>
         </div>
-        <button class="btn primary" id="m-resume-go" data-ww-icon="resume" data-i18n="resume.continue" type="button">继续</button>
+        <div class="m-profile-hero-main">
+          <div class="m-profile-hero-title-row">
+            <b class="m-profile-nick" id="m-profile-nick">加载中…</b>
+            <span class="m-profile-hero-title-tag" id="m-profile-hero-title-tag">新手旅人</span>
+          </div>
+          <div class="m-profile-hero-exp-bar-wrap">
+            <div class="m-profile-hero-exp-track">
+              <div class="m-profile-hero-exp-fill" id="m-profile-hero-exp-fill" style="width: 33%;"></div>
+            </div>
+            <span class="m-profile-hero-exp-num" id="m-profile-hero-exp-num">50 / 150 EXP</span>
+          </div>
+        </div>
+        <div class="m-profile-hero-enter">
+          <span class="m-profile-manage" data-i18n="home.manageShort">资料 ›</span>
+        </div>
+      </button>
+    </header>
+    <div class="m-home-scroll m-home-clean">
+      <div class="m-home-spacer" aria-hidden="true"></div>
+      <div class="m-home-actions-panel">
+        <div class="m-home-primary-row">
+          <button class="btn primary big m-home-action-btn" id="m-play-new" data-ww-icon="start" data-i18n="home.newMatch" type="button">开始新对局</button>
+          <button class="btn secondary big m-home-action-btn" id="m-resume-go" data-ww-icon="resume" data-i18n="resume.continue" type="button">继续对局</button>
+        </div>
+        <button class="btn ghost big m-home-settings-bar" id="m-settings-btn" data-ww-icon="settings" data-i18n="home.setupNav" type="button">设置</button>
       </div>
-
-      <div class="m-more-row">
-        <button class="btn ghost" id="m-settings-btn" data-ww-icon="settings" data-i18n="home.setupNav" type="button">设置</button>
-        <button class="btn ghost" id="m-codex-btn" data-ww-icon="codex" data-i18n="codex.title" type="button">角色图鉴</button>
-        <a class="btn ghost" href="../ai-cast.html?from=mobile" data-mobile-cast data-ww-icon="aiCast" data-i18n="home.castNav">AI 来客</a>
-        <button class="btn ghost" id="m-switch-profile" data-i18n="home.switchProfile" type="button">切换玩家</button>
-        <button class="btn ghost" id="btn-lang" data-ww-icon="lang" type="button" title="切换界面语言">中</button>
-      </div>
-      <p class="hint m-home-note" data-i18n="home.mobileCostHint">免费试玩无需密钥。真实对局使用你在设置中保存的模型。</p>
+      <!-- 隐藏兼容节点，维护草稿与既有脚本引用 -->
+      <div id="m-resume-card" class="m-resume hidden" style="display:none;" aria-hidden="true"><b id="m-resume-title" data-ww-icon="resume">继续对局</b><span class="hint" id="m-resume-meta"></span></div>
+      <button class="btn ghost hidden" id="m-switch-profile" type="button" style="display:none;" aria-hidden="true"></button>
+      <button class="btn ghost hidden" id="btn-lang" data-ww-icon="lang" type="button" style="display:none;" aria-hidden="true">中</button>
     </div>
   </section>
 
@@ -142,19 +141,29 @@
     </div>
   </section>
 
-  <!-- 屏2：角色图鉴（渲染在共享模块 ../codex.js 里，与桌面版同一份逻辑）
-       与小屏的分工：牌用两列网格（132px 起），点牌不再挤右侧栏，而是弹层看细节——
-       手机宽度放不下"左翻牌 + 右细节"的并排布局。 -->
+  <!-- 屏2：资料中心（规则书、角色图鉴、AI来客三独立模块） -->
   <section id="m-codex" class="m-screen hidden">
     <header class="m-head">
       <button class="btn small" id="m-codex-back" data-ww-icon="back" data-i18n-title="codex.back" title="返回"></button>
-      <h2 data-i18n="codex.title">角色图鉴</h2>
-      <button class="btn small ghost" id="cdx-rulebook" data-ww-icon="rulebook" data-i18n="codex.rulebook">完整规则书</button>
+      <h2 id="m-codex-title" data-i18n="m.navReference">资料</h2>
+      <button class="btn small ghost hidden" id="cdx-rulebook" data-ww-icon="rulebook" data-i18n="codex.rulebook" style="display:none;" aria-hidden="true">完整规则书</button>
     </header>
-    <p class="cdx-sub" id="cdx-sub"></p>
-    <input id="cdx-search" type="search" data-i18n-placeholder="codex.search" placeholder="搜索身份…" data-i18n-aria="codex.search" aria-label="搜索身份">
-    <div class="cdx-filters" id="cdx-filters"></div>
-    <div class="cdx-grid" id="cdx-grid"></div>
+    <div id="m-codex-hub" class="m-scroll m-ref-hub">
+      <div class="m-ref-grid">
+        <button class="m-ref-card" id="m-hub-rulebook" type="button"><div class="m-ref-card-icon" data-ww-icon="rulebook"></div><div class="m-ref-card-text"><b data-i18n="home.rulebook">规则书</b><span class="hint" data-i18n="reference.rulebookDesc">胜负判定 · 白天黑夜流程与守则</span></div><span class="m-ref-card-arrow">›</span></button>
+        <button class="m-ref-card" id="m-codex-btn" type="button"><div class="m-ref-card-icon" data-ww-icon="codex"></div><div class="m-ref-card-text"><b data-i18n="codex.title">角色图鉴</b><span class="hint" data-i18n="reference.codexDesc">全阵营身份 · 技能检视与打法</span></div><span class="m-ref-card-arrow">›</span></button>
+        <a class="m-ref-card" id="m-hub-cast" href="../ai-cast.html?from=mobile" data-mobile-cast><div class="m-ref-card-icon" data-ww-icon="aiCast"></div><div class="m-ref-card-text"><b data-i18n="home.castNav">AI 来客</b><span class="hint" data-i18n="reference.castDesc">AI玩家名册 · 人格与发言风格</span></div><span class="m-ref-card-arrow">›</span></a>
+      </div>
+    </div>
+    <div id="m-codex-cards" class="m-ref-subview hidden">
+      <p class="cdx-sub" id="cdx-sub"></p>
+      <input id="cdx-search" type="search" data-i18n-placeholder="codex.search" placeholder="搜索身份…" data-i18n-aria="codex.search" aria-label="搜索身份">
+      <div class="cdx-filters" id="cdx-filters"></div>
+      <div class="cdx-grid" id="cdx-grid"></div>
+    </div>
+    <div id="m-codex-rulebook" class="m-ref-subview m-scroll hidden">
+      <div id="m-rulebook-container" class="mbody rulebook"></div>
+    </div>
   </section>
 
   <!-- 屏2b：玩家中心（计划书 §5）——手机「我的」是**独立页面**，不再只打开管理弹层。
@@ -358,6 +367,173 @@
     <button class="btn primary" id="m-flip-done" data-ww-icon="start" data-i18n="m.start">开始游戏</button>
     <button class="btn" id="m-inspect-btn" data-ww-icon="inspect" data-i18n="m.inspect">检视</button>
   </div>
+  </div>
+</div>
+
+<!-- 手机端开屏与登录主界面（Title Screen）：全屏背景图为主体，加载完成后留在当前页面，展示档案与双按钮 -->
+<div id="m-splash" class="m-splash-screen hidden" role="region" aria-label="AI狼人杀 登录与起航">
+  <div class="m-splash-bg" aria-hidden="true">
+    <img src="../assets/nocturne/splash-maiden-battle.png" alt="" class="m-splash-img" />
+    <div class="m-splash-vignette"></div>
+  </div>
+  <div class="m-splash-content">
+    <header class="m-splash-header">
+      <div class="m-splash-top-bar">
+        <img src="../assets/brand/wolf-emblem.svg" alt="" class="m-splash-logo-mark" width="48" height="48" />
+        <button type="button" class="btn ghost small m-splash-lang-btn" id="m-splash-lang-btn" aria-label="切换语言">🌐 简体中文</button>
+      </div>
+      <h1 class="m-splash-title">AI狼人杀</h1>
+      <div class="m-splash-title-divider" aria-hidden="true"><span></span></div>
+      <p class="m-splash-sub" id="m-splash-sub">月夜议会 · 逻辑与伪装的博弈</p>
+    </header>
+
+    <!-- 阶段 1：加载进度条区（加载中展示，加载完成后在当前页面切换隐藏，背景图保持展示） -->
+    <div class="m-splash-loading-block" id="m-splash-loading-block">
+      <p class="m-splash-motto" id="m-splash-motto">“黑夜无边，唯有微弱的烛火照亮迷途的灵魂…”</p>
+      <div class="m-splash-bar-wrap">
+        <div class="m-splash-bar-info">
+          <span class="m-splash-stage" id="m-splash-stage">点燃烛火 · 凝聚微光</span>
+          <span class="m-splash-percent" id="m-splash-percent">0%</span>
+        </div>
+        <div class="m-splash-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="m-splash-progress">
+          <div class="m-splash-fill" id="m-splash-fill"></div>
+        </div>
+      </div>
+      <button type="button" class="m-splash-skip" id="m-splash-skip">点击跳过 ›</button>
+    </div>
+
+    <!-- 阶段 2：准备入席操作区（加载完成后在当前页面展示，不撤掉背景图） -->
+    <div class="m-splash-ready-block hidden" id="m-splash-ready-block">
+      <!-- 纯文字主控按钮：一上一下，无边框无填充，浮于暗夜场景之上 -->
+      <button type="button" class="m-splash-text-btn m-splash-btn-enter" id="m-splash-btn-enter">
+        进入游戏
+      </button>
+      <button type="button" class="m-splash-text-btn m-splash-btn-select" id="m-splash-btn-select">
+        选择档案
+      </button>
+    </div>
+  </div>
+
+  <!-- 档案选择抽屉/弹窗（点击「选择档案」弹出） -->
+  <div id="m-portal-profiles-modal" class="m-portal-profiles-modal hidden" role="dialog" aria-modal="true" aria-label="选择档案">
+    <div class="m-portal-profiles-card">
+      <div class="m-portal-profiles-head">
+        <div class="m-portal-profiles-title-wrap">
+          <h3 class="m-portal-profiles-title">选择旅人档案</h3>
+          <span class="m-portal-profiles-sub">切换入席身份或新建档案</span>
+        </div>
+        <button type="button" class="btn ghost small m-portal-profiles-close" id="m-portal-profiles-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="m-portal-profiles-scroll" id="m-portal-profiles-list">
+        <!-- 动态渲染所有老档案卡片 -->
+      </div>
+      <div class="m-portal-profiles-actions">
+        <button type="button" class="btn secondary m-portal-open-create-btn" id="m-portal-open-create-btn">
+          ＋ 创建新档案
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 档案创建多样化设置弹层（区分必填项和选填项） -->
+  <div id="m-portal-create-modal" class="m-portal-create-modal hidden" role="dialog" aria-modal="true" aria-label="创建新档案">
+    <div class="m-portal-create-card">
+      <div class="m-portal-create-head">
+        <div class="m-portal-create-title-box">
+          <h3 class="m-portal-create-title">创建新档案</h3>
+          <p class="m-portal-create-sub">镌刻你在 AI 狼人杀中的专属印记与偏好</p>
+        </div>
+        <button type="button" class="btn ghost small m-portal-create-cancel-icon" id="m-portal-cancel-create-icon" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="m-portal-create-scroll">
+        <!-- 必填项分组 -->
+        <div class="m-portal-form-group required-group">
+          <div class="m-portal-group-header">
+            <span class="m-portal-group-badge req">必填项</span>
+            <span class="m-portal-group-title">核心身份要素</span>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label" for="m-portal-nick-input">
+              玩家昵称 / 代号 <span class="m-portal-req-star">*</span>
+            </label>
+            <div class="m-portal-input-row">
+              <input type="text" id="m-portal-nick-input" class="m-portal-input" maxlength="20" placeholder="请输入你的称谓 (1~20字)" autocomplete="off" />
+              <button type="button" class="btn ghost small m-portal-dice" id="m-portal-dice-btn" title="随机生成代号">🎲 随机</button>
+            </div>
+            <div class="m-portal-field-hint">此昵称为对局发言与身份展示的专属称谓</div>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label">
+              身份印记 / 专属徽记 <span class="m-portal-req-star">*</span>
+            </label>
+            <div class="m-portal-avatar-picker" id="m-portal-avatar-picker">
+              <!-- 8 类内置微雕头像选择 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 选填项分组 -->
+        <div class="m-portal-form-group optional-group">
+          <div class="m-portal-group-header">
+            <span class="m-portal-group-badge opt">选填项</span>
+            <span class="m-portal-group-title">个性化与偏好定制</span>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label" for="m-portal-en-name">英文代号 (选填)</label>
+            <input type="text" id="m-portal-en-name" class="m-portal-input" maxlength="20" placeholder="如 SilverSeer / WolfWhisperer" autocomplete="off" />
+            <div class="m-portal-field-hint">切换英文界面时优先显示的专属代号</div>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label" for="m-portal-bio-input">个性格言 / 简介 (选填)</label>
+            <textarea id="m-portal-bio-input" class="m-portal-textarea" maxlength="100" rows="2" placeholder="潜伏于迷雾之中，听从真理的呼唤… (最多100字)"></textarea>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label">偏好阵营倾向 (选填)</label>
+            <div class="m-portal-tag-group" id="m-portal-camp-group">
+              <button type="button" class="m-portal-tag active" data-camp="all">全能探索</button>
+              <button type="button" class="m-portal-tag" data-camp="divine">神职领袖</button>
+              <button type="button" class="m-portal-tag" data-camp="human">平民智囊</button>
+              <button type="button" class="m-portal-tag" data-camp="wolf">潜伏狼人</button>
+            </div>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label">常用发言风格 (选填)</label>
+            <div class="m-portal-tag-group" id="m-portal-style-group">
+              <button type="button" class="m-portal-tag active" data-style="logic">严谨逻辑流</button>
+              <button type="button" class="m-portal-tag" data-style="calm">沉稳抗推位</button>
+              <button type="button" class="m-portal-tag" data-style="deep">隐忍深水狼</button>
+              <button type="button" class="m-portal-tag" data-style="fun">幽默欢乐派</button>
+            </div>
+          </div>
+
+          <div class="m-portal-field">
+            <label class="m-portal-label">视听与动效设置 (选填)</label>
+            <div class="m-portal-pref-row">
+              <label class="m-portal-check-label">
+                <input type="checkbox" id="m-portal-audio-enable" checked />
+                <span>开启背景配乐与音效</span>
+              </label>
+              <label class="m-portal-check-label">
+                <input type="checkbox" id="m-portal-reduced-motion" />
+                <span>减弱动效 (省电与快速响应)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="m-portal-create-actions">
+        <button type="button" class="btn ghost" id="m-portal-cancel-create">取消</button>
+        <button type="button" class="btn primary" id="m-portal-submit-create">完成并创建</button>
+      </div>
+    </div>
   </div>
 </div>
 <script src="../shared/locale-state.js"></script>

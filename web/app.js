@@ -4005,7 +4005,7 @@ function setStreamStatus(text) {
 
 function roleChipHtml(rid) {
   const r = roleInfo(rid);
-  return `<span class="role-tag" style="color:${r.color}">${r.emoji} ${r.name}</span>`;
+  return `<span class="role-tag" style="color:${r.color}"><span class="role-coin" data-ww-role="${rid}"></span> ${r.name}</span>`;
 }
 
 /**

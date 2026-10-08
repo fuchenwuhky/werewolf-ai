@@ -806,6 +806,39 @@ html[data-pref-font="lg"] .cast-page { --cast-body: 18px; --cast-note: 16px; --c
 .btn, button, input, select, textarea { font-family: var(--font-body); }
 .btn, button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select { min-height: 40px; min-width: 40px; }
 .role-tag, .role-live { color: var(--ng-ivory) !important; }
+
+/* 角色专属微雕矢量图腾徽章体系（逐个定制专属身份标识符） */
+.role-coin[data-role], .role-coin[data-ww-role] {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  font-size: 0 !important;
+  vertical-align: middle;
+  flex-shrink: 0;
+  position: relative;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85));
+}
+
+.role-coin[data-role="villager"], .role-coin[data-ww-role="villager"] { background-image: url('../assets/emblems/villager.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 5px rgba(124, 179, 66, .5)); }
+.role-coin[data-role="wolf"], .role-coin[data-ww-role="wolf"] { background-image: url('../assets/emblems/wolf.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(229, 57, 53, .65)); }
+.role-coin[data-role="wolfking"], .role-coin[data-ww-role="wolfking"] { background-image: url('../assets/emblems/wolfking.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 7px rgba(211, 47, 47, .7)); }
+.role-coin[data-role="whitewolfking"], .role-coin[data-ww-role="whitewolfking"] { background-image: url('../assets/emblems/whitewolfking.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 7px rgba(128, 216, 255, .75)); }
+.role-coin[data-role="seer"], .role-coin[data-ww-role="seer"] { background-image: url('../assets/emblems/seer.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(92, 107, 192, .6)); }
+.role-coin[data-role="witch"], .role-coin[data-ww-role="witch"] { background-image: url('../assets/emblems/witch.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(171, 71, 188, .6)); }
+.role-coin[data-role="hunter"], .role-coin[data-ww-role="hunter"] { background-image: url('../assets/emblems/hunter.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(244, 81, 30, .6)); }
+.role-coin[data-role="guard"], .role-coin[data-ww-role="guard"] { background-image: url('../assets/emblems/guard.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(0, 137, 123, .6)); }
+.role-coin[data-role="idiot"], .role-coin[data-ww-role="idiot"] { background-image: url('../assets/emblems/idiot.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(3, 155, 229, .6)); }
+.role-coin[data-role="knight"], .role-coin[data-ww-role="knight"] { background-image: url('../assets/emblems/knight.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(124, 77, 255, .65)); }
+.role-coin[data-role="dreamer"], .role-coin[data-ww-role="dreamer"] { background-image: url('../assets/emblems/dreamer.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(126, 87, 194, .6)); }
+.role-coin[data-role="wolfbeauty"], .role-coin[data-ww-role="wolfbeauty"] { background-image: url('../assets/emblems/wolfbeauty.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(233, 30, 99, .65)); }
+.role-coin[data-role="crow"], .role-coin[data-ww-role="crow"] { background-image: url('../assets/emblems/crow.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(84, 110, 122, .6)); }
+.role-coin[data-role="hiddenwolf"], .role-coin[data-ww-role="hiddenwolf"] { background-image: url('../assets/emblems/hiddenwolf.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(109, 76, 65, .6)); }
+.role-coin[data-role="admirer"], .role-coin[data-ww-role="admirer"] { background-image: url('../assets/emblems/admirer.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(236, 64, 122, .65)); }
+.role-coin[data-role="gargoyle"], .role-coin[data-ww-role="gargoyle"] { background-image: url('../assets/emblems/gargoyle.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(69, 90, 100, .65)); }
+.role-coin[data-role="gravedigger"], .role-coin[data-ww-role="gravedigger"] { background-image: url('../assets/emblems/gravedigger.svg'); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .85)) drop-shadow(0 0 6px rgba(93, 64, 55, .65)); }
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea { appearance: none; color: var(--ng-ivory); background-color: var(--ng-ink); border: 1px solid var(--ng-line); border-radius: 6px; padding: 12px; }
 :where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--ng-gold); outline-offset: 3px; }
 [hidden], #board-editor[hidden], #board-summary[hidden], #setup-next[hidden] { display: none !important; }

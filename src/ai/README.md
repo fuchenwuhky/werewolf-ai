@@ -19,10 +19,24 @@
 src/ai/
 ├── README.md                      # [当前文档] AI 系统架构说明文档
 ├── agent.js                       # Agent 实体控制器：持有单玩家会话状态、驱动 decide 决策流与重试降级
-├── llm.js                         # 统一 LLM HTTP 调用网关：处理超时控制、流式增量提取与错误分类
-├── scheduler.js                   # 跨通道调度器：每 Key 单并发队列、自适应速率探测与槽位分配
-├── context.js                     # 上下文装配器：构建 L1 纪要、L2 历史实录、局面快照与动态账本
-├── prompts.js                     # 中文 System Prompt 与各任务单指令生成器
+├── agent-reflection.js            # 跨天分层记忆维护：日切反思调度、事实骨架降级与节流合并
+├── agent-lessons.js               # 局终经验提炼：终局真相提炼跨局教训沉淀入经验池
+├── agent-telemetry.js             # 决策遥测统计：延迟指标追踪、TTFT 监控与前缀缓存审计
+├── agent-json.js                  # 容错 JSON 提取器：代码块截取与花括号嵌套配对解析
+├── llm.js                         # 统一 LLM HTTP 调用网关：处理多 Key 调度、超时降档与请求生命周期
+├── llm-attempt.js                 # 单次 HTTP 请求执行器：组装 Payload、审计登记、SSE/JSON 消费与截断处理
+├── llm-payload.js                 # 请求体组装与特性拒绝降级：端点规范化、思考参数适配与 Token 用量归一
+├── llm-error.js                   # 错误分类与退避计算：区分瞬时限流与致命配额、Retry-After 解析与死连接判定
+├── llm-stream.js                  # SSE 流式数据解析器：逐块解析 data 行与增量回调调度
+├── scheduler.js                   # 跨通道调度器：每 Key 并发队列调度入口、事件分发与主循环
+├── scheduler-keys.js              # Key 泳道对象状态机、AIMD 自适应加减档与坏 Key 隔离
+├── scheduler-queue.js             # 调度队列优先级计算、老化防饿死逻辑与执行历史统计
+├── context.js                     # 上下文装配器：多层上下文装配、分任务策略映射与全局预算裁剪
+├── context-facts.js               # 结构化事实提取器：私密账本解析、每日硬事实脊柱与事实骨架降级
+├── context-snapshot.js            # 局面快照生成器：权威实时快照、座位列表、宣称分区与检索线索
+├── context-transcript.js          # L2 实录渲染器：可见事件逐字实录与基于完整授权事件的预算裁剪
+├── prompts.js                     # 中文任务单指令生成器与指令模板
+├── system-prompts.js              # 中文 System Prompt 组装与前缀缓存设计
 ├── prompts-en.js                  # 英文 System Prompt 与各任务单指令生成器 (English System)
 ├── system-en.js                   # 英文系统级公共前缀与规则参数生成器
 ├── schemas.js                     # 结构化输出 JSON Schema 定义与白名单字段过滤
@@ -35,7 +49,9 @@ src/ai/
 ├── probe.js                       # 多并发能力实时探测探针（小流量并发探测）
 ├── experience.js                  # 跨局经验教训持久化与角色经验池
 ├── decision-evidence.js           # 决策证据合同（统一解析公开发言与私密线索编号）
-├── device-ledger.js               # 设备级跨任务物理 Token 消耗账本
+├── device-ledger.js               # 设备级跨任务物理 Token 消耗账本主入口
+├── device-ledger-state.js         # 设备账本状态结构定义、有效性校验与用量归集
+├── device-ledger-store.js         # 设备账本带 SHA-256 原子文件存储与崩溃恢复
 ├── request-ledger.js              # 单局每次请求的物理网络交互审计账本
 ├── tokens.js                      # 零依赖本地轻量 Token 估算器
 ├── coach.js                       # 赛后教练：生成中文全场复盘点评与关键失误分析
@@ -58,14 +74,31 @@ src/ai/
 
 | 模块文件 | 单一职责说明 | 关键暴露方法/类 |
 |---|---|---|
-| `agent.js` | 智能体生命周期聚合根，负责组织提示词、调用 LLM、校验返回格式与自愈降级 | `class Agent`, `makeAgentFactory` |
-| `llm.js` | 底层与 OpenAI 兼容接口通信的唯一网关，承载统一重试、超时中断与用量统计 | `callLlm`, `testConnection` |
-| `scheduler.js` | 管理多 Key 并发槽位，确保单 Key 内部绝对串行，按网络反馈自适应调整并发数 | `defaultScheduler`, `poolSnapshot` |
-| `context.js` | 将游戏实时事实切片装配为 Agent 的多层上下文，并在超预算时安全截断 | `assemble`, `assembleParts`, `renderSnapshot` |
-| `prompts.js` | 根据玩家身份、队友关系、本局板型和性格组装高质量中文提示词 | `buildSystemPrompt`, `taskInstruction` |
+| `agent.js` | 智能体生命周期聚合根，负责组织提示词、调用 LLM、校验返回格式与自愈降级 | `class Agent`, `makeAgentFactory`, `extractJson` |
+| `agent-reflection.js` | 跨天反思调度、低信息日节流合并、事实骨架降级与怀疑度更新 | `scheduleReflection`, `ensureDigests`, `reflectDay` |
+| `agent-lessons.js` | 终局经验提炼沉淀至跨局经验池 | `generateLessons` |
+| `agent-telemetry.js` | 决策用量统计、TTFT/延迟指标监控与前缀缓存命中审计 | `recordDecisionTelemetry` |
+| `agent-json.js` | 混合输出中的容错 JSON 提取与花括号匹配 | `extractJson` |
+| `llm.js` | 底层与 OpenAI 兼容接口通信的唯一网关，承载统一重试、超时中断与用量统计 | `chatCompletion`, `testConnection`, `currentStreamMode` |
+| `llm-attempt.js` | 单次 HTTP 请求执行器，负责 Payload 序列化、审计生命周期与响应消费 | `performAttempt` |
+| `llm-payload.js` | 请求端点构造、思考模型降档、特性拒绝降级与 Token 用量归一化 | `buildEndpoint`, `applyEffort`, `rejectedFeature`, `handleProtocolDowngrade`, `normalizeUsage` |
+| `llm-error.js` | 服务商错误分类（区分瞬时重试与致命配额）、Retry-After 与平方退避计算 | `classifyFailure`, `parseBusinessError`, `backoffMs`, `isStaleSocketError` |
+| `llm-stream.js` | SSE 流式增量数据消费与实时回调分发 | `consumeSse` |
+| `scheduler.js` | 跨通道调度器总入口，管理每 Key 并发队列与主调度泵循环 | `LlmScheduler`, `scheduler` |
+| `scheduler-keys.js` | Key 泳道对象状态机、AIMD 加减档与坏 Key 隔离 | `createKeySlot`, `applySuccess`, `applyRateLimited` |
+| `scheduler-queue.js` | 任务优先级老化、防饿死队列出队与耗时统计快照 | `takeNextTask`, `formatSchedulerSnapshot` |
+| `context.js` | 将游戏实时事实切片装配为 Agent 的多层上下文，并在超预算时安全截断 | `assemble`, `assembleParts`, `trimToBudget`, `taskEffort`, `taskModel` |
+| `context-facts.js` | 玩家私密事实解析、不可裁剪的每日硬事实脊柱与反思降级骨架 | `privateLedger`, `daySpine`, `dayFacts`, `skeletonDigest` |
+| `context-snapshot.js` | 实时权威快照渲染、座位状态汇总、隔离公开宣称与任务检索线索 | `renderSnapshot`, `renderSeatsSummary`, `renderClaimsSection`, `memoryQuery` |
+| `context-transcript.js` | L2 可见事件实录渲染与基于完整事件的边界敏感预算裁剪 | `renderTranscript`, `trimTranscript` |
+| `prompts.js` | 根据任务类型组装单次调用指令与输出要求 | `taskInstruction`, `formatCandidateList` |
+| `system-prompts.js` | 组装整局不变的前缀缓存 System Prompt | `buildSystemPrompt` |
 | `prompts-en.js` | 针对英文玩家组装严格无中文泄露的高质量提示词 | `English.task`, `English.personal` |
 | `schemas.js` | 为各行动任务（投票/用药/发言/警徽）提供严格规范的 JSON 输出定义 | `SCHEMAS`, `repairJson` |
 | `strategies.js` | 提供标准对局打法卡片（如悍跳狼、好人榜、倒勾狼、警徽流）供 AI 参考 | `STRATEGY_TEMPLATES`, `badgeHoldFor` |
+| `device-ledger.js` | 设备级跨任务物理 Token 消耗账本主入口 | `DeviceUsageLedger`, `accountingForDevice` |
+| `device-ledger-state.js` | 设备账本状态机定义、有效性断言与 Token 用量归集累加 | `initial`, `valid`, `accumulateTokens` |
+| `device-ledger-store.js` | 设备账本基于 SHA-256 校验和原子落盘与崩溃恢复 | `DeviceLedgerStore` |
 | `journal.js` | 记录对局决策的磁盘答案快照，实现相同快照下的 0 费用回放 | `DecisionJournal` |
 | `effort.js` | 按任务类型动态调整思考模型参数，将结构化小任务压低至 low 档降低延迟 | `taskEffort`, `taskMaxTokens` |
 | `coach.js` | 终局后以全局上帝视角评估人类玩家的站边、发言与关键决策表现 | `generateCoachReview` |

@@ -1,164 +1,57 @@
 /**
- * device-ledger.js — Device-wide cross-task request usage ledger.
+ * device-ledger.js — 设备级跨任务模型用量账本
  *
- * Distinct from per-game RequestLedger (which manages in-match limits):
- * - Aggregates all model tasks: decisions, reflections, lessons, coach,
- *   connection tests, concurrency probes, translations, and TTS.
- * - Explicitly marks whether each task counts towards match stats (inMatch).
- * - Tracks usage sources (provider, estimated, partial, unknown).
- * - Failed requests with missing usage are strictly tracked as unknownUsageRequests
- *   and NEVER treated as free.
- * - Survives restarts and system crashes with durable checksums and recovery.
+ * 与单局 RequestLedger 互补，负责：
+ * - 聚合设备上发起的所有模型任务（决策、反思、复盘、连通性测试、并发探测、翻译与语音）；
+ * - 明确区分是否计入对局内用量（inMatch）；
+ * - 严密追踪用量来源（provider, estimated, partial, unknown），未返回用量的失败请求严格计为 unknownUsageRequests；
+ * - 提供崩溃恢复机制，并在系统重启后恢复未决请求并标记为 uncertain。
  */
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
 
-const RECENT_LIMIT = 200;
-const PENDING_LIMIT = 256;
+const {
+  CATEGORIES,
+  RECENT_LIMIT,
+  PENDING_LIMIT,
+  emptyTokens,
+  failure,
+  emptyCategoryStats,
+  emptyModelStats,
+  initial,
+  valid,
+  accumulateTokens,
+  recoverPendingRequests,
+  createSettledRecord,
+  recordSettlementHistory,
+} = require('./device-ledger-state');
 
-const CATEGORIES = Object.freeze({
-  decision: Object.freeze({ inMatch: true, labelEn: 'In-match decisions', labelZh: '局中决策' }),
-  reflection: Object.freeze({ inMatch: true, labelEn: 'Reflections', labelZh: '反思总结' }),
-  lesson: Object.freeze({ inMatch: true, labelEn: 'Lessons', labelZh: '经验沉淀' }),
-  coach: Object.freeze({ inMatch: true, labelEn: 'Match reviews', labelZh: '对局复盘' }),
-  test: Object.freeze({ inMatch: false, labelEn: 'Connection tests', labelZh: '连接测试' }),
-  probe: Object.freeze({ inMatch: false, labelEn: 'Concurrency probes', labelZh: '并发探测' }),
-  translation: Object.freeze({ inMatch: false, labelEn: 'Translations', labelZh: '展示翻译' }),
-  tts: Object.freeze({ inMatch: false, labelEn: 'Text-to-speech', labelZh: '语音合成' }),
-});
+const {
+  DeviceLedgerStore: BaseDeviceLedgerStore,
+} = require('./device-ledger-store');
 
-const COUNTERS = [
-  'revision', 'totalRequests', 'sentRequests', 'succeeded', 'failed',
-  'cancelled', 'notSent', 'uncertain', 'unknownUsageRequests',
-];
-
-const TOKEN_FIELDS = ['promptTokens', 'cachedTokens', 'completionTokens'];
-
-const isCount = value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const emptyTokens = () => ({ promptTokens: 0, cachedTokens: 0, completionTokens: 0 });
-const sha = value => crypto.createHash('sha256').update(value).digest('hex');
-
-function failure(code = 'DEVICE_LEDGER_UNAVAILABLE') {
-  return Object.assign(new Error(code === 'LLM_TASK_CALL_LIMIT'
-    ? 'The task request allowance is exhausted. No additional model request was sent.'
-    : 'The device request ledger is unavailable. No additional model request was sent.'),
-  { code, kind: 'storage', local: true, fatal: code !== 'LLM_TASK_CALL_LIMIT', retryable: false });
-}
-
-function emptyCategoryStats(cat) {
-  return {
-    requests: 0, sentRequests: 0, succeeded: 0, failed: 0, cancelled: 0,
-    notSent: 0, uncertain: 0, unknownUsageRequests: 0,
-    reported: emptyTokens(), estimated: emptyTokens(),
-    inMatch: CATEGORIES[cat]?.inMatch ?? false,
-  };
-}
-
-function emptyModelStats() {
-  return {
-    requests: 0, sentRequests: 0, succeeded: 0, failed: 0, cancelled: 0,
-    notSent: 0, uncertain: 0, unknownUsageRequests: 0,
-    reported: emptyTokens(), estimated: emptyTokens(),
-  };
-}
-
-function initial() {
-  const state = {
-    version: 1,
-    revision: 0,
-    totalRequests: 0,
-    sentRequests: 0,
-    succeeded: 0,
-    failed: 0,
-    cancelled: 0,
-    notSent: 0,
-    uncertain: 0,
-    unknownUsageRequests: 0,
-    reported: emptyTokens(),
-    estimated: emptyTokens(),
-    byCategory: {},
-    byModel: {},
-    pending: [],
-    recent: [],
-    storageStatus: 'memory',
-  };
-  for (const cat of Object.keys(CATEGORIES)) {
-    state.byCategory[cat] = emptyCategoryStats(cat);
-  }
-  return state;
-}
-
-function validTokens(obj) {
-  return obj && typeof obj === 'object' && TOKEN_FIELDS.every(k => isCount(obj[k]));
-}
-
-function valid(state) {
-  if (!state || typeof state !== 'object' || state.version !== 1) return false;
-  if (!COUNTERS.every(k => isCount(state[k]))) return false;
-  if (!validTokens(state.reported) || !validTokens(state.estimated)) return false;
-  if (!['memory', 'ready', 'pending'].includes(state.storageStatus)) return false;
-  if (!Array.isArray(state.pending) || state.pending.length > PENDING_LIMIT) return false;
-  if (!Array.isArray(state.recent) || state.recent.length > RECENT_LIMIT) return false;
-
-  const expectedTotal = state.succeeded + state.failed + state.cancelled + state.notSent + state.uncertain + state.pending.length;
-  if (state.totalRequests !== expectedTotal) return false;
-  if (state.sentRequests > state.totalRequests) return false;
-  if (state.succeeded + state.failed + state.cancelled > state.sentRequests) return false;
-  if (state.unknownUsageRequests > state.totalRequests) return false;
-
-  return true;
-}
-
+/**
+ * 设备级请求用量账本核心类
+ */
 class DeviceUsageLedger {
+  /**
+   * @param {object} [state] - 初始账本状态
+   * @param {Function|null} [save] - 持久化回调函数
+   */
   constructor(state = initial(), save = null) {
     if (!valid(state)) throw failure();
     this.state = structuredClone(state);
     this.save = save;
 
-    // Crash recovery: uncommitted in-flight reservations
+    // 崩溃恢复：将未决的在途请求转换为 uncertain 记录
     if (this.state.pending.length > 0) {
-      for (const row of this.state.pending) {
-        const cat = row.category || 'decision';
-        const mod = row.model || 'unknown';
-        const endedAt = Math.max(Date.now(), row.at || Date.now());
-
-        const record = {
-          id: row.id,
-          category: cat,
-          inMatch: row.inMatch ?? (CATEGORIES[cat]?.inMatch ?? false),
-          gameId: row.gameId || null,
-          model: mod,
-          at: row.at,
-          endedAt,
-          status: 'unknown',
-          sent: null,
-          usageSource: 'unknown',
-          usage: emptyTokens(),
-          httpStatus: null,
-          errorCode: 'PROCESS_TERMINATED',
-        };
-        this.state.recent.push(record);
-        this.state.uncertain++;
-        this.state.unknownUsageRequests++;
-
-        if (this.state.byCategory[cat]) {
-          this.state.byCategory[cat].uncertain++;
-          this.state.byCategory[cat].unknownUsageRequests++;
-        }
-        if (this.state.byModel[mod]) {
-          this.state.byModel[mod].uncertain++;
-          this.state.byModel[mod].unknownUsageRequests++;
-        }
-      }
-      this.state.pending = [];
-      this.state.recent = this.state.recent.slice(-RECENT_LIMIT);
-      this.state.revision++;
-      if (save) this.state.storageStatus = 'pending';
+      recoverPendingRequests(this.state);
+      if (this.save) this.state.storageStatus = 'pending';
     }
   }
 
+  /**
+   * 保存当前账本状态至持久化介质
+   */
   persist() {
     if (!this.save) return;
     const next = { ...this.state, storageStatus: 'ready' };
@@ -171,6 +64,12 @@ class DeviceUsageLedger {
     }
   }
 
+  /**
+   * 确保分类桶与模型桶已初始化
+   * @param {string} category - 任务分类
+   * @param {string} model - 模型名称
+   * @returns {{cat: string, mod: string}}
+   */
   _ensureBucket(category, model) {
     const cat = CATEGORIES[category] ? category : 'decision';
     if (!this.state.byCategory[cat]) {
@@ -183,6 +82,11 @@ class DeviceUsageLedger {
     return { cat, mod };
   }
 
+  /**
+   * 开始登记新请求并预分配槽位
+   * @param {object} [opts]
+   * @returns {number} 分配的请求 ID
+   */
   begin({ category = 'decision', model = 'unknown', inMatch = null, gameId = null, limit = 0 } = {}) {
     const { cat, mod } = this._ensureBucket(category, model);
     const resolvedInMatch = typeof inMatch === 'boolean' ? inMatch : (CATEGORIES[cat]?.inMatch ?? false);
@@ -220,6 +124,10 @@ class DeviceUsageLedger {
     return id;
   }
 
+  /**
+   * 标记请求已被网络层实际发送
+   * @param {number} id - 请求 ID
+   */
   sent(id) {
     const row = this.state.pending.find(item => item.id === id);
     if (row && !row.sent) {
@@ -231,6 +139,11 @@ class DeviceUsageLedger {
     }
   }
 
+  /**
+   * 结算在途请求并记录 Token 用量
+   * @param {number} id - 请求 ID
+   * @param {object} [opts] - 结果属性
+   */
   settle(id, { status = 'failed', usage = null, httpStatus = null, errorCode = null } = {}) {
     const index = this.state.pending.findIndex(row => row.id === id);
     if (index < 0) return;
@@ -248,82 +161,28 @@ class DeviceUsageLedger {
     this.state.revision++;
 
     let usageSource = 'none';
-    const usageValues = emptyTokens();
+    let usageValues = emptyTokens();
 
     if (row.sent) {
-      if (usage) {
-        let hasReported = false, hasEstimated = false;
-        for (const field of TOKEN_FIELDS) {
-          const val = Number(usage[field]);
-          if (isCount(val) && val > 0) {
-            usageValues[field] = val;
-            const src = usage.sources?.[field] || (usage.estimated ? 'estimated' : 'provider');
-            if (src === 'provider') {
-              this.state.reported[field] += val;
-              this.state.byCategory[cat].reported[field] += val;
-              this.state.byModel[mod].reported[field] += val;
-              hasReported = true;
-            } else {
-              this.state.estimated[field] += val;
-              this.state.byCategory[cat].estimated[field] += val;
-              this.state.byModel[mod].estimated[field] += val;
-              hasEstimated = true;
-            }
-          }
-        }
-        if (usage.incomplete) {
-          usageSource = 'partial';
-          this.state.unknownUsageRequests++;
-          this.state.byCategory[cat].unknownUsageRequests++;
-          this.state.byModel[mod].unknownUsageRequests++;
-        } else if (hasEstimated && !hasReported) {
-          usageSource = 'estimated';
-        } else if (hasReported && hasEstimated) {
-          usageSource = 'partial';
-        } else {
-          usageSource = 'provider';
-        }
-      } else {
-        // Failed or settled without usage: strictly track as unknown usage!
-        usageSource = 'unknown';
-        this.state.unknownUsageRequests++;
-        this.state.byCategory[cat].unknownUsageRequests++;
-        this.state.byModel[mod].unknownUsageRequests++;
-      }
+      const acc = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], usage);
+      usageValues = acc.usageValues;
+      usageSource = acc.usageSource;
     }
 
-    const record = {
-      id: row.id,
-      category: row.category,
-      inMatch: row.inMatch,
-      gameId: row.gameId,
-      model: row.model,
-      at: row.at,
-      endedAt: Math.max(Date.now(), row.at),
-      status,
-      sent: row.sent,
-      usageSource,
-      usage: usageValues,
-      httpStatus: Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? httpStatus : null,
-      errorCode: typeof errorCode === 'string' && /^[A-Z_0-9]{1,48}$/.test(errorCode) ? errorCode : null,
-    };
-
-    this.state.recent.push(record);
-    this.state.recent = this.state.recent.slice(-RECENT_LIMIT);
-
-    try {
-      this.persist();
-    } catch (_) {
-      // Retain in memory even if IO fails; status is marked pending
-    }
+    const record = createSettledRecord(row, status, row.sent, usageSource, usageValues, httpStatus, errorCode);
+    recordSettlementHistory(this.state, record);
+    try { this.persist(); } catch (_) {}
   }
 
   /**
-   * Mirror external in-match reservations directly into device-level ledger.
-   * Useful when RequestLedger dispatches in-game calls.
+   * 镜像外部产生的对局内用量记录
+   * @param {object} opts
    */
-  recordExternalSettlement({ category = 'decision', model = 'unknown', inMatch = true, gameId = null,
-    status = 'success', usage = null, httpStatus = null, errorCode = null, at = Date.now(), endedAt = Date.now() }) {
+  recordExternalSettlement({
+    category = 'decision', model = 'unknown', inMatch = true, gameId = null,
+    status = 'success', usage = null, httpStatus = null, errorCode = null,
+    at = Date.now(), endedAt = Date.now(),
+  }) {
     const { cat, mod } = this._ensureBucket(category, model);
     const id = ++this.state.totalRequests;
     this.state.sentRequests++;
@@ -339,142 +198,49 @@ class DeviceUsageLedger {
     this.state.byModel[mod][outcomeKey]++;
     this.state.revision++;
 
-    let usageSource = 'none';
-    const usageValues = emptyTokens();
-
-    if (usage) {
-      let hasReported = false, hasEstimated = false;
-      for (const field of TOKEN_FIELDS) {
-        const val = Number(usage[field]);
-        if (isCount(val) && val > 0) {
-          usageValues[field] = val;
-          const src = usage.sources?.[field] || (usage.estimated ? 'estimated' : 'provider');
-          if (src === 'provider') {
-            this.state.reported[field] += val;
-            this.state.byCategory[cat].reported[field] += val;
-            this.state.byModel[mod].reported[field] += val;
-            hasReported = true;
-          } else {
-            this.state.estimated[field] += val;
-            this.state.byCategory[cat].estimated[field] += val;
-            this.state.byModel[mod].estimated[field] += val;
-            hasEstimated = true;
-          }
-        }
-      }
-      if (usage.incomplete) {
-        usageSource = 'partial';
-        this.state.unknownUsageRequests++;
-        this.state.byCategory[cat].unknownUsageRequests++;
-        this.state.byModel[mod].unknownUsageRequests++;
-      } else if (hasEstimated && !hasReported) {
-        usageSource = 'estimated';
-      } else if (hasReported && hasEstimated) {
-        usageSource = 'partial';
-      } else {
-        usageSource = 'provider';
-      }
-    } else {
-      usageSource = 'unknown';
-      this.state.unknownUsageRequests++;
-      this.state.byCategory[cat].unknownUsageRequests++;
-      this.state.byModel[mod].unknownUsageRequests++;
-    }
-
-    const record = {
-      id,
-      category: cat,
-      inMatch: typeof inMatch === 'boolean' ? inMatch : true,
-      gameId: gameId ? String(gameId) : null,
-      model: mod,
-      at,
-      endedAt: Math.max(endedAt, at),
-      status: normStatus,
-      sent: true,
-      usageSource,
-      usage: usageValues,
-      httpStatus: Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? httpStatus : null,
-      errorCode: typeof errorCode === 'string' && /^[A-Z_0-9]{1,48}$/.test(errorCode) ? errorCode : null,
-    };
-
-    this.state.recent.push(record);
-    this.state.recent = this.state.recent.slice(-RECENT_LIMIT);
+    const { usageValues, usageSource } = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], usage);
+    const meta = { id, category: cat, inMatch: typeof inMatch === 'boolean' ? inMatch : true, gameId: gameId ? String(gameId) : null, model: mod, at };
+    const record = createSettledRecord(meta, normStatus, true, usageSource, usageValues, httpStatus, errorCode, endedAt);
+    recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }
 
+  /**
+   * 重置账本状态为全空
+   */
   reset() {
     this.state = initial();
     try { this.persist(); } catch (_) {}
   }
 
+  /**
+   * 导出账本当前状态深拷贝
+   * @returns {object}
+   */
   snapshot() {
     return structuredClone(this.state);
   }
 }
 
-class DeviceLedgerStore {
-  constructor(filePath, { io = fs } = {}) {
-    this.filePath = filePath;
-    this.io = io;
-    this.ledger = null;
-  }
-
-  read() {
-    let chosen = null;
-    for (const target of [this.filePath, `${this.filePath}.pending`]) {
-      let raw;
-      try {
-        raw = this.io.readFileSync(target, 'utf8');
-      } catch (err) {
-        if (err.code === 'ENOENT') continue;
-        throw failure();
-      }
-      let doc;
-      try {
-        if (raw.length > 5 * 1024 * 1024) throw failure();
-        doc = JSON.parse(raw);
-      } catch (_) {
-        throw failure();
-      }
-      if (!doc || !valid(doc.state) || doc.checksum !== sha(JSON.stringify(doc.state))) {
-        throw failure();
-      }
-      if (!chosen || doc.state.revision > chosen.revision) {
-        chosen = doc.state;
-      }
-    }
-    return chosen;
-  }
-
-  write(state) {
-    const pending = `${this.filePath}.pending`;
-    let fd;
-    try {
-      this.io.mkdirSync(path.dirname(this.filePath), { recursive: true });
-      fd = this.io.openSync(pending, 'w', 0o600);
-      this.io.writeFileSync(fd, JSON.stringify({ state, checksum: sha(JSON.stringify(state)) }));
-      this.io.fsyncSync(fd);
-      this.io.closeSync(fd);
-      fd = undefined;
-      this.io.renameSync(pending, this.filePath);
-    } catch (_) {
-      throw failure();
-    } finally {
-      if (fd !== undefined) {
-        try { this.io.closeSync(fd); } catch (_) {}
-      }
-    }
-  }
-
+/**
+ * 继承持久化类并注入默认构造器
+ */
+class DeviceLedgerStore extends BaseDeviceLedgerStore {
+  /**
+   * 获取或创建账本实例
+   * @returns {DeviceUsageLedger}
+   */
   getLedger() {
-    if (!this.ledger) {
-      const saved = this.read();
-      this.ledger = new DeviceUsageLedger(saved || initial(), state => this.write(state));
-    }
-    return this.ledger;
+    return super.getLedger(DeviceUsageLedger);
   }
 }
 
+/**
+ * 构造设备账本的薄记包装器
+ * @param {DeviceUsageLedger} deviceLedger - 账本实例
+ * @param {object} [defaultMeta] - 默认元数据
+ * @returns {object}
+ */
 function accountingForDevice(deviceLedger, { category = 'decision', model = 'unknown', inMatch = null, gameId = null, limit = 0 } = {}) {
   return {
     begin(meta = {}) {

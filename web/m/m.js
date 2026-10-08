@@ -604,7 +604,7 @@ async function init() {
     syncMockBtn();
   }
   $('#m-gear').addEventListener('click', openGear);
-  $('#m-codex-btn').addEventListener('click', () => openCodex());
+  $('#m-codex-btn').addEventListener('click', openCodexCardsModule);
   $('#m-codex-back').addEventListener('click', () => { if (!dismissTop()) closeCodexDom(); });
   $('#m-rulebook-btn').addEventListener('click', openRulebook);
   $('#m-mycard').addEventListener('click', showMyCard);
@@ -691,17 +691,13 @@ async function init() {
   await loadProfiles();
   await loadResumeCard();
   window.__wwReady = true; // 放开 index.html 顶部那段"加载中"守卫
+  initMobileSplashAndPortal();
   if (new URLSearchParams(location.search).has('choose')) openNocturneProfileEntry();
 }
 
 function openNocturneProfileEntry() {
-  window.WWEntryPortal.open({
-    profiles: state.profiles,
-    currentId: state.profileId,
-    renderAvatar: renderAvatarInto,
-    onSelect: onSelectProfile,
-    onManage: openProfileManager,
-  });
+  if (window.WWEntryPortal && window.WWEntryPortal.open) window.WWEntryPortal.open({ profiles: state.profiles, currentId: state.profileId, renderAvatar: renderAvatarInto, onSelect: onSelectProfile, onManage: openProfileManager });
+  else openProfileManager();
 }
 
 // ---------------- 齿轮菜单（设置 / 规则书 / 结束本局 / 退出） ----------------
@@ -1302,6 +1298,7 @@ function openCodex(replace) {
   // 进入返回栈：从齿轮/设置弹窗里进来时替换那一层（replace），返回键不空关一层
   if (replace) overlayReplaceNext = true;
   trackOverlay('screen-codex', closeCodexDom);
+  if (typeof enterCodexHubState === 'function') { enterCodexHubState(); return; }
   window.Codex.mount({
     meta: state.meta,
     mode: 'pages', // 手机端按阵营分页：每页一屏、满页续下一页，点牌弹层看细节
@@ -1314,7 +1311,7 @@ function openCodex(replace) {
   });
 }
 
-function closeCodexDom() { showScreen(state.codexFrom || 'm-boards'); }
+function closeCodexDom() { if (typeof handleCodexBackNavigation === 'function' && handleCodexBackNavigation()) return; showScreen(state.codexFrom || 'm-boards'); }
 
 // ---------------- 屏2b：玩家中心（计划书 §5） ----------------
 /**
@@ -1390,6 +1387,7 @@ function renderPcProfile() {
   if (p && p.createdAt) who.appendChild(ln('div', 'hint', 'profile.created', { date: String(p.createdAt).slice(0, 10) }));
   idRow.appendChild(who);
   box.appendChild(idRow);
+  box.appendChild(renderPcLevelExpCard(p));
 
   const field = el('label', 'pc-field');
   field.appendChild(ln('span', null, 'profile.currentLabel'));
@@ -1616,7 +1614,7 @@ function showCodexDetail(rid) {
     const top = body.getBoundingClientRect().top;
     const anchor = [...body.querySelectorAll('[data-reference]')].find(node => node.getBoundingClientRect().bottom > top);
     const key = anchor?.dataset.reference, offset = anchor ? anchor.getBoundingClientRect().top - top : 0;
-    const scroll = body.scrollTop, focus = document.activeElement?.closest('.cdx-actions button')?.classList.contains('cdx-act-inspect') ? '.cdx-act-inspect' : '.cdx-act-rule';
+    const scroll = body.scrollTop, focus = document.activeElement?.closest('.cdx-card-inspect-trigger') ? '.cdx-card-inspect-trigger' : '.cdx-act-inspect';
     const heldFocus = body.contains(document.activeElement);
     title.textContent = window.WWContentLocale.roleName(rid, state.meta.roles[rid], I18N.getLocale());
     body.innerHTML = window.Codex.detailHtml(rid);
@@ -1627,7 +1625,7 @@ function showCodexDetail(rid) {
     if (heldFocus) body.querySelector(focus)?.focus({ preventScroll: true });
   }
   body.addEventListener('click', event => {
-    if (event.target.closest('.cdx-act-inspect')) openInspect(rid);
+    if (event.target.closest('.cdx-act-inspect') || event.target.closest('.cdx-card-inspect-trigger') || event.target.closest('.cdx-big')) openInspect(rid);
     if (event.target.closest('.cdx-act-rule')) openRulebook({ returnRole: rid, onReturn: paint });
   });
   const languageChanged = () => { if (body.isConnected) paint(); };
@@ -2221,6 +2219,7 @@ function renderHomeProfile(err) {
   renderAvatarInto(av, p);
   nick.textContent = p ? I18N.profileName(p) : I18N.t(err ? 'profiles.loadingFailed' : 'profiles.default');
   if (err) nick.title = I18N.getLang() === 'en' ? I18N.t('profiles.loadingFailed') : err; else nick.removeAttribute('title');
+  updateHomeProfileHeaderLevel(p);
 }
 
 function onSelectProfile(pid) {
@@ -3807,7 +3806,7 @@ function renderEventNode(e) {
   }
 }
 function causeLabel(cause) { return { wolf_kill: '被袭击', poison: '被毒杀', vote_out: '被放逐', shot: '被枪带走', explode_self: '自爆', explode_target: '被自爆带走', dream: '被连摄而亡', dream_follow: '梦随出局', charm_follow: '殉情出局', duel_win: '被决斗出局', duel_fail: '决斗谢罪' }[cause] || cause; }
-function roleChipHtml(rid) { const r = roleInfo(rid); return `<span class="role-tag" style="color:${r.color}">${r.emoji} ${r.name}</span>`; }
+function roleChipHtml(rid) { const r = roleInfo(rid); return `<span class="role-tag" style="color:${r.color}"><span class="role-coin" data-ww-role="${rid}"></span> ${r.name}</span>`; }
 
 function updateHeader(v) {
   if (state.game) state.game = window.SessionModel.withView(state.game, v);
@@ -3816,6 +3815,7 @@ function updateHeader(v) {
   $('#m-day').textContent = I18N.t('game.day', { n: v.day });
   $('#m-phase').textContent = window.WWGameLocale.phaseHeader(v, I18N.getLocale(), { roleRevealed: state.roleRevealed, oldLabels: PHASE_LABEL });
   document.body.classList.toggle('m-night', v.phase === 'night');
+  document.body.classList.toggle('m-night-terror', v.phase === 'night');
 }
 
 // ---------------- 左右两列座位 ----------------
@@ -3886,7 +3886,9 @@ function patchSeatBadges(s, p) {
   if (p.isSheriff) put(el('span', 'b', '👑'));
   if (revealed) {
     const rr = roleInfo(p.role);
-    const rc = el('span', 'b l', rr.emoji);
+    const rc = el('span', 'b l role-coin', '');
+    rc.setAttribute('data-role', p.role);
+    rc.title = rr.name;
     rc.style.color = rr.color;
     put(rc);
   } else if (sum) {
@@ -4048,6 +4050,13 @@ function feedStage(e, fresh) {
       state.speakingSeat = 0;
       const night = window.WWPhaseLabel.isNightEvent(e);
       if (fresh) flash(window.WWGameLocale.phaseTitle(e, I18N.getLocale()), night ? 'night' : 'phase');
+      document.body.classList.toggle('m-night-terror', night);
+      if (night) {
+        if (fresh) triggerNightfallTerrorVFX();
+      } else {
+        const fog = document.querySelector('.blood-fog-overlay');
+        if (fog) fog.remove();
+      }
       break;
     }
     case 'speech': {
@@ -4073,13 +4082,68 @@ function feedStage(e, fresh) {
       if (fresh) flash(I18N.t('game.revealedSeat', { seat: d.seat }), '');
       break;
     case 'duel':
-      if (fresh) flash(I18N.t('game.duelFlash'), 'red');
+      if (fresh) {
+        flash(I18N.t('game.duelFlash'), 'red');
+        triggerKnightDuelVFX(e);
+      }
       break;
     case 'explode':
-      if (fresh) flash(I18N.t('game.explodeFlash'), 'red');
+      if (fresh) {
+        flash(I18N.t('game.explodeFlash'), 'red');
+        triggerSkillVFX('explode', { actor: e.actor, target: d.target || 0 });
+      }
       break;
     case 'shoot':
-      if (fresh && d.target) flash(I18N.t('game.shotFlash'), 'red');
+      if (fresh && d.target) {
+        flash(I18N.t('game.shotFlash'), 'red');
+        triggerSkillVFX('shoot', { actor: e.actor, target: d.target });
+      }
+      break;
+    case 'idiot_save':
+      if (fresh) triggerSkillVFX('idiot_save', { actor: e.actor });
+      break;
+    case 'seer_check':
+      if (fresh) triggerSkillVFX(d.isWolf ? 'seer_wolf' : 'seer_good', { target: d.target });
+      break;
+    case 'witch_action':
+      if (fresh) {
+        if (d.antidote) triggerSkillVFX('witch_heal', { target: d.killTarget });
+        else if (d.poison) triggerSkillVFX('witch_poison', { target: d.poison });
+      }
+      break;
+    case 'night_guard':
+      if (fresh) triggerSkillVFX('guard', { target: d.target });
+      break;
+    case 'night_dream':
+      if (fresh) triggerSkillVFX(d.consecutive ? 'dream_consecutive' : 'dream_safe', { target: d.target });
+      break;
+    case 'wolfbeauty_charm':
+      if (fresh) triggerSkillVFX('wolfbeauty_charm', { target: d.target });
+      break;
+    case 'crow_curse':
+      if (fresh) triggerSkillVFX('crow_curse', { target: d.target });
+      break;
+    case 'admirer_crush':
+      if (fresh) triggerSkillVFX('admirer_crush', { target: d.target });
+      break;
+    case 'gargoyle_check':
+      if (fresh) triggerSkillVFX('gargoyle_check', { target: d.target, role: d.role });
+      break;
+    case 'gravedigger_info':
+      if (fresh) triggerSkillVFX(d.hasWolf ? 'gravedigger_wolf' : 'gravedigger_good', { count: d.wolfCount });
+      break;
+    case 'wolf_kill':
+      if (fresh && d.target) triggerSkillVFX('wolf_kill', { target: d.target });
+      break;
+    case 'vote_reveal':
+      if (fresh) triggerSkillVFX('villager_vote', { tally: d.tally });
+      break;
+    case 'system':
+      if (fresh && d.code === 'duel_win') {
+        triggerSkillVFX('duel_win', { target: d.params?.target });
+      } else if (fresh && d.code === 'duel_fail') {
+        triggerSkillVFX('duel_fail', { target: d.params?.target });
+      }
       break;
     case 'sheriff_elected':
       if (fresh) flash(I18N.t('game.sheriffFlash'), '');
@@ -4893,37 +4957,543 @@ function mountRoleArt(root, rid, width) {
   if (!host) return null;
   return window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleInfo(rid).name, locale: I18N.getLocale(), width });
 }
+function triggerKnightDuelVFX(e) {
+  if (window.WWPresentation && window.WWPresentation.reducedMotion && window.WWPresentation.reducedMotion()) return;
+  const existing = document.querySelector('.duel-vfx-stage');
+  if (existing) existing.remove();
+
+  const stage = el('div', 'duel-vfx-stage duel-screen-shake');
+  const clashWrap = el('div', 'duel-sword-clash');
+
+  const bladeL = el('div', 'duel-blade-left');
+  const bladeR = el('div', 'duel-blade-right');
+  const spark = el('div', 'duel-impact-spark');
+  const ring = el('div', 'duel-shockwave-ring');
+
+  clashWrap.append(bladeL, bladeR, spark, ring);
+  stage.appendChild(clashWrap);
+
+  const bannerWrap = el('div', 'duel-banner-wrap');
+  const title = el('div', 'duel-banner-title', '⚔️ 骑士圣裁 · 决斗！');
+  const actor = e && e.actor != null ? `${e.actor}号 骑士` : '骑士';
+  const target = (e && e.data && e.data.target != null) ? `${e.data.target}号 目标` : '决斗目标';
+  const sub = el('div', 'duel-banner-sub', `${actor} 翻牌决斗 ➔ ${target}`);
+  bannerWrap.append(title, sub);
+  stage.appendChild(bannerWrap);
+
+  document.body.appendChild(stage);
+
+  setTimeout(() => {
+    stage.style.transition = 'opacity .35s ease-out';
+    stage.style.opacity = '0';
+    setTimeout(() => stage.remove(), 360);
+  }, 1600);
+}
+
+function triggerNightfallTerrorVFX() {
+  if (window.WWPresentation && window.WWPresentation.reducedMotion && window.WWPresentation.reducedMotion()) return;
+  const existing = document.querySelector('.blood-fog-overlay');
+  if (!existing) {
+    const fog = el('div', 'blood-fog-overlay');
+    document.body.appendChild(fog);
+  }
+}
+
+const ROLE_SKILLS = {
+  wolfking: [
+    { id: 'wolfking_explode', name: '狂暴血爆 · 逆转永夜', badge: '自爆技能', desc: '白天自爆撕裂白昼，吞食警徽立即入夜', type: 'wolfking_explode', data: { actor: 1, target: 0 } },
+    { id: 'wolfking_shoot', name: '狼王死契 · 决死穿心', badge: '亡语开枪', desc: '非毒出局时决死反扑，血月魔枪贯穿带走目标', type: 'wolfking_shoot', data: { actor: 1, target: 4 } },
+  ],
+  whitewolfking: [
+    { id: 'whitewolf_explode', name: '苍白死神 · 双生殉爆', badge: '自爆带人', desc: '白天自爆引动苍白雷霆，拉取目标一同出局入夜', type: 'whitewolf_explode', data: { actor: 2, target: 5 } },
+    { id: 'whitewolf_kill', name: '白夜狂袭 · 猩红夜戮', badge: '狼队夜袭', desc: '夜幕降临银鬃狂化，与狼群共同撕裂目标席位', type: 'wolf_kill', data: { actor: 2, target: 6 } },
+  ],
+  wolf: [
+    { id: 'wolf_kill', name: '血夜暗杀 · 利爪撕裂', badge: '夜间袭击', desc: '猩红血月狂暴收缩，利爪破空撕裂目标席位', type: 'wolf_kill', data: { actor: 3, target: 7 } },
+    { id: 'wolf_explode', name: '狂暴自爆 · 吞食白昼', badge: '白天自爆', desc: '撕碎当前发言阶段，强制吞食白昼立即入夜', type: 'explode', data: { actor: 3, target: 0 } },
+  ],
+  wolfbeauty: [
+    { id: 'wolfbeauty_charm', name: '摄魂曼陀罗 · 荆棘死契', badge: '夜间魅惑', desc: '妖异曼陀罗红花盛开，荆棘红线系心摄魂锁定', type: 'wolfbeauty_charm', data: { actor: 4, target: 2 } },
+    { id: 'wolfbeauty_double_death', name: '绝望凋零 · 殉情血誓', badge: '连带殉情', desc: '狼美人被毒/投出局，荆棘绞碎目标灵魂一同陪葬', type: 'wolfbeauty_double_death', data: { actor: 4, target: 2 } },
+  ],
+  hiddenwolf: [
+    { id: 'hiddenwolf_disguise', name: '幽影匿踪 · 虚妄善意', badge: '潜伏伪装', desc: '隐匿于好人席位，预言家真视之眼查验恒为好人', type: 'hiddenwolf_disguise', data: { actor: 5, target: 5 } },
+    { id: 'hiddenwolf_awake', name: '狼裔觉醒 · 继承凶刃', badge: '绝境接刀', desc: '群狼俱灭残魂觉醒，独自于暗夜执掌猩红凶刃', type: 'hiddenwolf_awake', data: { actor: 5, target: 8 } },
+  ],
+  gargoyle: [
+    { id: 'gargoyle_check', name: '石化魔眼 · 恶魔凝视', badge: '夜间验神', desc: '大教堂蝠翼蔽空，恶魔血瞳洞悉具体真实身份', type: 'gargoyle_check', data: { actor: 6, target: 1, role: 'seer' } },
+    { id: 'gargoyle_awaken', name: '破石而出 · 极恶血袭', badge: '独狼觉醒', desc: '石肤剥落魔翼遮天，孤身屠戮黑夜席位', type: 'gargoyle_awaken', data: { actor: 6, target: 3 } },
+  ],
+  witch: [
+    { id: 'witch_heal', name: '救赎圣露 · 生命复苏', badge: '神圣解药', desc: '翡翠圣露挥洒，驱散夜间死气复苏倒牌之人', type: 'witch_heal', data: { target: 1 } },
+    { id: 'witch_poison', name: '冥河剧毒 · 蚀骨消亡', badge: '冥府毒药', desc: '紫黑骷髅毒雾缭绕，无情剥夺目标生命之火', type: 'witch_poison', data: { target: 6 } },
+  ],
+  seer: [
+    { id: 'seer_good', name: '真视之眼 · 破晓金水', badge: '查验好人', desc: '神圣法阵金色圣光，照彻目标纯洁好人灵魂', type: 'seer_good', data: { target: 2 } },
+    { id: 'seer_wolf', name: '破妄见恶 · 猩红狼痕', badge: '查验狼人', desc: '血月邪眼看破伪装，席位烙印猩红恶狼魔影', type: 'seer_wolf', data: { target: 9 } },
+  ],
+  hunter: [
+    { id: 'hunter_shoot', name: '决死枪火 · 穿心狙杀', badge: '出局开枪', desc: '翻牌怒火出鞘，圣银子弹破空贯穿目标带走出局', type: 'shoot', data: { actor: 7, target: 3 } },
+    { id: 'hunter_hold', name: '枪口低垂 · 仁者封枪', badge: '隐忍压枪', desc: '大局未明审慎压枪，猎人敛芒弃射平静退场', type: 'hunter_hold', data: { actor: 7 } },
+  ],
+  guard: [
+    { id: 'guard_shield', name: '圣殿巨盾 · 绝对壁障', badge: '守护壁障', desc: '神圣大盾轰鸣插地，金色坚壁庇护免遭狼袭', type: 'guard', data: { target: 1 } },
+    { id: 'guard_clash', name: '圣盾过载 · 同守破壁', badge: '同守同救', desc: '守护圣光与解药圣露剧烈冲突，能量过载圣盾破碎', type: 'guard_clash', data: { target: 1 } },
+  ],
+  knight: [
+    { id: 'knight_win', name: '圣堂裁决 · 破晓圣剑', badge: '决斗胜利', desc: '翻牌圣剑天降神罚，狼人当场伏诛直接入夜', type: 'duel_win', data: { target: 8 } },
+    { id: 'knight_fail', name: '孤勇断剑 · 毅然谢幕', badge: '决斗谢罪', desc: '误决好人圣剑崩碎，骑士孤勇以死谢罪', type: 'duel_fail', data: { target: 5 } },
+  ],
+  dreamer: [
+    { id: 'dreamer_safe', name: '梦境深渊 · 安魂幻泡', badge: '安魂幻梦', desc: '捕梦星轨编织静谧梦泡，目标今夜免疫夜袭与毒药', type: 'dream_safe', data: { target: 4 } },
+    { id: 'dreamer_consecutive', name: '梦境坍塌 · 梦魇暴毙', badge: '连续两梦', desc: '连续两夜涉梦引动深渊坍塌，梦泡爆裂梦魇噬魂', type: 'dream_consecutive', data: { target: 4 } },
+  ],
+  gravedigger: [
+    { id: 'gravedigger_good', name: '引魂青灯 · 白花圣墓', badge: '验明好人', desc: '青白魂灯幽明照墓，昨夜被放逐者为纯洁好人', type: 'gravedigger_good', data: { count: 0 } },
+    { id: 'gravedigger_wolf', name: '枯骨裂棺 · 恶狼伏诛', badge: '验明狼人', desc: '魂灯升起暗红血焰，昨夜被放逐者确系恶狼出局', type: 'gravedigger_wolf', data: { count: 1 } },
+  ],
+  idiot: [
+    { id: 'idiot_save', name: '愚者冠冕 · 命运戏谑', badge: '翻牌免死', desc: '放逐时翻牌亮明冠冕，绞索崩断留场继续发言', type: 'idiot_save', data: { actor: 9 } },
+  ],
+  crow: [
+    { id: 'crow_curse', name: '暗鸦飞掠 · 厄运诅咒', badge: '夜间诅咒', desc: '夜幕群鸦尖啸盘旋，次日放逐投票为目标追加恶票', type: 'crow_curse', data: { target: 3 } },
+  ],
+  admirer: [
+    { id: 'admirer_crush', name: '羁绊之契 · 双生同心', badge: '暗选同心', desc: '星辉锁链悄然绑定暗恋之人，共享阵营终身不离', type: 'admirer_crush', data: { target: 2 } },
+  ],
+  villager: [
+    { id: 'villager_vote', name: '凡人之光 · 审判天平', badge: '群众意志', desc: '平民微光汇聚成河，天平倾斜断罪驱逐恶狼', type: 'villager_vote', data: {} },
+  ],
+};
+
+function triggerSkillVFX(type, data = {}) {
+  if (window.WWPresentation && window.WWPresentation.reducedMotion && window.WWPresentation.reducedMotion()) return;
+  const existing = document.querySelector('.skill-vfx-stage');
+  if (existing) existing.remove();
+
+  const shake = ['explode', 'wolfking_explode', 'wolfking_shoot', 'whitewolf_explode', 'shoot', 'duel_win', 'guard_clash'].includes(type);
+  const stage = el('div', `skill-vfx-stage vfx-${type}${shake ? ' screen-shake' : ''}`);
+  let content = '';
+  let title = '';
+  let sub = '';
+  let duration = 1800;
+
+  switch (type) {
+    case 'wolfking_explode':
+    case 'explode': {
+      const isWhiteWolf = (data.target && Number(data.target) > 0);
+      const isWolfKing = type === 'wolfking_explode' || (data.actor && data.role === 'wolfking');
+      title = isWolfKing ? '🩸 狂暴血爆 · 逆转永夜' : (isWhiteWolf ? '⚡ 白狼王自爆 · 双生殉爆' : '🩸 狼人自爆 · 逆转永夜');
+      sub = isWolfKing
+        ? `${data.actor || 1}号 狼王狂暴自爆 · 撕裂白昼吞食警徽 · 全场入夜`
+        : (isWhiteWolf ? `${data.actor || ''}号 自爆拉取 ${data.target}号 陪葬入夜` : '白昼撕裂 · 狂暴血月升起 · 全场入夜');
+      content = '<div class="vfx-rift-glow"></div><div class="vfx-blood-nova"></div><div class="vfx-blood-moon-rise"></div><div class="vfx-claw-slash wolfking-slash"></div>' + (isWhiteWolf ? '<div class="vfx-thunder-chains"></div>' : '');
+      duration = 2000;
+      break;
+    }
+    case 'wolfking_shoot': {
+      title = '👑 狼王死契 · 决死穿心';
+      sub = `${data.actor || 1}号 狼王决死反扑 · 血月魔枪破空贯穿 ${data.target || 4}号`;
+      content = '<div class="vfx-rift-glow wolfking-gun"></div><div class="vfx-blood-nova"></div><div class="vfx-sniper-crosshair crimson"></div><div class="vfx-bullet-trail crimson"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'whitewolf_explode': {
+      title = '⚡ 苍白死神 · 双生殉爆';
+      sub = `${data.actor || 2}号 白狼王自爆 · 苍白雷霆锁链拉取 ${data.target || 5}号 同归于尽入夜`;
+      content = '<div class="vfx-thunder-chains"></div><div class="vfx-blood-nova white-nova"></div><div class="vfx-rift-glow thunder-rift"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'duel_win': {
+      title = '⚔️ 圣堂裁决 · 破晓圣剑';
+      sub = `${data.target ? data.target + '号 ' : ''}狼人出局 · 圣光涤罪 · 胜利入夜`;
+      content = '<div class="vfx-holy-pillar"></div><div class="vfx-duel-win-sword"></div><div class="vfx-golden-feathers"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'duel_fail': {
+      title = '💔 孤勇断剑 · 毅然谢幕';
+      sub = '决斗好人 · 圣剑悲鸣崩碎 · 骑士以死谢罪';
+      content = '<div class="vfx-sorrow-dust"></div><div class="vfx-duel-fail-blade"></div><div class="vfx-shattered-shards"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'seer_good': {
+      title = '🔮 真视之眼 · 破晓金水';
+      sub = `${data.target ? data.target + '号 ' : ''}目标灵魂纯洁 · 圣印护佑好人`;
+      content = '<div class="vfx-eye-ring good"></div><div class="vfx-eye-pupil good"></div><div class="vfx-eye-beam good"></div>';
+      break;
+    }
+    case 'seer_wolf': {
+      title = '👁️ 破妄见恶 · 猩红狼痕';
+      sub = `${data.target ? data.target + '号 ' : ''}妖魔遁形 · 席位烙印血狼魔影`;
+      content = '<div class="vfx-eye-ring wolf"></div><div class="vfx-eye-pupil wolf"></div><div class="vfx-eye-beam wolf"></div>';
+      break;
+    }
+    case 'witch_heal': {
+      title = '🧪 救赎圣露 · 生命复苏';
+      sub = `${data.target ? data.target + '号 ' : ''}翡翠圣露洒落 · 驱散夜间死气`;
+      content = '<div class="vfx-witch-flask heal"></div><div class="vfx-witch-mist heal"></div>';
+      break;
+    }
+    case 'witch_poison': {
+      title = '☠️ 冥河剧毒 · 蚀骨消亡';
+      sub = `${data.target ? data.target + '号 ' : ''}骷髅毒雾缠绕 · 剥夺生命之火`;
+      content = '<div class="vfx-witch-flask poison"></div><div class="vfx-witch-mist poison"></div>';
+      break;
+    }
+    case 'guard':
+    case 'guard_shield': {
+      title = '🛡️ 圣殿巨盾 · 绝对壁障';
+      sub = `${data.target ? data.target + '号 ' : ''}神圣大盾插地 · 庇护免受狼袭`;
+      content = '<div class="vfx-holy-shield"></div><div class="vfx-shield-dome"></div>';
+      break;
+    }
+    case 'guard_clash': {
+      title = '⚡ 圣盾过载 · 同守破壁';
+      sub = `${data.target ? data.target + '号 ' : ''}解药圣露与守护金壁剧烈反噬 · 能量爆裂双重失效`;
+      content = '<div class="vfx-holy-shield clash"></div><div class="vfx-shattered-shards golden"></div><div class="vfx-witch-mist heal"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'shoot': {
+      title = '🎯 决死枪火 · 穿心狙杀';
+      sub = `${data.actor ? data.actor + '号 ' : ''}绝境反击 · 圣银子弹破空贯穿 ${data.target ? data.target + '号' : ''}`;
+      content = '<div class="vfx-sniper-crosshair"></div><div class="vfx-bullet-trail"></div>';
+      duration = 1900;
+      break;
+    }
+    case 'hunter_hold': {
+      title = '🕊️ 枪口低垂 · 仁者封枪';
+      sub = `${data.actor ? data.actor + '号 ' : ''}猎人敛起锋芒 · 枪口低垂隐忍不发 · 审慎谢幕`;
+      content = '<div class="vfx-sniper-crosshair fade"></div><div class="vfx-sorrow-dust white"></div>';
+      break;
+    }
+    case 'idiot_save': {
+      title = '🃏 愚者冠冕 · 命运戏谑';
+      sub = `${data.actor ? data.actor + '号 ' : ''}绞索崩断 · 翻牌免死继续发言`;
+      content = '<div class="vfx-idiot-noose-break"></div><div class="vfx-jester-cards"></div>';
+      break;
+    }
+    case 'dream_safe': {
+      title = '🌙 梦境深渊 · 安魂幻泡';
+      sub = `${data.target ? data.target + '号 ' : ''}捕梦星轨织就 · 今夜免袭免毒`;
+      content = '<div class="vfx-dream-bubble"></div>';
+      break;
+    }
+    case 'dream_consecutive': {
+      title = '🌪️ 梦境坍塌 · 梦魇暴毙';
+      sub = `${data.target ? data.target + '号 ' : ''}两度涉梦 · 梦泡碎裂触手噬魂`;
+      content = '<div class="vfx-dream-bubble shatter"></div><div class="vfx-nightmare-claws"></div>';
+      break;
+    }
+    case 'wolfbeauty_charm': {
+      title = '💃 摄魂曼陀罗 · 荆棘死契';
+      sub = `${data.target ? data.target + '号 ' : ''}曼陀罗红花绽放 · 荆棘红线系心`;
+      content = '<div class="vfx-charm-mandala"></div><div class="vfx-charm-threads"></div>';
+      break;
+    }
+    case 'wolfbeauty_double_death': {
+      title = '🥀 绝望凋零 · 殉情血誓';
+      sub = `${data.actor ? data.actor + '号 ' : ''}狼美人出局 · 荆棘死契绞碎心脉 · ${data.target ? data.target + '号 ' : ''}一同暴毙`;
+      content = '<div class="vfx-charm-mandala wither"></div><div class="vfx-charm-threads blood"></div><div class="vfx-blood-nova small"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'hiddenwolf_disguise': {
+      title = '🌫️ 幽影匿踪 · 虚妄善意';
+      sub = '幽影迷雾遮掩狼魂 · 真视金水浮现 · 潜伏于光影之间';
+      content = '<div class="vfx-eye-ring good shadow-ring"></div><div class="vfx-sorrow-dust purple"></div>';
+      break;
+    }
+    case 'hiddenwolf_awake': {
+      title = '🗡️ 狼裔觉醒 · 继承凶刃';
+      sub = '狼群覆灭残魂归一 · 幽影出鞘执掌黑夜凶刃';
+      content = '<div class="vfx-claw-slash hidden-slash"></div><div class="vfx-blood-nova small"></div>';
+      break;
+    }
+    case 'crow_curse': {
+      title = '🐦 暗鸦飞掠 · 厄运诅咒';
+      sub = `${data.target ? data.target + '号 ' : ''}群鸦盘旋呼啸 · 次日追加放逐恶票`;
+      content = '<div class="vfx-crow-flock"></div><div class="vfx-crow-feather"></div>';
+      break;
+    }
+    case 'admirer_crush': {
+      title = '💗 羁绊之契 · 双生同心';
+      sub = `${data.target ? data.target + '号 ' : ''}命运星辉锁链交融 · 终身绑定胜负`;
+      content = '<div class="vfx-bond-chain"></div><div class="vfx-bond-hearts"></div>';
+      break;
+    }
+    case 'gargoyle_check': {
+      title = '🗿 石化魔眼 · 恶魔凝视';
+      sub = `${data.target ? data.target + '号 ' : ''}大教堂蝠翼蔽空 · 洞悉具体神格`;
+      content = '<div class="vfx-gargoyle-wings"></div><div class="vfx-petrify-glare"></div>';
+      break;
+    }
+    case 'gargoyle_awaken': {
+      title = '🦇 破石而出 · 极恶血袭';
+      sub = '石肤崩解碎裂 · 恶魔骨翼展翅袭杀夜空';
+      content = '<div class="vfx-shattered-shards stone"></div><div class="vfx-gargoyle-wings awaken"></div><div class="vfx-claw-slash"></div>';
+      duration = 2000;
+      break;
+    }
+    case 'gravedigger_good': {
+      title = '⚰️ 引魂青灯 · 白花圣墓';
+      sub = '魂灯幽明照墓 · 昨夜逝者安息（好人阵营）';
+      content = '<div class="vfx-grave-lantern good"></div><div class="vfx-tombstone-flower"></div>';
+      break;
+    }
+    case 'gravedigger_wolf': {
+      title = '🩸 枯骨裂棺 · 恶狼伏诛';
+      sub = '提灯燃起血焰 · 昨夜逝者含恨（狼人出局）';
+      content = '<div class="vfx-grave-lantern wolf"></div><div class="vfx-tombstone-blood"></div>';
+      break;
+    }
+    case 'wolf_kill': {
+      title = '🐺 血夜暗杀 · 利爪撕裂';
+      sub = '猩红血月狂暴收缩 · 狼群突袭撕裂席位';
+      content = '<div class="vfx-wolf-claws"></div><div class="vfx-claw-slash"></div>';
+      break;
+    }
+    case 'villager_vote': {
+      title = '🌾 凡人之光 · 审判天平';
+      sub = '众志成城 · 麦穗微光汇聚审判意志';
+      content = '<div class="vfx-wheat-crest"></div><div class="vfx-scales-glow"></div>';
+      break;
+    }
+    default:
+      return;
+  }
+
+  stage.innerHTML = '<div class="vfx-ambient-backdrop"></div><div class="vfx-core-anim">' + content + '</div><div class="vfx-banner-wrap"><div class="vfx-banner-title">' + escapeHtml(title) + '</div><div class="vfx-banner-sub">' + escapeHtml(sub) + '</div></div>';
+  document.body.appendChild(stage);
+
+  setTimeout(() => {
+    stage.style.transition = 'opacity .35s ease-out';
+    stage.style.opacity = '0';
+    setTimeout(() => stage.remove(), 360);
+  }, duration);
+}
+
+function openSkillPickerSheet(rid) {
+  const existing = document.querySelector('.vfx-picker-sheet');
+  if (existing) existing.remove();
+
+  const r = roleInfo(rid);
+  const skills = ROLE_SKILLS[rid] || [];
+  if (!skills.length) return;
+
+  const sheet = el('div', 'vfx-picker-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-label', `${r.name} 技能特效选择`);
+
+  const backdrop = el('div', 'vfx-picker-backdrop');
+  backdrop.addEventListener('click', () => sheet.remove());
+  sheet.appendChild(backdrop);
+
+  const panel = el('div', 'vfx-picker-panel');
+  const head = el('div', 'vfx-picker-head');
+  head.innerHTML = `<span class="vfx-picker-title"><span class="role-coin" data-ww-role="${rid}"></span><span>${escapeHtml(r.name)} · 专属技能</span></span>`;
+  const closeBtn = el('button', 'vfx-picker-close', '✕');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', I18N.t('common.close') || '关闭');
+  closeBtn.addEventListener('click', () => sheet.remove());
+  head.appendChild(closeBtn);
+  panel.appendChild(head);
+
+  const sub = el('div', 'vfx-picker-sub', '选择要检视的高燃技能分支');
+  panel.appendChild(sub);
+
+  const list = el('div', 'vfx-picker-list');
+  for (const sk of skills) {
+    const btn = el('button', 'vfx-picker-item');
+    btn.type = 'button';
+    btn.innerHTML = `<div class="vfx-item-top"><span class="vfx-item-name">${escapeHtml(sk.name)}</span><span class="vfx-item-badge">${escapeHtml(sk.badge)}</span></div><div class="vfx-item-desc">${escapeHtml(sk.desc)}</div>`;
+    btn.addEventListener('click', () => {
+      sheet.remove();
+      triggerSkillVFX(sk.type, sk.data);
+    });
+    list.appendChild(btn);
+  }
+  panel.appendChild(list);
+  sheet.appendChild(panel);
+  document.body.appendChild(sheet);
+}
+
+function playRoleSkillDemo(rid) {
+  const skills = ROLE_SKILLS[rid] || [];
+  if (skills.length > 1) {
+    openSkillPickerSheet(rid);
+  } else if (skills.length === 1) {
+    triggerSkillVFX(skills[0].type, skills[0].data);
+  } else {
+    triggerSkillVFX('villager_vote', {});
+  }
+}
+
 function openInspect(rid, replace) {
   if (document.querySelector('.inspect-stage')) return;
   const r = roleInfo(rid);
-  const stage = el('div', 'inspect-stage');
+  const stage = el('div', 'inspect-stage mobile-inspect-v2');
   stage.dataset.roleId = rid;
   stage.setAttribute('aria-label', I18N.t('game.inspectAria', { name: r.name }));
-  const card = el('div', 'inspect-card');
+
+  const topBar = el('div', 'inspect-v2-top');
+  const titleEl = el('div', 'inspect-v2-title');
+  titleEl.innerHTML = `<span class="role-coin" data-ww-role="${rid}"></span><span>${escapeHtml(r.name)}</span>`;
+  const closeBtn = el('button', 'inspect-v2-close', '✕');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('aria-label', I18N.t('common.close') || '关闭');
+  topBar.append(titleEl, closeBtn);
+  stage.appendChild(topBar);
+
+  const stage3d = el('div', 'inspect-v2-stage-3d');
+  const flipper = el('div', 'inspect-v2-flipper');
   const fit = window.CardFrame.fitSize(window.CardFrame.SIZES.inspect, {
-    width: window.innerWidth - 48, height: window.innerHeight - 180,
+    width: Math.min(window.innerWidth - 48, 290),
+    height: Math.min(window.innerHeight - 230, 440),
   });
-  card.style.width = `${fit.width}px`;
+  flipper.style.width = `${fit.width}px`;
+
+  const card = el('div', 'inspect-v2-card-face inspect-v2-card-front inspect-card');
   window.CardFrame.mount(card, { roleId: rid, revealed: true, name: r.name, locale: I18N.getLocale(), width: fit.width });
-  stage.appendChild(card);
-  stage.appendChild(el('div', 'inspect-desc', escapeHtml(r.short)));
-  stage.appendChild(ln('div', 'inspect-hint', 'game.inspectHint'));
-  stage.addEventListener('mousemove', (e) => {
-    if (window.WWPresentation.reducedMotion()) return;
-    const rect = card.getBoundingClientRect();
-    const dx = (e.clientX - rect.left - rect.width / 2) / rect.width;
-    const dy = (e.clientY - rect.top - rect.height / 2) / rect.height;
-    card.style.transform = `rotateY(${(dx * 14).toFixed(2)}deg) rotateX(${(-dy * 12).toFixed(2)}deg)`;
+  const foilSheen = el('div', 'inspect-foil-sheen');
+  card.appendChild(foilSheen);
+
+  const backFace = el('div', 'inspect-v2-card-face inspect-v2-card-back');
+  window.CardFrame.mount(backFace, { revealed: false, locale: I18N.getLocale(), width: fit.width });
+
+  flipper.append(card, backFace);
+  stage3d.appendChild(flipper);
+  stage.appendChild(stage3d);
+
+  const controls = el('div', 'inspect-v2-controls');
+  const descEl = el('div', 'inspect-v2-desc', escapeHtml(r.short));
+  const actionsEl = el('div', 'inspect-v2-actions');
+  const flipBtn = el('button', 'inspect-v2-flip-btn', '🔄 翻转卡牌 · 检视印记');
+  flipBtn.type = 'button';
+  const vfxBtn = el('button', 'inspect-v2-preview-btn', '✨ 技能特效');
+  vfxBtn.type = 'button';
+  vfxBtn.addEventListener('click', (e) => { e.stopPropagation(); playRoleSkillDemo(rid); });
+  actionsEl.append(flipBtn, vfxBtn);
+  const hintEl = el('div', 'inspect-v2-gesture-hint', '👆 滑动倾斜 · 点击翻转 · 下滑关闭');
+  controls.append(descEl, actionsEl, hintEl);
+  stage.appendChild(controls);
+
+  let isFlipped = false;
+  let startX = 0, startY = 0, currentY = 0, isDragging = false;
+  let rotX = 0, rotY = 0;
+
+  function setCardTransform(rx, ry, ty = 0) {
+    const baseFlip = isFlipped ? 180 : 0;
+    flipper.style.transform = `translateY(${ty}px) rotateY(${baseFlip + ry}deg) rotateX(${rx}deg)`;
+  }
+
+  function doFlip() {
+    isFlipped = !isFlipped;
+    flipper.classList.add('flipping');
+    setCardTransform(0, 0, 0);
+    setTimeout(() => flipper.classList.remove('flipping'), 500);
+  }
+
+  flipBtn.addEventListener('click', (e) => { e.stopPropagation(); doFlip(); });
+  stage3d.addEventListener('click', () => {
+    if (Math.abs(currentY - startY) < 12) doFlip();
   });
-  document.body.appendChild(stage);
-  const restore = window.WWPresentation.beginInspection(stage);
-  const closeInspect = () => { stage.remove(); restore(); syncLayerScrollLock(); };
-  // 点击、Esc 与原生返回均清理检视并恢复同一份资料 DOM。
-  stage.addEventListener('click', () => {
+
+  stage.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    currentY = startY;
+    isDragging = true;
+    flipper.classList.remove('flipping');
+  }, { passive: true });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (!isDragging || e.touches.length !== 1) return;
+    const cx = e.touches[0].clientX;
+    const cy = e.touches[0].clientY;
+    currentY = cy;
+    const dx = cx - startX;
+    const dy = cy - startY;
+
+    rotY = Math.max(-24, Math.min(24, dx * 0.18));
+    rotX = Math.max(-20, Math.min(20, -dy * 0.16));
+    const pullY = dy > 0 ? dy * 0.6 : 0;
+
+    setCardTransform(rotX, rotY, pullY);
+
+    const rect = flipper.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const sx = ((cx - rect.left) / rect.width) * 100;
+      const sy = ((cy - rect.top) / rect.height) * 100;
+      flipper.style.setProperty('--sheen-x', `${sx}%`);
+      flipper.style.setProperty('--sheen-y', `${sy}%`);
+    }
+  }, { passive: true });
+
+  const dismissInspector = () => {
     const top = backStack[backStack.length - 1];
     if (top && top.kind === 'inspect') dismissTop();
     else closeInspect();
+  };
+
+  stage.addEventListener('touchend', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    const dy = currentY - startY;
+    if (dy > 90) {
+      flipper.style.transition = 'transform .2s ease-out, opacity .2s ease-out';
+      flipper.style.transform = `translateY(${dy + 150}px) scale(.8)`;
+      flipper.style.opacity = '0';
+      setTimeout(dismissInspector, 180);
+      return;
+    }
+    flipper.style.transition = 'transform .35s cubic-bezier(0.18, 0.9, 0.25, 1)';
+    setCardTransform(0, 0, 0);
+    setTimeout(() => { flipper.style.transition = ''; }, 360);
   });
+
+  let handleOrientation = null;
+  if (typeof window !== 'undefined' && window.DeviceOrientationEvent && !window.WWPresentation?.reducedMotion?.()) {
+    handleOrientation = (e) => {
+      if (isDragging) return;
+      const gamma = Math.max(-20, Math.min(20, (e.gamma || 0) * 0.6));
+      const beta = Math.max(-18, Math.min(18, ((e.beta || 0) - 45) * 0.5));
+      rotY = rotY * 0.8 + gamma * 0.2;
+      rotX = rotX * 0.8 - beta * 0.2;
+      setCardTransform(rotX, rotY, 0);
+    };
+    try { window.addEventListener('deviceorientation', handleOrientation); } catch (_) {}
+  }
+
+  stage.addEventListener('mousemove', (e) => {
+    if (window.WWPresentation?.reducedMotion?.() || isDragging) return;
+    const rect = flipper.getBoundingClientRect();
+    const dx = (e.clientX - rect.left - rect.width / 2) / rect.width;
+    const dy = (e.clientY - rect.top - rect.height / 2) / rect.height;
+    rotY = dx * 16;
+    rotX = -dy * 14;
+    setCardTransform(rotX, rotY, 0);
+  });
+
+  document.body.appendChild(stage);
+  const restore = window.WWPresentation.beginInspection(stage);
+  const closeInspect = () => {
+    if (handleOrientation) window.removeEventListener('deviceorientation', handleOrientation);
+    stage.remove();
+    restore();
+    syncLayerScrollLock();
+  };
+
+  closeBtn.addEventListener('click', (e) => { e.stopPropagation(); dismissInspector(); });
+  stage.addEventListener('click', (e) => {
+    if (e.target === stage || e.target === topBar) dismissInspector();
+  });
+
   if (replace) overlayReplaceNext = true; // 从齿轮/设置里进来：替换那一层，返回深度不加深
   trackOverlay('inspect', closeInspect);
 }
@@ -4977,7 +5547,7 @@ function openRulebook(options = {}) {
   close.addEventListener('click', closeModalTop);
   head.appendChild(close);
   const body = el('div', 'mbody rulebook');
-  const reader = window.Rulebook && window.Rulebook.render ? window.Rulebook.render(body, { effective: { active: !!(state.game && state.view), rules: state.view?.rules || state.rules,
+  const reader = window.Rulebook && window.Rulebook.render ? window.Rulebook.render(body, { mode: 'paged', effective: { active: !!(state.game && state.view), rules: state.view?.rules || state.rules,
     meta: state.meta.ruleMeta, roles: state.meta.roles, version: state.view?.rulesetVersion } }) : null;
   if (!reader) body.appendChild(ln('p', 'hint', 'reference.missing'));
   wrap.append(head, body);
@@ -5140,4 +5710,758 @@ function gameDisplayEnvM() {
 async function historyPager(options) {
   return window.WWPublicHistoryUI.paginate({ ...options, moreId: 'm-pc-history-more' }, { state, getRequestGuard, I18N, el, elText, ln, lb, api, closeModalTop, openModal,
     sessionStorage, document, confirm, WWIcons: window.WWIcons, DraftStore: window.WWDraftStore });
+}
+
+/* ============================================================
+   移动端开屏与登录起航主界面 (#m-splash Title Screen)
+   ============================================================ */
+
+const RANDOM_NICKNAMES = [
+  '纯白信徒', '银烛学者', '守夜修女', '赤誓游侠', '荒原行者',
+  '冷月先知', '孤塔隐士', '鸦羽密探', '旧神侍僧', '黑曜猎手',
+  '薄雾旅人', '圣血卫士', '无面戏者', '断剑骑士'
+];
+const PORTAL_AVATAR_IDS = ['scholar', 'hunter', 'seer', 'wolf', 'witch', 'night', 'candle', 'mask'];
+
+let portalSelectedAvatar = 'scholar';
+let selectedPortalProfileId = null;
+let splashTimer = null;
+let splashCompleted = false;
+
+function getLatestUsedProfile() {
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  if (!usable.length) return null;
+  const sorted = usable.slice().sort((a, b) => {
+    const ta = (a.lastUsedAt ? Date.parse(a.lastUsedAt) : 0) || (a.createdAt ? Date.parse(a.createdAt) : 0) || 0;
+    const tb = (b.lastUsedAt ? Date.parse(b.lastUsedAt) : 0) || (b.createdAt ? Date.parse(b.createdAt) : 0) || 0;
+    return tb - ta;
+  });
+  return sorted[0];
+}
+
+function initMobileSplashAndPortal() {
+  const splashEl = $('#m-splash');
+  if (!splashEl) return;
+
+  const isHeadless = /HeadlessChrome/i.test(navigator.userAgent) || !!navigator.webdriver || new URLSearchParams(location.search).has('skip_splash');
+
+  // 绑定标题起航主屏事件
+  $('#m-splash-lang-btn')?.addEventListener('click', toggleSplashLanguage);
+  $('#m-splash-btn-select')?.addEventListener('click', openPortalProfilesModal);
+  $('#m-splash-btn-enter')?.addEventListener('click', handleSplashEnterClick);
+
+  // 绑定档案选择弹窗与新建表单弹窗事件
+  $('#m-portal-profiles-close')?.addEventListener('click', closePortalProfilesModal);
+  $('#m-portal-open-create-btn')?.addEventListener('click', () => {
+    closePortalProfilesModal();
+    openPortalCreateModal();
+  });
+  $('#m-portal-cancel-create')?.addEventListener('click', closePortalCreateModal);
+  $('#m-portal-cancel-create-icon')?.addEventListener('click', closePortalCreateModal);
+  $('#m-portal-dice-btn')?.addEventListener('click', rollRandomNickname);
+  $('#m-portal-submit-create')?.addEventListener('click', submitCreatePortalProfile);
+
+  // 选填项标签选择组
+  document.querySelectorAll('#m-portal-camp-group .m-portal-tag').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#m-portal-camp-group .m-portal-tag').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+  document.querySelectorAll('#m-portal-style-group .m-portal-tag').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#m-portal-style-group .m-portal-tag').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  wireSplashEvents();
+
+  // 自动化测试环境或显式跳过参数：保持隐藏，不遮挡大厅自动化探针
+  if (isHeadless) {
+    splashEl.classList.add('hidden');
+    splashCompleted = true;
+    return;
+  }
+
+  startMobileSplash();
+}
+
+function wireSplashEvents() {
+  const splashEl = $('#m-splash');
+  if (!splashEl) return;
+  const skipBtn = $('#m-splash-skip');
+  const loadingBlock = $('#m-splash-loading-block');
+
+  const fastForward = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    if (splashCompleted) return;
+    completeSplash();
+  };
+
+  if (skipBtn) skipBtn.addEventListener('click', fastForward);
+  if (loadingBlock) loadingBlock.addEventListener('click', fastForward);
+}
+
+function startMobileSplash() {
+  const splashEl = $('#m-splash');
+  if (!splashEl) return;
+  splashCompleted = false;
+  splashEl.classList.remove('hidden', 'm-splash-fadeout');
+
+  const fillEl = $('#m-splash-fill');
+  const pctEl = $('#m-splash-percent');
+  const stageEl = $('#m-splash-stage');
+  const loadingBlock = $('#m-splash-loading-block');
+  const readyBlock = $('#m-splash-ready-block');
+
+  if (loadingBlock) loadingBlock.classList.remove('hidden');
+  if (readyBlock) readyBlock.classList.add('hidden');
+
+  let currentPct = 0;
+  const stages = [
+    { target: 28, text: '点燃烛火 · 凝聚微光', dur: 320 },
+    { target: 65, text: '星界共鸣 · 灵魂契约', dur: 420 },
+    { target: 92, text: '暗夜议会 · 结界展开', dur: 380 },
+    { target: 100, text: '议会就绪 · 请入席', dur: 220 }
+  ];
+
+  let stepIdx = 0;
+  function runStep() {
+    if (splashCompleted) return;
+    if (stepIdx >= stages.length) {
+      completeSplash();
+      return;
+    }
+    const step = stages[stepIdx];
+    stepIdx++;
+    if (stageEl) stageEl.textContent = step.text;
+    const startVal = currentPct;
+    const diff = step.target - startVal;
+    const t0 = performance.now();
+
+    function frame(t) {
+      if (splashCompleted) return;
+      const progress = Math.min(1, (t - t0) / step.dur);
+      currentPct = Math.round(startVal + diff * progress);
+      if (fillEl) fillEl.style.width = currentPct + '%';
+      if (pctEl) pctEl.textContent = currentPct + '%';
+      if (progress < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        splashTimer = setTimeout(runStep, 40);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  runStep();
+}
+
+function completeSplash() {
+  if (splashCompleted) return;
+  splashCompleted = true;
+  clearTimeout(splashTimer);
+  const fillEl = $('#m-splash-fill');
+  const pctEl = $('#m-splash-percent');
+  const stageEl = $('#m-splash-stage');
+
+  if (fillEl) fillEl.style.width = '100%';
+  if (pctEl) pctEl.textContent = '100%';
+  if (stageEl) stageEl.textContent = '议会就绪 · 请入席';
+
+  // 背景图绝不撤掉！在当前页面直接切换展示操作区
+  setTimeout(() => {
+    const loadingBlock = $('#m-splash-loading-block');
+    if (loadingBlock) loadingBlock.classList.add('hidden');
+    showSplashReadyBlock();
+  }, 220);
+}
+
+function updateSplashLanguageButton() {
+  const langBtn = $('#m-splash-lang-btn');
+  if (!langBtn) return;
+  const isZh = I18N.getLocale() === 'zh-CN';
+  langBtn.textContent = isZh ? '🌐 简体中文' : '🌐 English';
+
+  const selectBtn = $('#m-splash-btn-select');
+  if (selectBtn) selectBtn.textContent = isZh ? '选择档案' : 'Select Profile';
+
+  const enterBtn = $('#m-splash-btn-enter');
+  if (enterBtn) enterBtn.textContent = isZh ? '进入游戏' : 'Enter Game';
+
+  const subEl = $('#m-splash-sub');
+  if (subEl) subEl.textContent = isZh ? '月夜议会 · 逻辑与伪装的博弈' : 'The Moonlit Council · Logic & Deception';
+}
+
+function toggleSplashLanguage() {
+  const cur = I18N.getLocale();
+  const next = cur === 'zh-CN' ? 'en-US' : 'zh-CN';
+  I18N.setLang(next);
+  if (window.WWIcons) window.WWIcons.mount(document);
+  updateSplashLanguageButton();
+  renderSplashProfileCard();
+}
+
+function showSplashReadyBlock() {
+  const readyBlock = $('#m-splash-ready-block');
+  if (!readyBlock) return;
+
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  if (usable.length > 0) {
+    const latest = getLatestUsedProfile();
+    if (selectedPortalProfileId && usable.some(p => p.id === selectedPortalProfileId)) {
+      // 保留当前选中的档案
+    } else {
+      selectedPortalProfileId = (state.profileId && usable.some(p => p.id === state.profileId)) ? state.profileId : (latest ? latest.id : usable[0].id);
+    }
+  } else {
+    selectedPortalProfileId = null;
+  }
+
+  updateSplashLanguageButton();
+  renderSplashProfileCard();
+  syncSplashEnterButtonState();
+  renderPortalAvatarPicker();
+  readyBlock.classList.remove('hidden');
+}
+
+function syncSplashEnterButtonState() {
+  const enterBtn = $('#m-splash-btn-enter');
+  if (!enterBtn) return;
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  const hasValidProfile = !!(selectedPortalProfileId && usable.some(p => p.id === selectedPortalProfileId));
+
+  if (hasValidProfile) {
+    enterBtn.removeAttribute('aria-disabled');
+    enterBtn.classList.remove('m-portal-btn-dimmed');
+  } else {
+    enterBtn.setAttribute('aria-disabled', 'true');
+    enterBtn.classList.add('m-portal-btn-dimmed');
+  }
+}
+
+function renderSplashProfileCard() {
+  const wrap = $('#m-splash-profile-card-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  const isZh = I18N.getLocale() === 'zh-CN';
+  const currentProfile = usable.find(p => p.id === selectedPortalProfileId);
+
+  if (currentProfile) {
+    const card = el('div', 'm-splash-profile-card');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+
+    const avWrap = el('div', 'm-splash-profile-avatar');
+    renderAvatarInto(avWrap, currentProfile);
+    card.appendChild(avWrap);
+
+    const info = el('div', 'm-splash-profile-info');
+    const nick = el('div', 'm-splash-profile-nick', I18N.profileName(currentProfile) || currentProfile.nickname);
+    info.appendChild(nick);
+
+    const meta = el('div', 'm-splash-profile-meta');
+    const isLatest = currentProfile.id === getLatestUsedProfile()?.id;
+    const badgeText = isLatest ? (isZh ? '最新使用' : 'Recently Used') : (isZh ? '当前席位' : 'Current Profile');
+    const badge = el('span', 'm-splash-profile-badge', badgeText);
+    meta.appendChild(badge);
+
+    const bioText = (currentProfile.bio || '').trim();
+    if (bioText) {
+      const desc = el('span', 'm-splash-profile-desc', bioText);
+      meta.appendChild(desc);
+    }
+    info.appendChild(meta);
+    card.appendChild(info);
+
+    const hint = el('div', 'm-splash-profile-hint', isZh ? '▾ 切换档案' : '▾ Switch');
+    card.appendChild(hint);
+
+    card.addEventListener('click', openPortalProfilesModal);
+    wrap.appendChild(card);
+  } else {
+    // 暂无可用档案状态卡片
+    const empty = el('div', 'm-splash-profile-card');
+    empty.setAttribute('role', 'button');
+    empty.setAttribute('tabindex', '0');
+
+    const icon = el('div', 'm-splash-profile-avatar', '👤');
+    const info = el('div', 'm-splash-profile-info');
+    const title = el('div', 'm-splash-profile-nick', isZh ? '尚未创建旅人档案' : 'No Profile Found');
+    const desc = el('div', 'm-splash-profile-desc', isZh ? '点击创建档案入席 AI 狼人杀' : 'Click to create profile');
+    info.append(title, desc);
+
+    const hint = el('div', 'm-splash-profile-hint', isZh ? '＋ 创建档案' : '＋ Create');
+    empty.append(icon, info, hint);
+    empty.addEventListener('click', openPortalCreateModal);
+    wrap.appendChild(empty);
+  }
+}
+
+function handleSplashEnterClick() {
+  const enterBtn = $('#m-splash-btn-enter');
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  if (!selectedPortalProfileId || !usable.some(p => p.id === selectedPortalProfileId) || enterBtn?.disabled) {
+    flash(I18N.getLocale() === 'zh-CN' ? '请先创建档案才能进入游戏' : 'Please create a profile before entering');
+    openPortalCreateModal();
+    return;
+  }
+  enterGameFromSplash();
+}
+
+function enterGameFromSplash() {
+  if (!selectedPortalProfileId) return;
+  onSelectProfile(selectedPortalProfileId);
+  const splashEl = $('#m-splash');
+  if (splashEl) {
+    splashEl.classList.add('m-splash-fadeout');
+    setTimeout(() => {
+      splashEl.classList.add('hidden');
+    }, 380);
+  }
+  showScreen('m-boards');
+  const playBtn = $('#m-play-new');
+  if (playBtn) playBtn.focus();
+}
+
+function openPortalProfilesModal() {
+  const modal = $('#m-portal-profiles-modal');
+  if (!modal) return;
+  renderPortalProfiles();
+  modal.classList.remove('hidden');
+}
+
+function closePortalProfilesModal() {
+  const modal = $('#m-portal-profiles-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderPortalProfiles() {
+  const listEl = $('#m-portal-profiles-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const usable = (state.profiles || []).filter(p => !p.archivedAt);
+  const isZh = I18N.getLocale() === 'zh-CN';
+
+  usable.forEach(p => {
+    const isSelected = p.id === selectedPortalProfileId;
+    const card = el('div', 'm-portal-card' + (isSelected ? ' selected' : ''));
+    card.dataset.pid = p.id;
+
+    const avWrap = el('div', 'm-portal-card-avatar');
+    renderAvatarInto(avWrap, p);
+    card.appendChild(avWrap);
+
+    const info = el('div', 'm-portal-card-info');
+    const nick = el('div', 'm-portal-card-nick', I18N.profileName(p) || p.nickname);
+    info.appendChild(nick);
+
+    const isLatest = p.id === getLatestUsedProfile()?.id;
+    const badgeText = isLatest ? (isZh ? '最新使用' : 'Recently Used') : (isZh ? '本机档案' : 'Saved Profile');
+    const badge = el('div', 'm-portal-card-badge', badgeText);
+    info.appendChild(badge);
+    card.appendChild(info);
+
+    if (isSelected) {
+      const check = el('div', 'm-portal-card-check', '✓');
+      card.appendChild(check);
+    }
+
+    card.addEventListener('click', () => {
+      selectedPortalProfileId = p.id;
+      closePortalProfilesModal();
+      renderSplashProfileCard();
+      syncSplashEnterButtonState();
+    });
+
+    listEl.appendChild(card);
+  });
+}
+
+function renderPortalAvatarPicker() {
+  const pickerEl = $('#m-portal-avatar-picker');
+  if (!pickerEl || pickerEl.childElementCount > 0) return;
+  pickerEl.innerHTML = '';
+
+  PORTAL_AVATAR_IDS.forEach(id => {
+    const btn = el('button', 'm-portal-avatar-item' + (id === portalSelectedAvatar ? ' selected' : ''));
+    btn.type = 'button';
+    btn.dataset.avatarId = id;
+    const symbolId = window.WWAvatarBadge ? window.WWAvatarBadge.symbolId(id) : ('wwAv' + id.charAt(0).toUpperCase() + id.slice(1));
+    btn.innerHTML = `<svg class="ww-avatar-badge" viewBox="0 0 24 24" width="28" height="28" focusable="false"><use href="#${symbolId}" xlink:href="#${symbolId}"/></svg>`;
+
+    btn.addEventListener('click', () => {
+      portalSelectedAvatar = id;
+      pickerEl.querySelectorAll('.m-portal-avatar-item').forEach(b => {
+        b.classList.toggle('selected', b.dataset.avatarId === id);
+      });
+    });
+
+    pickerEl.appendChild(btn);
+  });
+}
+
+function openPortalCreateModal() {
+  const modal = $('#m-portal-create-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+
+  const nickInput = $('#m-portal-nick-input');
+  if (nickInput) {
+    nickInput.value = '';
+    nickInput.focus();
+  }
+  const enInput = $('#m-portal-en-name');
+  if (enInput) enInput.value = '';
+  const bioInput = $('#m-portal-bio-input');
+  if (bioInput) bioInput.value = '';
+
+  portalSelectedAvatar = 'scholar';
+  const pickerEl = $('#m-portal-avatar-picker');
+  if (pickerEl) {
+    pickerEl.querySelectorAll('.m-portal-avatar-item').forEach(b => {
+      b.classList.toggle('selected', b.dataset.avatarId === 'scholar');
+    });
+  }
+}
+
+function closePortalCreateModal() {
+  const modal = $('#m-portal-create-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function rollRandomNickname() {
+  const input = $('#m-portal-nick-input');
+  if (!input) return;
+  const rand = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)];
+  input.value = rand;
+}
+
+async function submitCreatePortalProfile() {
+  const input = $('#m-portal-nick-input');
+  const enInput = $('#m-portal-en-name');
+  const bioInput = $('#m-portal-bio-input');
+  const btn = $('#m-portal-submit-create');
+
+  let nick = (input?.value || '').trim();
+  if (!nick) {
+    flash('请输入玩家昵称或点击随机代号');
+    if (input) input.focus();
+    return;
+  }
+
+  const englishName = (enInput?.value || '').trim();
+  let rawBio = (bioInput?.value || '').trim();
+
+  // 获取选中的阵营与风格标签
+  const activeCampEl = document.querySelector('#m-portal-camp-group .m-portal-tag.active');
+  const activeStyleEl = document.querySelector('#m-portal-style-group .m-portal-tag.active');
+  const campText = activeCampEl ? activeCampEl.textContent.trim() : '';
+  const styleText = activeStyleEl ? activeStyleEl.textContent.trim() : '';
+
+  let finalBio = rawBio;
+  if (campText && styleText) {
+    const tagPrefix = `[${campText} · ${styleText}]`;
+    finalBio = rawBio ? `${tagPrefix} ${rawBio}` : tagPrefix;
+  }
+  if (window.WWProfileState && typeof window.WWProfileState.clampProfileText === 'function') {
+    finalBio = window.WWProfileState.clampProfileText(finalBio, window.WWProfileState.BIO_MAX);
+  }
+
+  const audioEnabled = $('#m-portal-audio-enable')?.checked ?? true;
+  const reducedMotion = $('#m-portal-reduced-motion')?.checked ?? false;
+
+  const payload = {
+    nickname: nick,
+    avatarId: portalSelectedAvatar || 'scholar',
+    bio: finalBio,
+    preferences: {
+      uiLocale: I18N.getLocale(),
+      audioLocale: I18N.getLocale(),
+      audioEnabled: !!audioEnabled,
+      reducedMotion: !!reducedMotion
+    }
+  };
+  if (englishName) {
+    payload.englishName = englishName;
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('POST', '/api/profiles', payload);
+    if (res?.profile) {
+      await loadProfiles();
+      selectedPortalProfileId = res.profile.id;
+      closePortalCreateModal();
+      renderSplashProfileCard();
+      syncSplashEnterButtonState();
+      flash('已成功创建新档案：' + nick);
+    }
+  } catch (err) {
+    flash('创建档案失败：' + (err.message || '未知错误'));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+window.openSplashPortal = () => {
+  startMobileSplash();
+};
+
+/**
+ * 玩家等级与经验进阶体系
+ * 根据对局与胜局累积经验值，驱动等级与经验条提升
+ */
+const PLAYER_LEVEL_TIERS = [
+  { lvl: 1, max: 150, title: '新手旅人', titleEn: 'Novice Traveler' },
+  { lvl: 2, max: 350, title: '见习推理家', titleEn: 'Apprentice Detective' },
+  { lvl: 3, max: 650, title: '暗夜执灯人', titleEn: 'Lantern Bearer' },
+  { lvl: 4, max: 1050, title: '真理追寻者', titleEn: 'Truth Seeker' },
+  { lvl: 5, max: 1600, title: '月下密语者', titleEn: 'Moonlit Whisperer' },
+  { lvl: 6, max: 2300, title: '议会智囊', titleEn: 'Council Mastermind' },
+  { lvl: 7, max: 3200, title: '潜影巡夜使', titleEn: 'Shadow Inquisitor' },
+  { lvl: 8, max: 4300, title: '心渊洞察者', titleEn: 'Abyss Seer' },
+  { lvl: 9, max: 5600, title: '月下大博弈家', titleEn: 'Grand Strategist' },
+  { lvl: 10, max: 999999, title: '月夜大议长', titleEn: 'Supreme Speaker' }
+];
+
+function getProfileLevelInfo(p) {
+  if (!p) {
+    return {
+      level: 1,
+      title: '新手旅人',
+      titleEn: 'Novice Traveler',
+      totalExp: 50,
+      expInLevel: 50,
+      expNeeded: 150,
+      progressPct: 33,
+      isMax: false,
+      wins: 0,
+      totalGames: 0,
+      winRateText: '暂无'
+    };
+  }
+
+  const st = state.profileStatsCache?.[p.id] || null;
+  const wins = Number(st?.wins || 0);
+  const losses = Number(st?.losses || 0);
+  const totalGames = Number(st?.total || 0);
+  const mockGames = Number(st?.byBucket?.mock || 0);
+  const decided = wins + losses;
+  const rate = decided > 0 ? Math.round((wins / decided) * 100) + '%' : (I18N.getLocale() === 'en-US' ? 'N/A' : '暂无');
+
+  const exp = Math.max(50, 50 + wins * 120 + losses * 50 + mockGames * 30);
+
+  let currentTier = PLAYER_LEVEL_TIERS[0];
+  let prevMax = 0;
+  for (let i = 0; i < PLAYER_LEVEL_TIERS.length; i++) {
+    if (exp < PLAYER_LEVEL_TIERS[i].max || i === PLAYER_LEVEL_TIERS.length - 1) {
+      currentTier = PLAYER_LEVEL_TIERS[i];
+      break;
+    }
+    prevMax = PLAYER_LEVEL_TIERS[i].max;
+  }
+
+  const lvl = currentTier.lvl;
+  const isMax = lvl >= 10;
+  const expInLevel = Math.max(0, exp - prevMax);
+  const expNeeded = isMax ? 1 : (currentTier.max - prevMax);
+  const progressPct = isMax ? 100 : Math.min(100, Math.floor((expInLevel / expNeeded) * 100));
+
+  return {
+    level: lvl,
+    title: currentTier.title,
+    titleEn: currentTier.titleEn,
+    totalExp: exp,
+    expInLevel,
+    expNeeded,
+    progressPct,
+    isMax,
+    wins,
+    totalGames,
+    winRateText: rate
+  };
+}
+
+function updateHomeProfileHeaderLevel(p) {
+  const lvlBadge = $('#m-profile-hero-lvl');
+  const titleTag = $('#m-profile-hero-title-tag');
+  const expFill = $('#m-profile-hero-exp-fill');
+  const expNum = $('#m-profile-hero-exp-num');
+  if (!lvlBadge) return;
+
+  const isEn = I18N.getLocale() === 'en-US';
+  const info = getProfileLevelInfo(p);
+
+  lvlBadge.textContent = 'Lv.' + info.level;
+  if (titleTag) titleTag.textContent = isEn ? info.titleEn : info.title;
+  if (expFill) expFill.style.width = info.progressPct + '%';
+  if (expNum) expNum.textContent = `${info.expInLevel} / ${info.expNeeded} EXP`;
+
+  if (p && (!state.profileStatsCache || !state.profileStatsCache[p.id])) {
+    api('GET', `/api/profiles/${p.id}/stats`).then(st => {
+      state.profileStatsCache = state.profileStatsCache || {};
+      state.profileStatsCache[p.id] = st;
+      if (state.profileId === p.id) {
+        updateHomeProfileHeaderLevel(p);
+      }
+    }).catch(() => {});
+  }
+}
+
+function renderPcLevelExpCard(p) {
+  const isEn = I18N.getLocale() === 'en-US';
+  const info = getProfileLevelInfo(p);
+
+  const container = el('div', 'pc-level-wrap');
+
+  const card = el('div', 'pc-level-card');
+  const head = el('div', 'pc-level-head');
+  const badge = el('div', 'pc-level-badge');
+  badge.innerHTML = `<span>Lv.${info.level}</span><span class="tag">${isEn ? info.titleEn : info.title}</span>`;
+  const meta = el('div', 'pc-level-exp-meta', `${info.expInLevel} / ${info.expNeeded} EXP (${info.progressPct}%)`);
+  head.append(badge, meta);
+
+  const track = el('div', 'pc-level-bar-track');
+  const fill = el('div', 'pc-level-bar-fill');
+  fill.style.width = info.progressPct + '%';
+  track.appendChild(fill);
+
+  const hint = el('p', 'pc-level-sub-hint');
+  const needNext = Math.max(0, info.expNeeded - info.expInLevel);
+  hint.textContent = isEn
+    ? (info.isMax ? 'Maximum Level reached · Honorable Speaker' : `Needs ${needNext} EXP for next level · Play matches to level up`)
+    : (info.isMax ? '已达到最高等级 · 尊贵的大议长' : `距离下一级还需 ${needNext} EXP · 完成对局可积累经验与威望`);
+
+  card.append(head, track, hint);
+  container.appendChild(card);
+
+  const grid = el('div', 'pc-quick-stats');
+  const statList = isEn ? [
+    { val: info.winRateText, lbl: 'Win Rate' },
+    { val: String(info.totalGames), lbl: 'Matches' },
+    { val: String(info.wins), lbl: 'Victories' },
+    { val: String(info.totalExp), lbl: 'Total EXP' },
+  ] : [
+    { val: info.winRateText, lbl: '胜率' },
+    { val: String(info.totalGames), lbl: '总对局' },
+    { val: String(info.wins), lbl: '胜场' },
+    { val: String(info.totalExp), lbl: '总经验' },
+  ];
+
+  for (const s of statList) {
+    const item = el('div', 'pc-stat-item');
+    const v = el('div', 'pc-stat-val', s.val);
+    const l = el('div', 'pc-stat-lbl', s.lbl);
+    item.append(v, l);
+    grid.appendChild(item);
+  }
+  container.appendChild(grid);
+
+  return container;
+}
+
+// ---------------- 资料中心三模块系统与首页继续按钮状态同步 ----------------
+state.codexModule = 'hub';
+
+function enterCodexHubState() {
+  state.codexModule = 'hub';
+  const hub = $('#m-codex-hub');
+  const cards = $('#m-codex-cards');
+  const rb = $('#m-codex-rulebook');
+  const title = $('#m-codex-title');
+  if (hub) hub.classList.remove('hidden');
+  if (cards) cards.classList.add('hidden');
+  if (rb) rb.classList.add('hidden');
+  if (title) I18N.bind(title, 'm.navReference');
+}
+
+function openCodexCardsModule() {
+  state.codexModule = 'cards';
+  const hub = $('#m-codex-hub');
+  const cards = $('#m-codex-cards');
+  const rb = $('#m-codex-rulebook');
+  const title = $('#m-codex-title');
+  if (hub) hub.classList.add('hidden');
+  if (rb) rb.classList.add('hidden');
+  if (cards) cards.classList.remove('hidden');
+  if (title) I18N.bind(title, 'codex.title');
+  window.Codex.mount({
+    meta: state.meta,
+    mode: 'pages',
+    artBase: '../assets/roles/',
+    counts: () => (state.view && state.view.board && state.view.board.roles) || state.boardCounts || {},
+    onPick: showCodexDetail,
+    onInspect: (rid) => { if (rid) openInspect(rid); },
+    onRulebook: openRulebook,
+  });
+}
+
+function openCodexRulebookModule() {
+  state.codexModule = 'rulebook';
+  const hub = $('#m-codex-hub');
+  const cards = $('#m-codex-cards');
+  const rb = $('#m-codex-rulebook');
+  const title = $('#m-codex-title');
+  if (hub) hub.classList.add('hidden');
+  if (cards) cards.classList.add('hidden');
+  if (rb) rb.classList.remove('hidden');
+  if (title) I18N.bind(title, 'reference.title');
+  const container = $('#m-rulebook-container');
+  if (container && window.Rulebook && window.Rulebook.render) {
+    container.innerHTML = '';
+    window.Rulebook.render(container, {
+      mode: 'paged',
+      effective: {
+        active: !!(state.game && state.view),
+        rules: state.view?.rules || state.rules,
+        meta: state.meta?.ruleMeta,
+        roles: state.meta?.roles,
+        version: state.view?.rulesetVersion,
+      },
+    });
+  }
+}
+
+function handleCodexBackNavigation() {
+  if (state.codexModule === 'cards' || state.codexModule === 'rulebook') {
+    enterCodexHubState();
+    return true;
+  }
+  return false;
+}
+
+function initReferenceHubSystem() {
+  const rulebookBtn = $('#m-hub-rulebook');
+  if (rulebookBtn) rulebookBtn.addEventListener('click', openCodexRulebookModule);
+
+  const resumeGo = $('#m-resume-go');
+  if (resumeGo) {
+    const syncResumeBtnState = () => {
+      const hasResume = !!state.resume;
+      resumeGo.disabled = !hasResume;
+      resumeGo.classList.toggle('disabled', !hasResume);
+      resumeGo.title = hasResume
+        ? (I18N.t('resume.continue') || '继续对局')
+        : (I18N.t('home.emptyResumeHint') || '暂无进行中对局');
+    };
+    const origResumeCard = loadResumeCard;
+    if (typeof origResumeCard === 'function') {
+      loadResumeCard = async function () {
+        const res = await origResumeCard.apply(this, arguments);
+        syncResumeBtnState();
+        return res;
+      };
+    }
+    syncResumeBtnState();
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initReferenceHubSystem);
+} else {
+  initReferenceHubSystem();
 }

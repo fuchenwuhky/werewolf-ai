@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="seer-title seer-desc">
+  <title id="seer-title">预言家 · 全知八芒星宿</title>
+  <desc id="seer-desc">悬浮于深蓝星轨的神圣全知之眼与占星水晶球</desc>
+  <defs>
+
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="35%" stop-color="#d4af37"/>
+      <stop offset="70%" stop-color="#aa8232"/>
+      <stop offset="100%" stop-color="#5a4214"/>
+    </linearGradient>
+    <linearGradient id="g-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#cfd8dc"/>
+      <stop offset="75%" stop-color="#90a4ae"/>
+      <stop offset="100%" stop-color="#455a64"/>
+    </linearGradient>
+    <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2430"/>
+      <stop offset="50%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="g-crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5252"/>
+      <stop offset="50%" stop-color="#d32f2f"/>
+      <stop offset="100%" stop-color="#5c0000"/>
+    </linearGradient>
+    <radialGradient id="g-glow-wolf" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-god" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd54f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-vil" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8bc34a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8bc34a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-third" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ec407a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec407a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+
+  </defs>
+  <g id="emblem-seer">
+
+      <!-- 八角星圣徽底盘 -->
+      <path d="M32 3 L39 12 L50 8 L50 20 L61 25 L55 35 L61 45 L50 50 L50 62 L39 58 L32 67 L25 58 L14 62 L14 50 L3 45 L9 35 L3 25 L14 20 L14 8 L25 12 Z" transform="scale(0.85) translate(5, 5)" fill="url(#g-dark)" stroke="url(#g-gold)" stroke-width="1.8" filter="url(#shadow)"/>
+      <circle cx="32" cy="32" r="21" fill="none" stroke="#5c6bc0" stroke-width="1" opacity="0.6"/>
+      <circle cx="32" cy="32" r="18" fill="url(#g-glow-god)"/>
+      <!-- 全知之眼神圣轮廓 -->
+      <path d="M14 30 Q32 14 50 30 Q32 46 14 30 Z" fill="#0d1424" stroke="url(#g-gold)" stroke-width="2"/>
+      <!-- 金色星轨虹膜 -->
+      <circle cx="32" cy="30" r="8" fill="#1a237e" stroke="#ffd54f" stroke-width="1.2"/>
+      <!-- 八芒星瞳孔 -->
+      <path d="M32 23 L33.5 28.5 L39 30 L33.5 31.5 L32 37 L30.5 31.5 L25 30 L30.5 28.5 Z" fill="#ffd700"/>
+      <circle cx="32" cy="30" r="1.5" fill="#ffffff"/>
+      <!-- 圣光放射线 -->
+      <path d="M32 14 V18 M32 42 V46 M16 30 H20 M44 30 H48 M21 19 L24 22 M43 41 L40 38 M43 19 L40 22 M21 41 L24 38" stroke="url(#g-gold)" stroke-width="1.2" stroke-linecap="round"/>
+      <!-- 托盘与占卜水晶球 -->
+      <ellipse cx="32" cy="48" rx="8" ry="4" fill="#3949ab" stroke="url(#g-silver)" stroke-width="1"/>
+      <circle cx="32" cy="48" r="3" fill="#e8eaf6" opacity="0.8"/>
+    
+  </g>
+</svg>

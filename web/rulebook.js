@@ -696,16 +696,23 @@
     ] },
   ];
   const COPY = {
-    title: ['项目规则书', 'Project rulebook'], close: ['关闭', 'Close'], back: ['返回资料卡', 'Back to role'],
+    title: ['规则书', 'Rulebook'], close: ['关闭', 'Close'], back: ['返回资料卡', 'Back to role'],
     guide: ['规则指南', 'Rules guide'], codex: ['角色图鉴', 'Role reference'], effective: ['本局生效规则', 'Effective match rules'],
-    draft: ['开局草稿规则', 'Setup draft rules'], frozen: ['以此对局保存的规则为准；下方指南描述新局默认值，可能与本局不同。', 'Use the settings saved in this match. The guide below describes new-match defaults, which may differ.'],
-    draftHint: ['这是尚未开局的草稿，不是进行中对局的规则快照。', 'These are preparation settings, not a running match’s saved rules.'],
+    draft: ['自定义规则', 'Setup draft rules'], frozen: ['以此对局保存的规则为准；下方指南描述新局默认值，可能与本局不同。', 'Use the settings saved in this match. The guide below describes new-match defaults, which may differ.'],
+    draftHint: ['这是自定义规则，不是进行中对局的规则快照。', 'These are custom settings, not a running match’s saved rules.'],
     version: ['规则集版本', 'Ruleset version'], legacy: ['旧版或未记录版本', 'Legacy or unrecorded version'],
     unset: ['未记录', 'Not recorded'], on: ['开', 'On'], off: ['关', 'Off'],
     table: ['可横向滚动的规则表格', 'Scrollable rule table'], chapters: ['规则书章节', 'Rulebook chapters'],
     tableHint: ['左右滑动表格查看其余列。', 'Swipe sideways to read the other columns.'],
     projectNames: ['角色英文名为项目译名；战术是本项目示例，不是官方规则。', 'English role names are project translations. Tactics are project examples, not official rules.'],
     missing: ['规则书资源未加载，请刷新重试。', 'The rulebook is not loaded. Refresh and try again.'],
+    toc: ['目录', 'Contents'],
+    tocTitle: ['规则书目录', 'Rulebook Contents'],
+    closeToc: ['关闭目录', 'Close Contents'],
+    prevChapter: ['‹ 上一章', '‹ Prev'],
+    nextChapter: ['下一章 ›', 'Next ›'],
+    readingBadge: ['阅读中', 'Reading'],
+    customSnapshot: ['开局配置快照', 'Match setup snapshot'],
   };
   function localeOf() { return root.I18N?.getLocale?.() || 'zh-CN'; }
   function text(key, locale = localeOf()) { return COPY[key]?.[String(locale).startsWith('en') ? 1 : 0] || ''; }
@@ -737,6 +744,323 @@
     const bind = (node, value, attr) => bindings.push(locale => {
       const next = value(locale); if (attr) node.setAttribute(attr, next); else node.textContent = next;
     });
+
+    const isPaged = !!(options.paged || options.mode === 'paged');
+
+    if (isPaged) {
+      host.classList.add('rb-paged-mode');
+
+      const cards = [];
+      SECTIONS.forEach((sec, i) => {
+        const card = d.createElement('section');
+        card.className = 'rb-sec rb-paged-card';
+        card.id = prefix + sec.id;
+        card.dataset.chapter = sec.id;
+        cards.push(card);
+        const h = d.createElement('h3');
+        h.className = 'rb-h';
+        h.tabIndex = -1;
+        bind(h, l => `${i + 1}. ${sections(l)[i].title}`);
+        card.appendChild(h);
+        sec.blocks.forEach((b, j) => card.appendChild(blockEl(d, b, bind, l => sections(l)[i].blocks[j])));
+      });
+
+      let effectiveCard = null;
+      if (options.effective) {
+        effectiveCard = d.createElement('section');
+        effectiveCard.className = 'rb-sec rb-effective rb-paged-card';
+        effectiveCard.id = prefix + 'effective';
+        effectiveCard.dataset.chapter = 'effective';
+        const h = d.createElement('h3');
+        h.className = 'rb-h';
+        h.tabIndex = -1;
+        bind(h, l => text(reader.options.effective.active ? 'effective' : 'draft', l));
+        const hint = d.createElement('p');
+        hint.className = 'rb-p';
+        bind(hint, l => text(reader.options.effective.active ? 'frozen' : 'draftHint', l));
+        const version = d.createElement('p');
+        version.className = 'hint';
+        bind(version, l => `${text('version', l)}: ${/^[a-z0-9._-]+$/i.test(String(reader.options.effective.version || '')) ? reader.options.effective.version : text('legacy', l)}`);
+        const list = d.createElement('dl');
+        list.className = 'rb-settings';
+        for (const meta of options.effective.meta || []) {
+          const dt = d.createElement('dt'), dd = d.createElement('dd');
+          bind(dt, l => root.WWContentLocale.rule(meta, l).label);
+          bind(dd, l => effectiveValue(meta, reader.options.effective.rules, l, reader.options.effective.roles));
+          list.append(dt, dd);
+        }
+        effectiveCard.append(h, hint);
+        if (options.effective.active) effectiveCard.appendChild(version);
+        const details = d.createElement('details');
+        details.className = 'rb-effective-details';
+        details.open = true;
+        const summary = d.createElement('summary');
+        bind(summary, l => text(reader.options.effective.active ? 'effective' : 'draft', l));
+        details.append(summary, list);
+        effectiveCard.appendChild(details);
+      }
+
+      const allPages = effectiveCard ? [effectiveCard, ...cards] : cards;
+
+      const body = d.createElement('div');
+      body.className = 'rb-body rb-paged-body';
+      for (const card of allPages) body.appendChild(card);
+
+      const header = d.createElement('div');
+      header.className = 'rb-reader-header';
+      const titleWrap = d.createElement('div');
+      titleWrap.className = 'rb-reader-title-wrap';
+      const headTitle = d.createElement('span');
+      headTitle.className = 'rb-reader-title';
+      const headBadge = d.createElement('span');
+      headBadge.className = 'rb-reader-badge';
+      titleWrap.append(headTitle, headBadge);
+
+      const topTocBtn = d.createElement('button');
+      topTocBtn.type = 'button';
+      topTocBtn.className = 'btn ghost small rb-toc-btn';
+      bind(topTocBtn, l => `📑 ${text('toc', l)}`);
+      topTocBtn.addEventListener('click', () => openToc());
+      header.append(titleWrap, topTocBtn);
+
+      const pagerBar = d.createElement('nav');
+      pagerBar.className = 'rb-pager-bar';
+      pagerBar.setAttribute('role', 'navigation');
+      bind(pagerBar, l => text('chapters', l), 'aria-label');
+
+      const prevBtn = d.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'btn ghost rb-pager-btn rb-pager-prev';
+      bind(prevBtn, l => text('prevChapter', l));
+      prevBtn.addEventListener('click', () => prevChapter());
+
+      const centerBtn = d.createElement('button');
+      centerBtn.type = 'button';
+      centerBtn.className = 'btn ghost rb-pager-btn rb-pager-center';
+      const centerIcon = d.createElement('span');
+      centerIcon.className = 'rb-pager-icon';
+      centerIcon.textContent = '📑';
+      const centerLabel = d.createElement('span');
+      centerLabel.className = 'rb-pager-label';
+      bind(centerLabel, l => text('toc', l));
+      const centerCount = d.createElement('span');
+      centerCount.className = 'rb-pager-count';
+      centerBtn.append(centerIcon, centerLabel, centerCount);
+      centerBtn.addEventListener('click', () => openToc());
+
+      const nextBtn = d.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'btn primary rb-pager-btn rb-pager-next';
+      bind(nextBtn, l => text('nextChapter', l));
+      nextBtn.addEventListener('click', () => nextChapter());
+
+      pagerBar.append(prevBtn, centerBtn, nextBtn);
+
+      const tocOverlay = d.createElement('div');
+      tocOverlay.className = 'rb-toc-overlay hidden';
+      tocOverlay.setAttribute('role', 'dialog');
+      tocOverlay.setAttribute('aria-modal', 'true');
+      bind(tocOverlay, l => text('tocTitle', l), 'aria-label');
+
+      const tocScrim = d.createElement('div');
+      tocScrim.className = 'rb-toc-scrim';
+      tocScrim.addEventListener('click', () => closeToc());
+
+      const tocSheet = d.createElement('div');
+      tocSheet.className = 'rb-toc-sheet';
+
+      const tocHead = d.createElement('div');
+      tocHead.className = 'rb-toc-head';
+      const tocHeadTitle = d.createElement('h3');
+      tocHeadTitle.className = 'rb-toc-head-title';
+      bind(tocHeadTitle, l => `📑 ${text('tocTitle', l)}`);
+      const tocCloseBtn = d.createElement('button');
+      tocCloseBtn.type = 'button';
+      tocCloseBtn.className = 'btn ghost small rb-toc-close';
+      tocCloseBtn.textContent = '✕';
+      bind(tocCloseBtn, l => text('closeToc', l), 'aria-label');
+      tocCloseBtn.addEventListener('click', () => closeToc());
+      tocHead.append(tocHeadTitle, tocCloseBtn);
+
+      const tocList = d.createElement('div');
+      tocList.className = 'rb-toc-list';
+      tocList.setAttribute('role', 'list');
+
+      const tocItems = [];
+      allPages.forEach((page, idx) => {
+        const item = d.createElement('button');
+        item.type = 'button';
+        item.className = 'rb-toc-item';
+        item.setAttribute('role', 'listitem');
+
+        const numSpan = d.createElement('span');
+        numSpan.className = 'rb-toc-num';
+        const textSpan = d.createElement('span');
+        textSpan.className = 'rb-toc-title';
+        const badgeSpan = d.createElement('span');
+        badgeSpan.className = 'rb-toc-badge';
+        bind(badgeSpan, l => text('readingBadge', l));
+
+        if (effectiveCard && idx === 0) {
+          numSpan.textContent = '⚙';
+          bind(textSpan, l => text(reader.options.effective.active ? 'effective' : 'draft', l));
+        } else {
+          const secIndex = effectiveCard ? idx - 1 : idx;
+          numSpan.textContent = String(secIndex + 1).padStart(2, '0');
+          bind(textSpan, l => sections(l)[secIndex].title);
+        }
+
+        item.append(numSpan, textSpan, badgeSpan);
+        item.addEventListener('click', () => {
+          showPage(idx);
+          closeToc();
+        });
+        tocList.appendChild(item);
+        tocItems.push(item);
+      });
+
+      tocSheet.append(tocHead, tocList);
+      tocOverlay.append(tocScrim, tocSheet);
+
+      host.append(header, body, pagerBar, tocOverlay);
+
+      let currentPage = options.initialChapter != null
+        ? Math.max(0, Math.min(options.initialChapter, allPages.length - 1))
+        : 0;
+
+      function updatePageUi(loc = localeOf()) {
+        const hasEffective = !!effectiveCard;
+        const totalChapters = SECTIONS.length;
+        if (hasEffective && currentPage === 0) {
+          headTitle.textContent = text(reader.options.effective.active ? 'effective' : 'draft', loc);
+          headBadge.textContent = '00';
+          centerCount.textContent = text(reader.options.effective.active ? 'effective' : 'draft', loc);
+        } else {
+          const chNum = hasEffective ? currentPage : currentPage + 1;
+          const chTitle = sections(loc)[chNum - 1].title;
+          headTitle.textContent = `${chNum}. ${chTitle}`;
+          headBadge.textContent = `${chNum} / ${totalChapters}`;
+          centerCount.textContent = `${chNum} / ${totalChapters}`;
+        }
+
+        prevBtn.disabled = currentPage === 0;
+        if (prevBtn.disabled) prevBtn.setAttribute('aria-disabled', 'true');
+        else prevBtn.removeAttribute('aria-disabled');
+
+        nextBtn.disabled = currentPage === allPages.length - 1;
+        if (nextBtn.disabled) nextBtn.setAttribute('aria-disabled', 'true');
+        else nextBtn.removeAttribute('aria-disabled');
+
+        for (let i = 0; i < tocItems.length; i++) {
+          if (i === currentPage) {
+            tocItems[i].classList.add('active');
+            tocItems[i].setAttribute('aria-current', 'true');
+          } else {
+            tocItems[i].classList.remove('active');
+            tocItems[i].removeAttribute('aria-current');
+          }
+        }
+      }
+
+      function showPage(index) {
+        if (index < 0 || index >= allPages.length) return;
+        currentPage = index;
+        for (let i = 0; i < allPages.length; i++) {
+          const p = allPages[i];
+          if (i === currentPage) {
+            p.classList.add('active');
+            p.style.display = 'block';
+          } else {
+            p.classList.remove('active');
+            p.style.display = 'none';
+          }
+        }
+        updatePageUi();
+        body.scrollTop = 0;
+        host.scrollTop = 0;
+        const cardHead = allPages[currentPage].querySelector?.('.rb-h');
+        cardHead?.focus?.({ preventScroll: true });
+      }
+
+      function nextChapter() {
+        if (currentPage < allPages.length - 1) showPage(currentPage + 1);
+      }
+
+      function prevChapter() {
+        if (currentPage > 0) showPage(currentPage - 1);
+      }
+
+      function openToc() {
+        tocOverlay.classList.remove('hidden');
+        const activeItem = tocItems[currentPage];
+        activeItem?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        tocCloseBtn.focus?.({ preventScroll: true });
+      }
+
+      function closeToc() {
+        tocOverlay.classList.add('hidden');
+        centerBtn.focus?.({ preventScroll: true });
+      }
+
+      let touchX = 0, touchY = 0, touchT = 0;
+      const onTouchStart = (e) => {
+        if (e.touches?.length === 1) {
+          touchX = e.touches[0].clientX;
+          touchY = e.touches[0].clientY;
+          touchT = Date.now();
+        }
+      };
+      const onTouchEnd = (e) => {
+        if (e.changedTouches?.length === 1) {
+          const dx = e.changedTouches[0].clientX - touchX;
+          const dy = e.changedTouches[0].clientY - touchY;
+          const dt = Date.now() - touchT;
+          if (dt < 450 && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            if (dx < 0) nextChapter();
+            else prevChapter();
+          }
+        }
+      };
+      body.addEventListener?.('touchstart', onTouchStart, { passive: true });
+      body.addEventListener?.('touchend', onTouchEnd, { passive: true });
+
+      const onKeydown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') prevChapter();
+        else if (e.key === 'ArrowRight' || e.key === 'PageDown') nextChapter();
+        else if (e.key === 'Escape' && !tocOverlay.classList.contains('hidden')) closeToc();
+      };
+      host.addEventListener?.('keydown', onKeydown);
+
+      const reader = {
+        host,
+        body,
+        options,
+        currentPage: () => currentPage,
+        showPage,
+        nextChapter,
+        prevChapter,
+        openToc,
+        closeToc,
+        update(locale = localeOf()) {
+          for (const apply of bindings) apply(locale);
+          body.lang = String(locale).startsWith('en') ? 'en-US' : 'zh-CN';
+          updatePageUi(locale);
+        },
+        dispose() {
+          body.removeEventListener?.('touchstart', onTouchStart);
+          body.removeEventListener?.('touchend', onTouchEnd);
+          host.removeEventListener?.('keydown', onKeydown);
+          readers.delete(reader);
+          mounts.delete(host);
+        }
+      };
+      mounts.set(host, reader);
+      readers.add(reader);
+      showPage(currentPage);
+      reader.update(options.locale);
+      return reader;
+    }
+
     if (options.effective) {
       const effective = d.createElement('section'); effective.className = 'rb-sec rb-effective';
       const h = d.createElement('h3'); h.className = 'rb-h';

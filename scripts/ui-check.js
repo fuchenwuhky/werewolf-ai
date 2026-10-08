@@ -1009,9 +1009,9 @@ class Browser {
     // 阵营筛选
     await b.eval(`document.querySelector('#cdx-filters button[data-filter=wolf]').click()`);
     // FIX-18：原来是固定 sleep(400)，改成等到筛选后的 DOM 真的收敛到"只留狼人一栏"
-    await waitExpr('角色图鉴：阵营筛选后只剩该阵营', `document.querySelectorAll('#cdx-grid .cdx-card').length === 5 && document.querySelectorAll('#cdx-grid .cdx-sec').length === 1`, { timeout: 3000 });
+    await waitExpr('角色图鉴：阵营筛选后只剩该阵营', `document.querySelectorAll('#cdx-grid .cdx-card').length === 6 && document.querySelectorAll('#cdx-grid .cdx-sec').length === 1`, { timeout: 3000 });
     const wolf = await b.eval(`({ n: document.querySelectorAll('#cdx-grid .cdx-card').length, secs: document.querySelectorAll('#cdx-grid .cdx-sec').length })`);
-    check('图鉴：阵营筛选只留该阵营', wolf.n === 5 && wolf.secs === 1, JSON.stringify(wolf));
+    check('图鉴：阵营筛选只留该阵营', wolf.n === 6 && wolf.secs === 1, JSON.stringify(wolf));
     // 搜索（先把阵营筛选复位：两个条件是**与**关系，"狼人 + 预言家"本来就该只剩隐狼那种）
     await b.eval(`document.querySelector('#cdx-filters button[data-filter=all]').click()`);
     await waitExpr('角色图鉴：阵营筛选已复位（全部身份回来）', `document.querySelectorAll('#cdx-grid .cdx-card').length >= 15`, { timeout: 3000 });
@@ -1996,7 +1996,9 @@ class Browser {
     await waitExpr('手机版：回到模式准备', `document.getElementById('m-setup')?.dataset.stage === 'mode'`, { timeout: 4000 });
     check('手机版：真实点击返回大厅', await b.realClick('#m-setup-back') === 'OK');
     await waitExpr('手机版：大厅已恢复', `!document.getElementById('m-boards')?.classList.contains('hidden')`, { timeout: 4000 });
-    check('手机版：真实点击大厅角色图鉴', await b.realClick('#m-codex-btn') === 'OK');
+    check('手机版：真实点击底栏资料', await b.realClick('#m-tab-codex') === 'OK');
+    await waitExpr('手机版：资料模块页已展示', `!document.getElementById('m-codex')?.classList.contains('hidden') && !document.getElementById('m-codex-hub')?.classList.contains('hidden')`, { timeout: 4000 });
+    check('手机版：真实点击角色图鉴模块', await b.realClick('#m-codex-btn') === 'OK');
     // FIX-18：原来是固定 sleep(900)，改成等到图鉴屏与牌面渲染出来
     await waitExpr('手机版图鉴：独立成屏且牌面已渲染',
       `[...document.querySelectorAll('.m-screen:not(.hidden)')].some((s) => s.id === 'm-codex') && document.querySelectorAll('#cdx-grid .cdx-card').length > 0 && !!document.querySelector('#cdx-grid .cdx-card .r3-art image[href*="/assets/roles/"]')`,
@@ -2055,7 +2057,7 @@ class Browser {
       return { seen, secs };
     })()`);
     const uniq = [...new Set(walked.seen)];
-    check('手机版图鉴：翻完每一页能收齐全部 15 个身份', uniq.length === 15, `${uniq.length} 个 / 共 ${walked.seen.length} 张`);
+    check('手机版图鉴：翻完每一页能收齐全部 17 个身份', uniq.length === 17, `${uniq.length} 个 / 共 ${walked.seen.length} 张`);
     check('手机版图鉴：阵营不会被拆到两页之间（每页只属一个阵营）', walked.secs.every((f, i) => i === 0 || f != null), JSON.stringify(walked.secs));
     // 翻到"神职"的第一页：验证每个阵营确实另起一页（不是接着上一阵营继续排）
     const jump = await b.eval(`(() => {
@@ -2096,7 +2098,9 @@ class Browser {
     // FIX-18：原来是固定 sleep(300)，改成等到细节层真的关掉
     await waitExpr('手机版图鉴：细节弹层已关闭', `!document.querySelector('#m-modal .modal')`, { timeout: 4000 });
     await b.click('#m-codex-back');
-    // FIX-18：原来是固定 sleep(400)，改成等到真的退回板子页
+    await waitExpr('手机版图鉴：已退回资料模块页', `!document.getElementById('m-codex')?.classList.contains('hidden') && !document.getElementById('m-codex-hub')?.classList.contains('hidden')`, { timeout: 4000 });
+    check('手机版图鉴：返回回到资料模块页', await b.eval(`!document.getElementById('m-codex-hub').classList.contains('hidden')`));
+    await b.click('#m-tab-start');
     await waitExpr('手机版图鉴：已退回板子页', `[...document.querySelectorAll('.m-screen:not(.hidden)')].map((s) => s.id).join(',') === 'm-boards'`, { timeout: 4000 });
     check('手机版图鉴：返回回到板子页', await b.eval(`[...document.querySelectorAll('.m-screen:not(.hidden)')].map((s) => s.id).join(',')`) === 'm-boards');
 
@@ -2274,6 +2278,8 @@ class Browser {
 
       // ② 中部弹窗（#m-modal .modal + .modal-mask）。设置已经是独立页，使用图鉴详情验证同一弹窗原语。
       check('FIX-08 手机端：真实打开角色图鉴', await b.realClick('#m-tab-codex') === 'OK');
+      await waitExpr('FIX-08 手机端：资料中心已打开', `!document.getElementById('m-codex')?.classList.contains('hidden') && !document.getElementById('m-codex-hub')?.classList.contains('hidden')`, { timeout: 5000 });
+      check('FIX-08 手机端：真实进入图鉴模块', await b.realClick('#m-codex-btn') === 'OK');
       await waitExpr('FIX-08 手机端：图鉴卡已可见', `document.querySelector('#cdx-grid .cdx-card')?.getBoundingClientRect().height > 0`, { timeout: 5000 });
       check('FIX-08 手机端：真实点击图鉴详情弹窗', await b.realClick('#cdx-grid .cdx-card') === 'OK');
       // FIX-18：原来是固定 sleep(900)，改成等到中部弹窗真的有真实尺寸
@@ -4261,8 +4267,10 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('§3 触点门禁：首页「当前档案」chip 实测高度 ≥48', hOnly(chip) >= 48, `实测 h=${hOnly(chip)}（w=${chip.w}）`);
       const setBtn = await b.probe('#m-settings-btn');
       check('§3 触点门禁：首页「设置」入口实测高度 ≥48', hOnly(setBtn) >= 48, `实测 h=${hOnly(setBtn)}（w=${setBtn.w}）`);
-      const cdxBtn = await b.probe('#m-codex-btn');
-      check('§3 触点门禁：首页「角色图鉴」入口实测高度 ≥48', hOnly(cdxBtn) >= 48, `实测 h=${hOnly(cdxBtn)}（w=${cdxBtn.w}）`);
+      const playBtn = await b.probe('#m-play-new');
+      check('§3 触点门禁：首页「开始新对局」入口实测高度 ≥48', hOnly(playBtn) >= 48, `实测 h=${hOnly(playBtn)}（w=${playBtn.w}）`);
+      const resumeBtn = await b.probe('#m-resume-go');
+      check('§3 触点门禁：首页「继续对局」入口实测高度 ≥48', hOnly(resumeBtn) >= 48, `实测 h=${hOnly(resumeBtn)}（w=${resumeBtn.w}）`);
 
       // 底部弹层（#m-sheet 在 #m-app **之外**，不受全局兜底！这正是 44px 真生效的地方）
       await openMobileProfileManager();
@@ -4315,16 +4323,18 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       check('§3 触点门禁：真实返回大厅后再进入资料页', await b.realClick('#m-player-back') === 'OK');
       await waitExpr('触点门禁：从玩家中心返回大厅', `!document.getElementById('m-boards').classList.contains('hidden')`, { timeout: 4000 });
 
-      // 资料页翻页键（`.cdx-pager button`，m.css:517 是**元素**选择器 (0,1,1)：若按钮不带 .btn 就不吃兜底，
-      // 44px 会真生效）。进入方式与真实用户一致：先把入口滚进视口，再真实点击（#m-codex-btn → openCodex）。
-      await b.eval(`(() => { const el = document.getElementById('m-codex-btn'); if (el) el.scrollIntoView({ block: 'center' }); return true; })()`);
-      await new Promise((r) => setTimeout(r, 250));
+      // 资料中心：通过底栏进入资料模块大厅，再由角色图鉴模块卡片进入牌面列表
+      const tabClick = await b.realClick('#m-tab-codex');
+      check('§3 触点门禁：底栏「资料」入口的真实鼠标点击确实落在它身上', tabClick === 'OK', `realClick=${tabClick}`);
+      await waitExpr('触点门禁：手机端资料中心已打开（#m-codex 屏可见）',
+        `(() => { const s = document.getElementById('m-codex'); const hub = document.getElementById('m-codex-hub'); return !!s && !s.classList.contains('hidden') && !!hub && !hub.classList.contains('hidden'); })()`,
+        { timeout: 8000, interval: 100 });
+      const cdxBtn = await b.probe('#m-codex-btn');
+      check('§3 触点门禁：资料页「角色图鉴」模块实测高度 ≥48', hOnly(cdxBtn) >= 48, `实测 h=${hOnly(cdxBtn)}（w=${cdxBtn.w}）`);
       const codexClick = await b.realClick('#m-codex-btn');
-      check('§3 触点门禁：首页「角色图鉴」入口的真实鼠标点击确实落在它身上', codexClick === 'OK', `realClick=${codexClick}`);
-      // 等到**屏本身**显示出来为止（谓词返回布尔）。不拿翻页键当等待条件：资料页首层本来就不渲染
-      // `.cdx-pager`，用它当条件会让这里永远等不到（旧写法返回对象 ⇒ 恒真 ⇒ 超时也判绿）。
-      await waitExpr('触点门禁：手机端资料页已打开（#m-codex 屏可见）',
-        `(() => { const s = document.getElementById('m-codex'); return !!s && !s.classList.contains('hidden'); })()`,
+      check('§3 触点门禁：资料页「角色图鉴」模块的真实鼠标点击确实落在它身上', codexClick === 'OK', `realClick=${codexClick}`);
+      await waitExpr('触点门禁：手机端角色图鉴卡牌已打开',
+        `(() => { const s = document.getElementById('m-codex-cards'); return !!s && !s.classList.contains('hidden'); })()`,
         { timeout: 8000, interval: 100 });
       const pagerBtn = await b.probe('#m-codex .cdx-pager button');
       if (pagerBtn.found) {
@@ -4339,16 +4349,11 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const detailCard = await b.probe('#m-codex .cdx-card', { scroll: true });
       checkGeometry('§3 触点门禁：图鉴详情入口可见、未被遮挡', detailCard, { minW: 48, minH: 48 });
       check('§3 触点门禁：真实点击资料卡打开中部详情', await b.realClick('#m-codex .cdx-card') === 'OK');
-      await waitExpr('触点门禁：资料详情弹窗的操作按钮已渲染',
-        `document.querySelector('#m-modal .modal .cdx-actions .btn')?.getBoundingClientRect().height >= 48`, { timeout: 5000 });
-      const detailButtons = await b.eval(`(() => {
-        const nodes = [...document.querySelectorAll('#m-modal .modal .cdx-actions .btn')];
-        return nodes.map(node => ({ text: node.textContent.trim(), height: node.getBoundingClientRect().height }));
-      })()`);
-      check('§3 触点门禁：中部资料弹窗全部操作按钮实测高度 ≥48（不受 #m-app 兜底）',
-        detailButtons.length === 2 && detailButtons.every(x => x.height >= 48), JSON.stringify(detailButtons));
-      checkGeometry('§3 触点门禁：中部弹窗首个操作按钮可见、命中自身、未被遮挡',
-        await b.probe('#m-modal .modal .cdx-actions .btn', { scroll: true }), { minW: 48, minH: 48 });
+      await waitExpr('触点门禁：资料详情弹窗的卡牌检视入口已渲染',
+        `document.querySelector('#m-modal .modal .cdx-card-inspect-trigger')?.getBoundingClientRect().height >= 48`, { timeout: 5000 });
+      const triggerProbe = await b.probe('#m-modal .modal .cdx-card-inspect-trigger', { scroll: true });
+      checkGeometry('§3 触点门禁：中部弹窗卡牌检视入口可见、命中自身、未被遮挡',
+        triggerProbe, { minW: 48, minH: 48 });
       const modalKidsBefore = await b.eval(`document.getElementById('m-modal').childNodes.length`);
       const modalCloseClick = await b.realClick('#m-modal .modal > .btn');
       check('§3 触点门禁：中部详情弹窗能按真实关闭键返回（关闭前确实已打开）',
@@ -4361,8 +4366,11 @@ log('\n=== 手机端自定义头像（裁切上传 / 删除回退）===');
       const codexBackClick = await b.realClick('#m-codex-back');
       check('§3 触点门禁：资料页能按真实路径返回（返回键真的点到了，且返回前它确实开着）',
         codexOpenBefore === true && codexBackClick === 'OK', `打开态=${codexOpenBefore} realClick=${codexBackClick}`);
-      await waitExpr('触点门禁：已从资料页返回首页（#m-codex 已隐藏）',
-        `document.getElementById('m-codex').classList.contains('hidden')`, { timeout: 5000, interval: 100 });
+      await waitExpr('触点门禁：已从图鉴卡牌返回资料主模块页',
+        `!document.getElementById('m-codex-hub').classList.contains('hidden')`, { timeout: 5000, interval: 100 });
+      await b.realClick('#m-tab-start');
+      await waitExpr('触点门禁：已从资料返回大厅',
+        `!document.getElementById('m-boards').classList.contains('hidden')`, { timeout: 5000, interval: 100 });
       await b.eval(`(() => { const el = document.getElementById('m-settings-btn'); if (el) el.scrollIntoView({ block: 'center' }); return true; })()`);
       await new Promise((r) => setTimeout(r, 250));
       const openSettingsClick = await b.realClick('#m-settings-btn');
