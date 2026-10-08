@@ -9,7 +9,27 @@
 |---|---|
 | `structure-gate.json` | `node scripts/checks/backend/structure-gate.js --json` 的裁剪件（保留汇总与新增项，去掉 377 KB 的完整列表） |
 | `structure-contract-tests.txt` | `node --test test/structure-contract.test.js` 输出（10 项全通过，退出码 0） |
+| `structure-gate-cli-tests.txt` | `node --test test/structure-gate-contract.test.js` 输出（5 项全通过，退出码 0）——门禁**编排**部分的端到端契约 |
+| `coverage-after.txt` | 补测后的 `npm run coverage`：全局行 **92.38%**（阈值 92）／分支 88.82／函数 91.01；API 家族 94.28／88.94 |
 | `debt-ledger.md` | **分域债务台账**（STEP-010 交付件）：按治理域汇总的存量超标与规则分布，并指明逐条清单的所在 |
+
+## 一次真实的门禁回退与恢复（如实记录）
+
+新增结构检查（约 1400 行工具代码）后，`npm run coverage` **一度判红**：
+
+```
+✖ 全局行覆盖率 91.95% 低于阈值 92%
+```
+
+这是**本周期新增代码自己造成的回退**，不是既有问题。按 GOV「不关闭规则、不降低阈值、不扩大排除项、
+不删断言」的要求，处置方式是**补测新代码**而不是调阈值：
+
+- 新增 `test/structure-gate-contract.test.js`（5 项）：在隔离夹具根上跑门禁编排的完整路径
+  （无基线判红 → `--update-baseline` → 棘轮生效 → 新增违规仍判红 → `--json`／`--list` → obsolete 收缩）。
+- 结果：全局行覆盖率 **91.95% → 92.38%**，门禁恢复通过（见 `coverage-after.txt`）。
+- 阈值、排除项、断言**均未改动**；`package.json` 的 `coverage` 命令合同未变。
+
+> 留档原因：这是一次真实的"新代码拖低覆盖率"事件，失败数值与恢复证据都要保留，不能用最终绿色替代。
 
 ## 实测汇总
 
