@@ -6,7 +6,7 @@
 
 const { isTrustedOrigin } = require('../../auth');
 const { maskKey } = require('../../log');
-const { PACES, detectPace, parseApiKeys, resolveChannels } = require('../../config');
+const { detectPace, parseApiKeys, resolveChannels } = require('../../config');
 const { testConnection } = require('../../ai/llm');
 const { probeKeys } = require('../../ai/probe');
 const { scheduler: defaultScheduler } = require('../../ai/scheduler');

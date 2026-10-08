@@ -5,7 +5,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { parseApiKeys } = require('../../config');
@@ -18,7 +17,7 @@ const {
   fail: reviewFailure,
 } = require('../../reviews/jobs');
 const ReviewDisplays = require('../../reviews/display-copy');
-const { previewReviewTranslation, BUDGET_MS: REVIEW_TRANSLATION_MS } = require('../../translations/review-preview');
+const { BUDGET_MS: REVIEW_TRANSLATION_MS } = require('../../translations/review-preview');
 const { readReviewJob, resolvedReview } = require('./game-review-routes');
 
 /**

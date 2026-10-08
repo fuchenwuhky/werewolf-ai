@@ -27,7 +27,6 @@ const {
 } = require('./llm-error');
 const {
   buildEndpoint,
-  completionBody,
   lowerEffort,
   HARD_OUTPUT_CAP,
 } = require('./llm-payload');

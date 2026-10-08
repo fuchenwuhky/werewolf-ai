@@ -11,7 +11,7 @@ const path = require('path');
 const { tmpPathFor } = require('../tmp-files');
 const { ConflictError, ValidationError, NotFoundError, readFileOrNull, avatarUrlOf } = require('./store-validation');
 const {
-  AVATAR_FILE, AVATAR_MIME, AVATAR_VERSION, prepareAvatar, validateAvatarBuffer,
+  AVATAR_MIME, AVATAR_VERSION, prepareAvatar, validateAvatarBuffer,
 } = require('./avatar');
 
 /**

@@ -13,9 +13,7 @@ const { previewNoteTranslation } = require('./translations/note-preview');
 const { previewHistoryTranslation } = require('./translations/history-preview');
 const { previewReviewTranslation } = require('./translations/review-preview');
 const { extractLiveText } = require('./ai/stream');
-const { SAVE_DIR, keyBindingOf } = require('./api/common/constants');
-const STREAM_TICK_MS = 500;
-const STREAM_PING_TICKS = 10;
+const { SAVE_DIR, keyBindingOf, STREAM_TICK_MS } = require('./api/common/constants');
 const { statusOf, json, readBody: readHttpJsonBody, isRateAllowed } = require('./api/common/http-utils');
 const { setReview, persistReview } = require('./api/common/review-persistence');
 const { initApiServices, legacyExperienceOwnerId, experienceFor } = require('./api/common/api-lifecycle');
@@ -27,7 +25,7 @@ const {
 const {
   getOwnerEnglishName, projectPlayersForViewer, buildPendingTask,
   buildQueuedInterrupts, buildPublicGameDisplays, buildPrivateGameDisplays,
-  decorateReviewDisplay, cleanLive, buildViewHelper,
+  decorateReviewDisplay, buildViewHelper,
 } = require('./api/common/view-builder');
 const { computeCheapSignature, computeStreamSignature, tickStreams, closeStreams, pushStream } = require('./api/routes/stream-routes');
 const { handleExportProfile, importApplyRes, retryImportRecoveries, dispatchProfileTransfer } = require('./api/routes/profile-transfer-routes');

@@ -5,7 +5,6 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const Content = require('../web/shared/content-locale');
-const Reference = require('../web/rulebook');
 
 function createPagedDOM() {
   const nodes = [], listeners = new Map();

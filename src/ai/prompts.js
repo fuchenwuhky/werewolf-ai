@@ -5,11 +5,8 @@
  */
 'use strict';
 const { ROLES } = require('../engine/roles');
-const { describeRules } = require('../engine/rules');
-const { strategyBlockFor, badgeHoldFor, badgePassFor } = require('./strategies');
-const { spotlightLessons, nonceFor } = require('./spotlight');
+const { badgeHoldFor, badgePassFor } = require('./strategies');
 const English = require('./prompts-en');
-const EnglishSystem = require('./system-en');
 const evidence = require('./decision-evidence');
 const { buildCommonPrompt, buildPersonalPrompt, buildSystemPrompt } = require('./system-prompts');
 

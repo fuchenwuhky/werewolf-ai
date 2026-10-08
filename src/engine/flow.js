@@ -7,17 +7,14 @@
 'use strict';
 
 const { validatePayload, TASK_VALIDATORS } = require('./flow-validate');
-const { emitSpeech, askValidated, fb, sleep, randomOf } = require('./flow-ask');
+const { askValidated } = require('./flow-ask');
 const {
   setWinner,
-  checkEnd,
   checkWinWithPending,
   settleDeath,
-  processShots,
   dawnPhase,
   advanceStaleDays,
   STALE_DAYS,
-  badgeResolve,
 } = require('./flow-death');
 const {
   buildSpeechOrder,

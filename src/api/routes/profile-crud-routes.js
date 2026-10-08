@@ -6,7 +6,6 @@
 
 const path = require('path');
 const { ValidationError, avatarUrlOf } = require('../../profiles/store');
-const { checkRateAllow } = require('../common/rate-limiter');
 
 /**
  * 重新指向默认档案（当原默认档案被归档或删除时触发）

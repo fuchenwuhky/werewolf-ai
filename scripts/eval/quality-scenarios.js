@@ -19,7 +19,6 @@
 'use strict';
 const { Game } = require('../../src/engine/game');
 const evidence = require('../../src/ai/decision-evidence');
-const Speech = require('../../src/ai/speech-guard');
 
 const silentLog = { debug() {}, info() {}, warn() {}, error() {} };
 

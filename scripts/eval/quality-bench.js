@@ -21,8 +21,6 @@
  *   - 真实模型调用（受预算管控）：node scripts/eval/quality-bench.js --live --max-calls=60
  */
 'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
 const { instantiateScenarios, SCENARIO_DEFS } = require('./quality-scenarios');
 const evidence = require('../../src/ai/decision-evidence');
 const Speech = require('../../src/ai/speech-guard');

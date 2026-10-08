@@ -8,7 +8,7 @@
 
 const llm = require('./llm');
 const { PRIORITY } = require('./scheduler');
-const { reflectionInstruction, lessonInstruction } = require('./prompts');
+const { reflectionInstruction } = require('./prompts');
 const ctx = require('./context');
 const journal = require('./journal');
 const { englishError } = require('../engine/output-language');

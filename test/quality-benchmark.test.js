@@ -3,8 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SCENARIO_DEFS, instantiateScenarios } = require('../scripts/eval/quality-scenarios');
 const { evaluatePayload, aggregateMetrics, runOfflineSampleBenchmark } = require('../scripts/eval/quality-bench');
-const evidence = require('../src/ai/decision-evidence');
-const Speech = require('../src/ai/speech-guard');
 
 test('AI02 benchmark defines at least 60 distinct scenarios partitioned into dev and holdout sets', () => {
   assert.ok(SCENARIO_DEFS.length >= 60, `expected at least 60 scenarios, got ${SCENARIO_DEFS.length}`);

@@ -16,7 +16,6 @@ const {
   handleProfilePrivateHistoryDisplayGet,
   handleProfilePrivateHistoryDisplayWrite,
 } = require('./profile-history-display-routes');
-const HistoryDisplays = require('../../profiles/history-displays');
 const {
   handleProfileGameReview,
   handleProfileSaveReview,
