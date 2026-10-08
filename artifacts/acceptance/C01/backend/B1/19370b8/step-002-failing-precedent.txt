@@ -1,0 +1,95 @@
+﻿✖ AC-B01a 有效恢复记录必须如实上报：不得被 catch 误标成 corrupt（真实 GET HTTP 往返） (322.781ms)
+✔ AC-B01b 损坏的 JSON 记录分类为 corrupt，且保留在磁盘上不静默删除 (209.853ms)
+✖ AC-B01c 读取发生 IO 故障时分类为 unreadable 并保留错误 code，不得与 corrupt 混为一谈 (95.0871ms)
+✔ AC-B01d 空保存目录返回空列表（不是失败，也不是伪造条目） (101.54ms)
+✔ AC-B01e 保存目录不存在视为无待清理记录（ENOENT 不算故障） (76.4312ms)
+✖ AC-B01f 保存目录读不了（非 ENOENT 的真实 IO 故障）必须报 5xx，不得静默回「没有待清理记录」 (81.0695ms)
+✔ AC-B01g POST retry：有效记录被消化，remaining 归零且记录从磁盘删除 (78.4377ms)
+✔ AC-B01h POST retry：损坏记录保留并如实上报 reason=corrupt (64.5503ms)
+✖ AC-B01i POST retry：记录读不到时上报 unreadable，不得混入 corrupt (60.7521ms)
+✔ AC-B01j 权限不变：非回环来源且无管理会话时，GET 与 retry 都必须 401 (57.3818ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 6
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2133.0173
+
+✖ failing tests:
+
+test at test\import-recovery-routes.test.js:90:1
+✖ AC-B01a 有效恢复记录必须如实上报：不得被 catch 误标成 corrupt（真实 GET HTTP 往返） (322.781ms)
+  AssertionError [ERR_ASSERTION]: 有效记录不得带 reason（被误标 corrupt 就是这个缺陷）：{"file":".import-recovery-11111111-2222-3333-4444-555555555555-1700000000000.json","reason":"corrupt"}
+  + actual - expected
+  
+  + 'corrupt'
+  - undefined
+  
+      at TestContext.<anonymous> (D:\werewolf-ai\test\import-recovery-routes.test.js:121:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'corrupt',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\import-recovery-routes.test.js:155:1
+✖ AC-B01c 读取发生 IO 故障时分类为 unreadable 并保留错误 code，不得与 corrupt 混为一谈 (95.0871ms)
+  AssertionError [ERR_ASSERTION]: IO 故障必须与 corrupt 区分开（否则管理端无法判断该修权限还是该删记录）
+  + actual - expected
+  
+  + 'corrupt'
+  - 'unreadable'
+  
+      at TestContext.<anonymous> (D:\werewolf-ai\test\import-recovery-routes.test.js:187:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'corrupt',
+    expected: 'unreadable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test\import-recovery-routes.test.js:222:1
+✖ AC-B01f 保存目录读不了（非 ENOENT 的真实 IO 故障）必须报 5xx，不得静默回「没有待清理记录」 (81.0695ms)
+  AssertionError [ERR_ASSERTION]: 目录读不了必须报 5xx（实际 200：{"items":[]}）
+      at TestContext.<anonymous> (D:\werewolf-ai\test\import-recovery-routes.test.js:247:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test\import-recovery-routes.test.js:301:1
+✖ AC-B01i POST retry：记录读不到时上报 unreadable，不得混入 corrupt (60.7521ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'corrupt'
+  - 'unreadable'
+  
+      at TestContext.<anonymous> (D:\werewolf-ai\test\import-recovery-routes.test.js:329:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1125:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:787:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'corrupt',
+    expected: 'unreadable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
