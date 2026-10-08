@@ -1,0 +1,19 @@
+﻿▶ 只判定已有报告（不跑测试）：C:\Users\35539\AppData\Local\Temp\ww-step007-a229a3\lcov-truncated.info
+
+  ✓ 全局行覆盖率           92.18%  阈值  92%
+  ✓ 全局分支覆盖率          88.76%  阈值  84%
+  ✓ 全局函数覆盖率          90.87%  阈值  86%
+  ✓ API 家族行覆盖率       94.28%  阈值  85%
+  ✓ API 家族分支覆盖率      89.03%  阈值  75%
+  · 覆盖率分母：全局 42266 行 / 15403 分支 / 3175 函数（207 个文件）
+  · API 家族分母：6786 行 / 2443 分支（36 个文件，家族实现共 36 个）
+node : 
+所在位置 行:33 字符: 1
++ node scripts/coverage-gate.js --lcov="$tmp\lcov-truncated.info" 2>&1  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✖ 覆盖率门禁不通过（1 项）：
+  · web/sw.js 的记录没有以 end_of_record 结束（报告被截断？）
+  阈值是棘轮：若确为有意引入大量未测代码，请在本文件顶部说明理由后调整阈值——不要删断言或缩小报告范围。

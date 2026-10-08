@@ -1,0 +1,8 @@
+﻿▶ 只判定已有报告（不跑测试）：C:\Users\35539\AppData\Local\Temp\ww-step007-a229a3\empty.info
+node : ✖ 覆盖率报告是空的：C:\Users\35539\AppData\Local\Temp\ww-step007-a229a3\empty.info（"没测到"不等于"通过"）
+所在位置 行:27 字符: 1
++ node scripts/coverage-gate.js --lcov="$tmp\empty.info" 2>&1 | Out-Fil ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✖ 覆盖率报告是空的：C:\U...o（"没测到"不等于"通过"）:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
