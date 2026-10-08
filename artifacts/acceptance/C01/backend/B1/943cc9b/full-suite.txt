@@ -1,0 +1,19 @@
+# node --test 全量输出（裁剪）：保留汇总段与失败段
+# 受测源码：943cc9b   执行时间：2026-10-08   Node v24.14.0
+# 完整输出可由 node --test 在同一提交上重现；本文件只保留判定所需的汇总与失败段。
+
+## 汇总
+ℹ 冷启动实测（两次取最小）：346ms（预算 8000ms）
+ℹ /index.html 暖路径单次耗时：min=2.3ms p50=3.9ms（30 次）
+ℹ /m/index.html 暖路径单次耗时：min=2.2ms p50=3.9ms（30 次）
+ℹ tests 2367
+ℹ suites 0
+ℹ pass 2367
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30368.8884
+
+## 失败段
+（无失败：0 项）

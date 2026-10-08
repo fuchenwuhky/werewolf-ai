@@ -1,0 +1,13 @@
+﻿OK   ./src/api  exports=1
+OK   ./src/engine/flow  exports=6
+OK   ./src/ai/prompts  exports=6
+OK   ./src/ai/agent-reflection  exports=10
+OK   ./src/ai/llm  exports=16
+OK   ./src/profiles/store-avatar  exports=5
+OK   ./src/api/routes/profile-review-routes  exports=7
+OK   ./src/api/routes/profile-games-dispatcher  exports=1
+OK   ./src/api/routes/config-routes  exports=5
+OK   ./src/api/routes/profile-crud-routes  exports=10
+OK   ./scripts/eval/quality-bench  exports=3
+OK   ./scripts/eval/quality-scenarios  exports=2
+prompts 仍导出 describeRules? false

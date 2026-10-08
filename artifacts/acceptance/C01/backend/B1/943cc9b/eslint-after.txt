@@ -1,0 +1,16 @@
+﻿
+D:\werewolf-ai\scripts\exe-native-roundtrip.js
+   261:10  warning  'sendUnicodeToHwnd' is defined but never used          no-unused-vars
+   280:10  warning  'focusHwnd' is defined but never used                  no-unused-vars
+   289:10  warning  'sendKeysToApp' is defined but never used              no-unused-vars
+  1070:11  warning  'kbTry' is assigned a value but never used             no-unused-vars
+  1130:9   warning  'realPathImported' is assigned a value but never used  no-unused-vars
+
+D:\werewolf-ai\scripts\packaged-exe-probe.js
+  231:7  warning  'fatal' is assigned a value but never used  no-unused-vars
+
+D:\werewolf-ai\scripts\reverse-ab.js
+  41:7  warning  'sleep' is assigned a value but never used  no-unused-vars
+
+✖ 7 problems (0 errors, 7 warnings)
+
