@@ -9,7 +9,13 @@
 
 ### 2.1 质量门禁与静态合规 (Quality Gates)
 - **`lint.js`** (`npm run lint` / `npm run eslint`)：零依赖自定义源码风格与合规检查器，扫描全部源文件与测试用例。
-- **`coverage-gate.js`** (`npm run coverage`)：覆盖率硬卡点守门人，执行全仓行覆盖率（$\ge 92\%$）、分支覆盖率（$\ge 84\%$）、函数覆盖率（$\ge 86\%$）以及核心模块（如 `api.js` 行 $\ge 85\%$、分支 $\ge 75\%$）的硬性指标校验。
+- **`coverage-gate.js`** (`npm run coverage`)：覆盖率硬卡点守门人。跑一次全量测试并同时产出 **LCOV** 与文本表格：LCOV 以**仓库相对路径**为键、带 `LF/LH/BRF/BRH/FNF/FNH` 原始计数，交给 `checks/backend/coverage-report.js` 解析，因此可以按真实规模**加权聚合**。判定口径：
+  - 全局：行 $\ge 92\%$、分支 $\ge 84\%$、函数 $\ge 86\%$；
+  - **API 家族**（门面 `src/api.js` ＋ 实现模块 `src/api/**`，从磁盘现取清单）：行 $\ge 85\%$、分支 $\ge 75\%$；
+  - 报告**缺失／为空／被截断／结构非法**、**家族实现未进入报告**、任一阈值不达标、两种口径互相矛盾，一律非零退出；
+  - `--report` 列出覆盖率偏低的文件；`--lcov=<file>` 只判定已有报告（夹具与人工核查用）。
+  旧实现按 basename 识别文件（同名互相覆盖、"实现没进报告"看不出来），已按 BE-D04 改掉。
+- **`checks/`**（`scripts/checks/**`）：可复用的零依赖检查模块，按域分目录，配契约用例做正负夹具断言。当前含 `backend/test-discovery.js`（测试发现契约）、`backend/coverage-report.js`（覆盖率报告解析与阈值判定）。详见 [`scripts/checks/README.md`](checks/README.md)。
 - **`check-guards.js`** (`npm run guards`)：架构防劣化看门狗，核对基准清单 `guards-baseline.json`，拦截非法依赖引入与代码劣化。
 - **`check-rule-catalog.js`** (`npm run rules:check`)：官方角色与规则编目一致性检查。
 - **`check-i18n.js`** (`npm run i18n:check`)：中英双语词典对齐与参数同构校验。

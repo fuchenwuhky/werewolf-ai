@@ -16,6 +16,17 @@
 | 文件 | 职责 | 公开入口 |
 |---|---|---|
 | `test-discovery.js` | 测试发现契约：`test/` 下的文件清单、静态用例映射、非用例文件登记表、同名 basename／越界 `*test.js`／空文件检查 | `TEST_DIR`、`HELPERS`、`walkJs`、`toRel`、`countCases`、`scanTests`、`findProblems`、`main` |
+| `coverage-report.js` | 覆盖率报告（LCOV）按**仓库相对路径**解析、加权聚合、API 家族阈值判定；报告缺失／为空／截断／结构非法／家族实现缺项都判红 | `API_FACADE`、`API_PREFIX`、`isApiFamily`、`normalizeSourcePath`、`pct`、`parseLcov`、`aggregate`、`listJsFiles`、`evaluateCoverage`、`parseSpecAllFiles` |
+
+## 与门禁脚本的关系
+
+| 检查模块 | 门禁入口 | npm 命令 |
+|---|---|---|
+| `test-discovery.js` | 由契约用例直接调用；尚未接入 `npm run gate` | — |
+| `coverage-report.js` | `scripts/coverage-gate.js` | `npm run coverage` |
+
+`coverage-report.js` 只解析与判定，**不自己跑测试**——编排（起子进程、产出 LCOV、清理临时目录）留在
+`scripts/coverage-gate.js`。这样契约用例可以用内联 LCOV 夹具覆盖每条判据，不必真跑一次 40s 的全量覆盖率。
 
 ## 关键事实（本节点所有判定的前提）
 
@@ -40,7 +51,9 @@
 | 检查 | 契约用例 | 命令 |
 |---|---|---|
 | 测试发现契约 | `test/test-discovery-contract.test.js` | `node --test test/test-discovery-contract.test.js` |
-| 同上（CLI） | — | `node scripts/checks/backend/test-discovery.js` |
+| 测试发现契约（CLI） | — | `node scripts/checks/backend/test-discovery.js` |
+| 覆盖率报告解析与家族阈值 | `test/coverage-report-contract.test.js` | `node --test test/coverage-report-contract.test.js` |
+| 覆盖率门禁（含家族） | 同上 | `npm run coverage` |
 
 ## 已知债务
 
