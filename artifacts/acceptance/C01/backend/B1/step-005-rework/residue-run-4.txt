@@ -1,0 +1,5 @@
+﻿  · 私有沙箱：C:\Users\35539\AppData\Local\Temp\ww-residue-rzVibP
+  · 子进程测试：pass 2367 / fail 0（退出码 0）
+  · 沙箱顶层新增 0 项（空）
+✓ 临时目录残留门禁通过（除已实证的 npm 自带 node-compile-cache 外，零残留）
+

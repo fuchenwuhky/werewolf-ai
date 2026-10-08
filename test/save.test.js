@@ -45,6 +45,23 @@ function entryFor(g, extra = {}) {
 }
 const cleanup = (api, ids) => { for (const id of ids) { fs.rmSync(saveFile(api, id), { force: true }); fs.rmSync(saveFile(api, id) + '.tmp', { force: true }); } };
 
+/**
+ * 等这一局的存档写**真正**全部落地（含「待补写」那一轮）。
+ *
+ * 为什么不能用固定睡眠（R-10，实测全量并发下约 3 次 1 次红）：`saveGameDoc` 在 finally 里
+ * 把待补写以 fire-and-forget 方式再发一次，并在**同一个 finally 内**同步把 `entry.savePromise`
+ * 换成新的 Promise；固定 `setTimeout(20)` 在负载下等不到它结束，`entry.saving` 仍为 true，
+ * 断言便偶发失败。这里改为跟随 `entry.savePromise` 直到没有在飞写 —— 等待方式变确定，
+ * 断言口径（补写会落地、并排写被禁止）一个字都没改。
+ *
+ * @param {object} entry 内存对局 Entry
+ * @returns {Promise<void>} 全部写落地后完成；轮次异常时由断言直接失败，不会死等
+ */
+async function waitForSaves(entry) {
+  for (let round = 0; round < 5 && entry.savePromise; round++) await entry.savePromise;
+  assert.strictEqual(entry.savePromise, null, '补写轮次异常：等待 5 轮后仍有在飞写（真实回归请查 saveGameDoc）');
+}
+
 // ---------- 脏标记 ----------
 test('脏标记：状态没变就不再写盘（4s 定时器在长 LLM 调用期间基本全是空转）', async (t) => {
   const ids = ['save-dirty-a'];
@@ -149,7 +166,8 @@ test('并发保护：同一对局不会并发写（避免两个 .tmp 互相覆�
     const second = await secondP;
     assert.strictEqual(second, true);
     await p1;
-    await new Promise((r) => setTimeout(r, 20)); // 等 pendingSave 的补写落地
+    // R-10：不再用固定 20ms 睡眠等补写落地（负载下会等不到），改为等真实的在飞写结束
+    await waitForSaves(entry);
     assert.strictEqual(entry.saving, false);
     assert.ok(fs.existsSync(saveFile(api, ids[0])));
   } finally { cleanup(api, ids); }

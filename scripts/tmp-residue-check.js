@@ -11,6 +11,9 @@
  *   · 必须先证明子进程真的跑完了（解析出 `ℹ pass N`、退出码 0、fail 为 0）——
  *     否则"没有残留"只是"没有跑"，毫无意义；
  *   · 允许名单只有一个：`node-compile-cache`（理由见下）。
+ *   · 残留与「子进程没跑完」**同时**发生时要**都报全**（R-11）：顺序保持残留先报，
+ *     但不再一见残留就 exit —— 否则失败用例名会被藏掉。另单独回显 `[TMP-LEAK]` 行，
+ *     因为 helpers-tmpdir 的既有契约是「清理失败只告警、不改判用例」，那条线索只有这里能收。
  *
  * 为什么 `node-compile-cache` 在名单里（**实测**，不是想当然）：
  *   在一个全新空目录里只执行 `npm --version` ⇒ 该目录立刻出现 `node-compile-cache/`；
@@ -53,16 +56,30 @@ const main = () => {
     console.log(`  · 子进程测试：pass ${pass ? pass[1] : '?'} / fail ${fail ? fail[1] : '?'}（退出码 ${res.status}）`);
     console.log(`  · 沙箱顶层新增 ${added.length} 项${added.length ? `：${added.join('、')}` : '（空）'}`);
 
-    // 注意顺序：残留判据**先**报。两件事可能同时发生（例如某个测试既写了共享路径、
-    // 又被静态守卫抓红），若把"有效性"放在前面，就会用"度量无效"盖住真正的问题 ——
-    // 本脚本第一次做反向验证时正是这样误导了主控 ✗。
+    // 两类问题**都要报全**（R-11）：旧实现一见残留就 exit，于是子进程失败用例名与
+    // [TMP-LEAK] 行都不回显 —— 2026-10-08 的一次失败正是这样丢掉了失败用例名，
+    // 只能另起私有 TEMP 复跑才拿到。顺序仍保持「残留先报」（残留是更硬的事实），
+    // 但不再短路；判据一条都没放松：残留算红、"没跑完"也算红。
+    let bad = false;
+
     if (leftover.length) {
+      bad = true;
       console.error(`✖ 测试在私有 TEMP 里留下了 ${leftover.length} 项：${leftover.join('、')}`);
       console.error('  说明有测试没清理自己的临时目录（NEW-01/04/15/17 那一类）。');
       console.error('  修法：用 test/helpers-tmpdir.js 的独占目录，不要写共享路径；不要往本脚本的允许名单里加名字来换绿。');
-      process.exit(1);
     }
+
+    // 清理失败时 helpers-tmpdir 只打 [TMP-LEAK] 警告、不改判用例（那是它的既有契约），
+    // 所以这里必须把这类行单独捞出来 —— 否则"为什么留下"这条线索会被完全丢掉。
+    const leaks = out.split(/\r?\n/).filter((line) => line.includes('[TMP-LEAK]'));
+    if (leaks.length) {
+      bad = true;
+      console.error(`✖ 有 ${leaks.length} 处清理失败告警（[TMP-LEAK]，说明独占根没删干净）：`);
+      for (const line of leaks.slice(0, 20)) console.error(`  · ${line.trim()}`);
+    }
+
     if (!pass || res.status !== 0 || (fail && Number(fail[1]) > 0)) {
+      bad = true;
       console.error('✖ 子进程没有正常跑完全量测试 ⇒ 本次残留度量无效，不能当成通过');
       console.error('  （残留本身为 0，但"没跑完"和"跑干净"不是一回事，所以这里也必须红。）');
       // 全量测试偶发红灯时，只报汇总会把失败用例藏在 spawnSync 的缓冲里；
@@ -70,8 +87,9 @@ const main = () => {
       const lines = out.split(/\r?\n/);
       const failures = lines.flatMap((line, i) => /^\s*(?:✖|not ok\b)/.test(line) ? lines.slice(i, i + 16) : []);
       if (failures.length) console.error(`  · 子进程失败片段：\n${failures.slice(0, 80).join('\n')}`);
-      process.exit(1);
     }
+
+    if (bad) process.exit(1);
     console.log('✓ 临时目录残留门禁通过（除已实证的 npm 自带 node-compile-cache 外，零残留）');
   } finally {
     fs.rmSync(sandbox, { recursive: true, force: true });
