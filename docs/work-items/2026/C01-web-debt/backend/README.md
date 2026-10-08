@@ -4,9 +4,10 @@
 
 - [研究与设施评估](research/RES-20261008-002-backend-v1.0.md)
 - [继承工作区基线核对（BE-B0）](research/STA-20261008-002-inherited-baseline-v1.0.md)
-- [已批准计划 PLN-20261008-002 v1.0](planning/PLN-20261008-002-backend-v1.0.md)
+- [当前计划 PLN-20261008-002 v1.1](planning/PLN-20261008-002-backend-v1.1.md)：承接原批准与最小路径补充。
 - [施工路线图 RMP-20261008-002 v1.0](planning/RMP-20261008-002-backend-v1.0.md)
 - [施工与验收清单 CHK-20261008-002 v1.0](planning/CHK-20261008-002-backend-v1.0.md)
+- [共享模块交接路线增补](planning/RMP-20261008-002-shared-import-addendum-v1.0.md)与[补充清单](planning/CHK-20261008-002-shared-import-addendum-v1.0.md)：原路线之外必须一并执行，不重置主 CHK 进度。
 - [问题与裁决](issues/README.md)
 - [交付与证据](delivery/README.md)
 - [周期合同与 Git 规则](../README.md)
@@ -22,6 +23,6 @@
 ## 当前状态
 
 - 计划：已批准（2026-10-08）。
-- 施工：BE-B0 接管完成；BE-B1～B6 未开始。
+- 施工：后端进行中；步骤进度与原始证据以主 CHK 为准，本入口不代施工方勾选。共享路径等待条件已由新 DEC 解除，其他前置不变。
 - 打包：延期（不是已修复／已通过）。
 - 验收：未开始；施工方不得自签。

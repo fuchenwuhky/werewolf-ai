@@ -4,13 +4,13 @@
 
 ## 协作规定与当前状态
 
-- [协作规定 GOV-0001 v1.1](collaboration/GOV-0001-collaboration-rules-v1.1.md)：新增网页优先／暂停打包、双分支串行、每阶段提交、周期末合并推送。数值门槛随具体计划送审，业务未开工。
-- [C01 周期入口](work-items/2026/C01-web-debt/README.md)：先偿还技术债，再提升网页版。两份计划均待用户批准。
-- [后端施工计划 PLN-20261008-002](work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.0.md)：真实门禁、代码分层、数据／AI 合同和交接。
-- [前端施工计划 PLN-20261008-003](work-items/2026/C01-web-debt/frontend/planning/PLN-20261008-003-frontend-v1.0.md)：结构／样式清债、完整旅程、双语／动效、浏览器视觉验收。
+- [协作规定 GOV-0001 v1.1](collaboration/GOV-0001-collaboration-rules-v1.1.md)：网页优先／暂停打包、双分支串行、每阶段提交、周期末合并推送。当前审批以任务 DEC 为准。
+- [C01 周期入口](work-items/2026/C01-web-debt/README.md)：两计划及路径补充已批准，后端施工中，前端等待后端验收与开工授权。
+- [后端施工计划 PLN-20261008-002 v1.1](work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)：真实门禁、代码分层、数据／AI 合同和共享模块交接。
+- [前端施工计划 PLN-20261008-003 v1.1](work-items/2026/C01-web-debt/frontend/planning/PLN-20261008-003-frontend-v1.1.md)：结构／样式清债、完整旅程、双语／动效、浏览器视觉验收；配套路线／清单从任务入口阅读。
 - [全流程表单](collaboration/templates/README.md)：不同文档代号、逐项清单和证明要求。
 - [2026-10-08 状态核对](collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)：当前为 1.5.4 / `1f9e880` 加未提交修改；不能沿用旧交付状态。
-- [当前门禁与制品问题单](collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)：保留当时 ESLint 阻断与包差异证据；业务修复进入 C01 待审计划，打包现按用户要求延期，未冒充修复。
+- [当前门禁与制品问题单](collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)：保留当时 ESLint 阻断与包差异证据；业务修复进入 C01 已批准计划，实际结果按新证据验收，打包延期不冒充修复。
 
 ## 当前使用与交付
 
