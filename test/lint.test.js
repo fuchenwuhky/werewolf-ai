@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { lintSource, lintAll, listFiles, stripCommentsAndStrings } = require('../scripts/lint.js');
+const { lintSource, lintAll, listFiles, stripCommentsAndStrings, LLM_TRANSPORT, AI_CONCURRENCY_OWNERS } = require('../scripts/lint.js');
 
 const rules = (code, file) => lintSource(code, file).map((v) => v.rule);
 
@@ -40,17 +40,28 @@ test('engine-rng：Math.random() 被拦截，默认参数写法 = Math.random �
   assert.deepStrictEqual(rules('const a = Math.random();', 'src/ai/llm.js'), []);
 });
 
-test('llm-must-go-through-scheduler：HTTP 只能在 llm.js 发；引擎层允许扇出（它会排进 scheduler）', () => {
-  // 唯一入队 scheduler 的地方是 llm.js；别处直接 fetch 等于绕过调度器
+test('llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；引擎层允许扇出（它会排进 scheduler）', () => {
+  // BE-D03 后的语义：出口边界是**声明式清单** LLM_TRANSPORT，而不是"文件名等于 llm.js"。
+  // 真正发 HTTP 的是 llm-attempt.js 与 probe.js（llm.js 自己并不发），所以旧断言
+  // "llm.js 是唯一允许发 HTTP 的地方"既不符合事实、也会在搬家后失效。
   const fetchCall = 'async function f(){ const r = await fetch(url, o); return r; }';
   assert.deepStrictEqual(rules(fetchCall, 'src/engine/flow.js'), ['llm-must-go-through-scheduler']);
   assert.deepStrictEqual(rules(fetchCall, 'src/ai/agent.js'), ['llm-must-go-through-scheduler']);
-  assert.deepStrictEqual(rules(fetchCall, 'src/ai/llm.js'), [], 'llm.js 是唯一允许发 HTTP 的地方');
-  // AI 业务层不得自己开并发（并发扇出只由 scheduler 决定）
-  assert.deepStrictEqual(rules('async function f(){ await Promise.all([a, b]); }', 'src/ai/agent.js'), ['llm-must-go-through-scheduler']);
-  assert.deepStrictEqual(rules('async function f(){ await Promise.all([a, b]); }', 'src/ai/scheduler.js'), [], '调度器自己就是用来开并发的');
-  // 引擎层允许扇出：每条分支最终都会经 llm.js 排进 scheduler —— 这正是多 Key 并行需要的写法
-  assert.deepStrictEqual(rules('async function f(){ await Promise.all([a, b]); }', 'src/engine/flow.js'), []);
+  assert.deepStrictEqual(rules(fetchCall, 'src/ai/llm.js'), ['llm-must-go-through-scheduler'],
+    'llm.js 不是物理出口（它只编排），因此这里发 fetch 必须被拦');
+  for (const exit of LLM_TRANSPORT.keys()) {
+    assert.deepStrictEqual(rules(fetchCall, exit), [], `${exit} 是声明的物理出口，不得被误报`);
+  }
+  // AI 业务层不得自己开并发（并发扇出只由 scheduler 或声明的并发责任模块决定）
+  const allCall = 'async function f(){ await Promise.all([a, b]); }';
+  assert.deepStrictEqual(rules(allCall, 'src/ai/agent.js'), ['llm-must-go-through-scheduler']);
+  assert.deepStrictEqual(rules(allCall, 'src/ai/scheduler.js'), ['llm-must-go-through-scheduler'],
+    '调度器当前没有 Promise.all 用例，因此不在声明清单里；将来真要用必须显式登记（清单与实现必须一致）');
+  for (const owner of AI_CONCURRENCY_OWNERS.keys()) {
+    assert.deepStrictEqual(rules(allCall, owner), [], `${owner} 是声明的并发责任模块，不得被误报`);
+  }
+  // 引擎层允许扇出：每条分支最终都会经物理出口排进 scheduler —— 这正是多 Key 并行需要的写法
+  assert.deepStrictEqual(rules(allCall, 'src/engine/flow.js'), []);
   // 测试里的网络禁令（global.fetch = ...）不算违规
   assert.deepStrictEqual(rules('global.fetch = async (u) => { throw new Error(u); };', 'src/engine/flow.js'), []);
 });
@@ -58,10 +69,14 @@ test('llm-must-go-through-scheduler：HTTP 只能在 llm.js 发；引擎层允�
 test('api-no-sync-write：同步写被拦截——注释里出现同名词不应误报', () => {
   assert.deepStrictEqual(rules("fs.writeFileSync(f, data);", 'src/api.js'), ['api-no-sync-write']);
   assert.deepStrictEqual(rules("fs.appendFileSync(f, data);", 'src/api.js'), ['api-no-sync-write']);
+  // BE-D03：作用域必须是**整个 API 领域**，而不是只盯门面
+  assert.deepStrictEqual(rules('fs.writeFileSync(f, data);', 'src/api/routes/x.js'), ['api-no-sync-write']);
+  assert.deepStrictEqual(rules('fs.writeFileSync(f, data);', 'src/api/common/x.js'), ['api-no-sync-write']);
   // 注释中的说明文字不能触发规则（api.js 里真的有这样一句注释）
   assert.deepStrictEqual(rules('// 旧实现用 writeFileSync，会阻塞事件循环\nasync function f(){ await fs.promises.writeFile(p, d); }', 'src/api.js'), []);
   // 其它文件的同步写（配置、日志）不在本规则范围内
   assert.deepStrictEqual(rules('fs.writeFileSync(f, d);', 'src/config.js'), []);
+  assert.deepStrictEqual(rules('fs.writeFileSync(f, d);', 'src/api-old/x.js'), [], '近邻前缀不属于 API 领域');
 });
 
 test('no-console：直接 console 被拦截，logger 放行', () => {
@@ -81,10 +96,15 @@ test('no-console：豁免必须写明理由，且必须紧贴该行（防止随�
   assert.deepStrictEqual(rules("// lint-allow: no-console — 兜底\nconst a = 1;\nconsole.error('x');", 'src/api.js'), ['no-console']);
 });
 
-test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api', () => {
+test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解析后的路径判定，搬家后仍生效）', () => {
   assert.deepStrictEqual(rules("const a = require('../ai/agent');", 'src/engine/flow.js'), ['engine-no-ai']);
   assert.deepStrictEqual(rules("const a = require('../api');", 'src/ai/agent.js'), ['ai-no-api']);
   assert.deepStrictEqual(rules("const a = require('../engine/game');", 'src/ai/agent.js'), [], 'AI 依赖引擎是正确方向');
+  // 搬家后的更深相对路径同样要被抓（旧的"字面量正则"在这里会失效）
+  assert.deepStrictEqual(rules("const a = require('../../../ai/agent');", 'src/engine/phases/night/x.js'), ['engine-no-ai']);
+  assert.deepStrictEqual(rules("const a = require('../../api/routes/y');", 'src/ai/gateway/x.js'), ['ai-no-api']);
+  // 近邻前缀不得误报
+  assert.deepStrictEqual(rules("const a = require('../apis/agent');", 'src/engine/flow.js'), []);
 });
 
 test('注释/字符串剥离：不会把字符串里的关键字当代码', () => {

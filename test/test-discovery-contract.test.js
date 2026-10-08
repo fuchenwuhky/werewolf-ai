@@ -27,7 +27,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { scanTests, findProblems, HELPERS } = require('../scripts/checks/backend/test-discovery');
+const { scanTests, findProblems, listTestFiles, HELPERS } = require('../scripts/checks/backend/test-discovery');
 
 const ROOT = path.join(__dirname, '..');
 /** 静态用例总数下限（2026-10-08 实测 2247）。结构性检查才是主判据，这个只是防"大批被删"。 */
@@ -68,6 +68,24 @@ function runNodeTestIn(root) {
   const m = /^ℹ tests (\d+)$/m.exec(raw);
   return { status: r.status, tests: m ? Number(m[1]) : null, raw };
 }
+
+test('STEP-008 负例夹具：测试文件清单必须递归 —— 平铺枚举会静默漏掉子目录', async (t) => {
+  const root = makeFixtureRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeIn(root, 'test/flat.test.js', testFileSrc('顶层'));
+  writeIn(root, 'test/nested/deep/inner.test.js', testFileSrc('两层深'));
+  writeIn(root, 'test/helpers-shared.js', "'use strict';\nmodule.exports = {};\n");
+
+  const recursive = listTestFiles(root);
+  assert.deepStrictEqual(recursive, ['test/flat.test.js', 'test/nested/deep/inner.test.js'],
+    '递归清单必须同时列出顶层与两层深度的测试文件');
+
+  // 反向证明旧实现（平铺 readdirSync）会漏：这正是 tmp-isolation-guard 曾经的问题
+  const flat = fs.readdirSync(path.join(root, 'test')).filter((f) => f.endsWith('.test.js'));
+  assert.deepStrictEqual(flat, ['flat.test.js'],
+    '平铺枚举只看得到顶层 —— 用它做守卫就会在搬进子目录后静默失效');
+  assert.ok(recursive.length > flat.length, '递归清单必须严格多于平铺清单，否则这条证明不成立');
+});
 
 test('STEP-006 真实子进程证明：两层目录下的测试文件仍被发现并执行', async (t) => {
   const root = makeFixtureRoot();

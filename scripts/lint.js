@@ -77,6 +77,70 @@ function codeLines(stripped) {
 /** 该行是否被显式豁免（必须写明理由，避免随手关规则） */
 const isAllowed = (rawLine) => /lint-allow\b.*[：:—-]\s*\S/.test(rawLine) || /lint-allow-next-line\b.*[：:—-]\s*\S/.test(rawLine);
 
+/** 仓库相对路径（统一 `/` 分隔），作用域与依赖判定都走它 */
+const toRel = (f) => String(f || '').split(path.sep).join('/');
+
+/**
+ * 把 `require('./x')` 解析成**仓库相对路径**，供"依赖方向"类规则按领域前缀判定。
+ *
+ * 为什么必须解析而不是看字面量（BE-D03）：旧规则拿 `require` 的**原始字符串**去正则匹配
+ * （`/ai[\\/]/`、`/\.\.\/api/`），文件一搬家，相对深度就变了（`../ai/x` → `../../ai/x`），
+ * 而字面量正则认不出新形态，规则就**静默失效**——正是"搬文件逃过检查"。
+ * 解析成仓库相对路径后，判定只与"目标属于哪个领域"有关，与搬家后的相对深度无关。
+ *
+ * @param {string} fromFile 当前文件（仓库相对路径，`/` 或 `\` 均可）
+ * @param {string} spec require 的模块名
+ * @returns {string|null} 仓库相对路径；裸模块名（内建/第三方）或越出仓库时为 null
+ */
+function resolveRequireTarget(fromFile, spec) {
+  const s = String(spec || '');
+  if (!s.startsWith('.')) return null;
+  // 逐段解析而不是 `path.posix.normalize`：normalize 会在**越过仓库根**时静默夹到根
+  // （`src/engine/phases/night/../../../../ai/llm` 会变成 `ai/llm`，看起来像一个合法的仓库内路径），
+  // 那会让"逃出仓库的引用"被当成真实路径参与领域判定。这里一旦 `..` 弹空就直接判为不可解析。
+  const stack = path.posix.dirname(toRel(fromFile)).split('/').filter((p) => p && p !== '.');
+  for (const part of s.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!stack.length) return null; // 越出仓库根：不参与领域判定
+      stack.pop();
+      continue;
+    }
+    stack.push(part);
+  }
+  return stack.length ? stack.join('/') : null;
+}
+
+/**
+ * 生产 LLM **物理出口**白名单：只有这里列出的文件可以发 `fetch`。
+ *
+ * 为什么是"声明式清单"而不是"看文件名后缀"（BE-D03）：旧规则写死
+ * `norm.endsWith('src/ai/llm.js')`，而真正发 HTTP 的其实不是 llm.js —— 搬家或改名后
+ * `isLlm` 永远为假，守卫要么误报、要么靠行内豁免兜着，等于**绑在旧精确路径上**。
+ * 现在改成显式清单，并由 `test/guard-coverage-contract.test.js` 核对三件事：
+ *   ① 清单里的文件都存在（改名/搬家后守卫必须**响亮地**失败，而不是静默失效）；
+ *   ② 清单**恰好等于** `src/ai/**` 里真正出现 `fetch(` 的文件集合（多一个少一个都判红）；
+ *   ③ 清单规模 ≤3 且都在 `src/ai/**` 下（不允许把整个 src/ai 设成网络白名单）。
+ */
+const LLM_TRANSPORT = new Map([
+  ['src/ai/llm-attempt.js', '物理 HTTP 出口：llm.js 的唯一底层尝试通道，入队与预算由 scheduler／requestScope 决定'],
+  ['src/ai/probe.js', '额度探测出口：按设计绕过调度器（探测并发本身即被测对象），只能由本机管理权限触发'],
+]);
+
+/** 允许在 `src/ai` 内自行并发扇出的模块（按职责声明，同样由契约用例核对） */
+const AI_CONCURRENCY_OWNERS = new Map([
+  ['src/ai/probe.js', '额度探测：并发即被测对象，需等待同档请求全部收尾以免遗留在途请求'],
+]);
+
+/**
+ * API 域内**允许**同步写的文件白名单（默认空：定时落盘路径必须用 fs.promises + 原子替换）。
+ * 真值只在声明里，不在正则里；新增例外必须在此写明理由，并由契约用例核对文件存在。
+ */
+const API_SYNC_WRITE_ALLOWED = new Map([]);
+
+/** API 领域：门面 `src/api.js` ＋ 实现模块 `src/api/**`（含裸 `src/api`，按前缀，搬家后自动跟随） */
+const isApiDomain = (f) => /^src\/api(\.js|\/|$)/.test(toRel(f));
+
 const RULES = [
   {
     id: 'no-test-suffix-outside-test',
@@ -133,32 +197,31 @@ const RULES = [
   },
   {
     id: 'llm-must-go-through-scheduler',
-    desc: 'LLM 调用必须经调度器：HTTP 只能在 src/ai/llm.js 里发（那里唯一入队 scheduler）',
-    // 旧规则是"src/ai 内禁止并发原语"，问题有两个：
-    //   ① 它禁止的是**手段**而不是**不变式**：真正要保证的是"每次 LLM 调用都排进 scheduler"
-    //      （调度器负责'每 Key 一条通道、通道内严格串行'）。只要经过 llm.js 就自动入队了。
-    //   ② 它的 scope 只覆盖 src/ai，而并行改造的主战场是 src/engine/flow.js —— 硬约束在主战场上失效。
-    // 现在换成真正的不变式：
-    //   · HTTP 只能在 src/ai/llm.js 里发（`fetch`）——绕过它就等于绕过调度器；
-    //   · 业务层（src/ai 其余文件）不得自己开并发：它们没有"按通道扇出"的语义；
+    desc: 'LLM 调用必须经调度器：HTTP 只能在声明的物理出口（LLM_TRANSPORT）里发，其余一律禁止',
+    // 旧规则是"src/ai 内禁止并发原语"，后来改成"HTTP 只能在 src/ai/llm.js 里发"——后者又绑死在
+    // **旧精确路径**上：真正发 HTTP 的是 llm-attempt.js 与 probe.js，而 llm.js 自己并不发。
+    // 现在把边界写成**声明式清单**（LLM_TRANSPORT / AI_CONCURRENCY_OWNERS），由契约用例核对
+    // "清单 == 真正出现 fetch( 的文件集合"，改名或搬家都会让守卫响亮地失败，而不是静默失效。
+    //   · 出口清单之外不得出现 `fetch(`（绕过出口就等于绕过 scheduler 的入队与预算）；
+    //   · src/ai 业务层不得自己开并发扇出，除 AI_CONCURRENCY_OWNERS 声明的模块；
     //   · **src/engine 允许 Promise.all**：那里的扇出最终都会落到 scheduler 排队，
     //     这正是多 Key 并行需要的写法（投票/夜晚步骤并行），不要把它当成违规改回去。
     scope: (f) => /^src[\\/](ai|engine)[\\/]/.test(f),
     check(stripped, raw, file) {
       const out = [];
-      const norm = String(file || '').split(path.sep).join('/');
-      const isLlm = norm.endsWith('src/ai/llm.js');
-      const isSched = norm.endsWith('src/ai/scheduler.js');
+      const norm = toRel(file);
+      const isTransport = LLM_TRANSPORT.has(norm);
+      const isConcurrencyOwner = AI_CONCURRENCY_OWNERS.has(norm);
       const inAi = /^src\/ai\//.test(norm);
       for (const { line, text } of codeLines(stripped)) {
         if (isAllowed(raw.split('\n')[line - 1] || '')) continue;
-        if (!isLlm && /\bfetch\s*\(/.test(text) && !/global\.fetch/.test(text)) {
-          out.push({ line, msg: '直接调用 fetch：HTTP 只能经 src/ai/llm.js（它负责超时/重试/入队 scheduler/用量归一化）。绕过它就等于绕过调度器' });
+        if (!isTransport && /\bfetch\s*\(/.test(text) && !/global\.fetch/.test(text)) {
+          out.push({ line, msg: `直接调用 fetch：生产 LLM 出口只允许声明的物理出口（${[...LLM_TRANSPORT.keys()].join('、')}）。绕过它就等于绕过 scheduler 的入队与预算；确需新增出口请在 LLM_TRANSPORT 里写明理由` });
         }
-        if (inAi && !isLlm && !isSched) {
+        if (inAi && !isConcurrencyOwner) {
           const m = /Promise\.(all|allSettled|race|any)\s*\(/.exec(text);
           if (m) {
-            out.push({ line, msg: `src/ai 业务层使用了 Promise.${m[1]}：并发扇出只能由 scheduler 决定（引擎层 src/engine 允许扇出，因为它最终仍会排进 scheduler）` });
+            out.push({ line, msg: `src/ai 业务层使用了 Promise.${m[1]}：并发扇出只能由 scheduler 或声明的并发责任模块（${[...AI_CONCURRENCY_OWNERS.keys()].join('、') || '无'}）决定` });
           }
         }
       }
@@ -167,14 +230,19 @@ const RULES = [
   },
   {
     id: 'api-no-sync-write',
-    desc: 'src/api.js 内禁止同步写（4 秒一次的定时落盘不能阻塞事件循环）',
-    scope: (f) => f === path.join('src', 'api.js') || f === 'src/api.js',
-    check(stripped, raw) {
+    desc: 'API 域（门面 src/api.js 与实现模块 src/api/**）内禁止同步写（4 秒一次的定时落盘不能阻塞事件循环）',
+    // BE-D03：旧作用域只写死 `src/api.js` 一个文件，而上一轮拆分后 API 实现已经散在
+    // src/api/common/** 与 src/api/routes/**（35 个文件）——在那些文件里写 writeFileSync 完全
+    // 不被拦。现在按**领域前缀**取作用域，搬家后自动跟随；例外只能进 API_SYNC_WRITE_ALLOWED
+    // 并写明理由（默认空：定时落盘路径必须用 fs.promises + 原子替换）。
+    scope: (f) => isApiDomain(f),
+    check(stripped, raw, file) {
+      if (API_SYNC_WRITE_ALLOWED.has(toRel(file))) return [];
       const out = [];
       for (const { line, text } of codeLines(stripped)) {
         if (!/\b(writeFileSync|appendFileSync)\s*\(/.test(text)) continue;
         if (isAllowed(raw.split('\n')[line - 1] || '')) continue;
-        out.push({ line, msg: '同步写文件：定时落盘路径必须用 fs.promises + 原子替换，否则阻塞事件循环' });
+        out.push({ line, msg: '同步写文件：定时落盘路径必须用 fs.promises + 原子替换，否则阻塞事件循环（确需例外请登记 API_SYNC_WRITE_ALLOWED 并写明理由）' });
       }
       return out;
     },
@@ -200,11 +268,16 @@ const RULES = [
     keepStrings: true,
     desc: 'src/engine 是纯逻辑层，不得依赖 AI 层（AI 必须靠 agentFactory 注入）',
     scope: (f) => /^src[\\/]engine[\\/]/.test(f),
-    check(stripped) {
+    check(stripped, raw, file) {
       const out = [];
       for (const { line, text } of codeLines(stripped)) {
         for (const m of text.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-          if (/ai[\\/]/.test(m[1])) out.push({ line, msg: `引擎层依赖了 AI 层（${m[1]}）：请改用注入（agentFactory），否则引擎不再可独立测试` });
+          // BE-D03：按**解析后的仓库相对路径**判定依赖方向，而不是拿字面量正则去猜
+          // （`../ai/x` 搬成 `../../ai/x` 后，旧的字面量正则就认不出来了）
+          const target = resolveRequireTarget(file, m[1]);
+          if (target && /^src\/ai\//.test(target)) {
+            out.push({ line, msg: `引擎层依赖了 AI 层（${m[1]} → ${target}）：请改用注入（agentFactory），否则引擎不再可独立测试` });
+          }
         }
       }
       return out;
@@ -215,11 +288,14 @@ const RULES = [
     keepStrings: true,
     desc: 'src/ai 是下层，不得反向依赖 src/api',
     scope: (f) => /^src[\\/]ai[\\/]/.test(f),
-    check(stripped) {
+    check(stripped, raw, file) {
       const out = [];
       for (const { line, text } of codeLines(stripped)) {
         for (const m of text.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
-          if (/api(\.js)?['"]/.test(m[1]) || /\.\.\/api/.test(m[1])) out.push({ line, msg: `AI 层反向依赖了 API 层（${m[1]}）` });
+          const target = resolveRequireTarget(file, m[1]);
+          if (target && /^src\/api(\.js|\/|$)/.test(target)) {
+            out.push({ line, msg: `AI 层反向依赖了 API 层（${m[1]} → ${target}）` });
+          }
         }
       }
       return out;
@@ -377,4 +453,7 @@ if (require.main === module) {
   console.log(`✓ 全部通过（${files.length} 文件）`);
 }
 
-module.exports = { lintSource, lintAll, listFiles, stripCommentsAndStrings, stripSource, RULES };
+module.exports = {
+  lintSource, lintAll, listFiles, stripCommentsAndStrings, stripSource, RULES,
+  resolveRequireTarget, toRel, isApiDomain, LLM_TRANSPORT, AI_CONCURRENCY_OWNERS, API_SYNC_WRITE_ALLOWED,
+};

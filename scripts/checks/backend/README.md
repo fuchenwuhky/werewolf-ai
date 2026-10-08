@@ -57,11 +57,18 @@
 
 ## 已知债务
 
-- `test/tmp-isolation-guard.test.js` 用 `fs.readdirSync(__dirname)` **平铺**列测试文件；一旦测试
-  移进子目录，它的三条静态检查会**静默漏扫**子目录里的文件。属 BE-B2 STEP-008「守卫覆盖实际实现
-  模块，搬文件不能逃过检查」的范围，已登记在 CHK。
-- 本节点的检查尚未接入 `npm run gate`；接入方式与顺序在 STEP-008／STEP-010 决定，接入前不改
-  `package.json` 的既有命令合同。
+- 本节点的检查尚未全部接入 `npm run gate`：`test-discovery.js` 目前只由契约用例调用，
+  `coverage-report.js` 已经由 `scripts/coverage-gate.js`（`npm run coverage`）接入。
+  接入方式与顺序在 STEP-010 决定，接入前不改 `package.json` 的既有命令合同。
+- 本目录的契约用例覆盖的是"判据正确"，不覆盖"真实覆盖率跑一次的结果"（那要 40s）；
+  真实结果由 `npm run coverage` 与 B2／B6 证据负责。
+
+## 已修（曾登记为债务）
+
+- `test/tmp-isolation-guard.test.js` 原先用 `fs.readdirSync(__dirname)` **平铺**列测试文件，
+  测试移进子目录后会静默漏扫。现已改为委托本目录 `test-discovery.js` 的 `listTestFiles()`
+  （递归，唯一实现），并在同文件加了自检用例与夹具证明（`test/test-discovery-contract.test.js`
+  的"平铺枚举会静默漏掉子目录"用例）。
 
 ## 新文件放在哪里
 

@@ -34,12 +34,13 @@ const API_PREFIX = 'src/api/';
 /**
  * 判定一个仓库相对路径是否属于 API 家族。
  * 家族 = 门面 `src/api.js` ＋ 实现模块 `src/api/**`（迁移后仍在同一前缀下，所以搬文件不会掉出家族）。
+ * 与 `scripts/lint.js` 的 `isApiDomain` 同一语义（含裸 `src/api`，那是 `require('../api')` 的解析结果）。
  *
  * @param {string} rel 仓库相对路径（`/` 分隔）
  * @returns {boolean} 是否属于 API 家族
  */
 function isApiFamily(rel) {
-  return rel === API_FACADE || rel.startsWith(API_PREFIX);
+  return rel === API_FACADE || rel === 'src/api' || rel.startsWith(API_PREFIX);
 }
 
 /**

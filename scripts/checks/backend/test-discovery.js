@@ -65,6 +65,23 @@ function walkJs(dir) {
 const toRel = (root, abs) => path.relative(root, abs).split(path.sep).join('/');
 
 /**
+ * 递归列出 `test/` 下所有 `*.test.js`（仓库相对路径，`/` 分隔，已排序）。
+ *
+ * 这是"测试文件清单"的**唯一实现**：`test/tmp-isolation-guard.test.js` 的静态检查也用它。
+ * 之所以要单独抽出来（BE-D03）：那边原来是 `fs.readdirSync(__dirname)` —— **平铺**。
+ * 测试一旦按领域移进子目录，守卫会继续报"通过"但已经什么都不检查。搬文件不能逃过检查。
+ *
+ * @param {string} root 仓库根（或夹具根）
+ * @returns {string[]} 仓库相对路径清单
+ */
+function listTestFiles(root) {
+  return walkJs(path.join(root, TEST_DIR))
+    .filter((abs) => abs.endsWith('.test.js'))
+    .map((abs) => toRel(root, abs))
+    .sort();
+}
+
+/**
  * 静态统计一份源码里**顶层** `test()` 调用数（含 `test.skip(` / `test.only(`）。
  * 有意排除 `t.test(`：那是套件内的子用例，重复计数会让"用例数"失去对照意义。
  *
@@ -175,4 +192,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { TEST_DIR, HELPERS, walkJs, toRel, countCases, scanTests, findProblems, main };
+module.exports = { TEST_DIR, HELPERS, walkJs, toRel, listTestFiles, countCases, scanTests, findProblems, main };
