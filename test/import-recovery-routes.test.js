@@ -331,6 +331,40 @@ test('AC-B01i POST retry：记录读不到时上报 unreadable，不得混入 co
   assertNoLocalPaths(text, [dataDir, savesDir], 'retry 响应');
 });
 
+test('AC-B01k 能解析但不是对象的记录（null／数组／字符串／数字）判为 corrupt，不得当成有效记录', async (t) => {
+  const dataDir = makeDataDir('recovery-nonobject');
+  let api = null;
+  terminateAfter(t, () => api, dataDir);
+  api = makeApiIn(dataDir);
+  const savesDir = path.join(dataDir, 'saves');
+  const base = await serve(t, api);
+
+  // 旧实现下这些记录会被当成「有效」：GET 报空字段；retry 则对 null 直接抛 TypeError、
+  // 对字符串/数字静默删掉记录（把无法处理的残留当成已消化）。两条都必须收敛到 corrupt。
+  const samples = { null: 'null', array: '[1,2]', string: '"text"', number: '42' };
+  for (const [tag, text] of Object.entries(samples)) {
+    fs.writeFileSync(path.join(savesDir, `.import-recovery-nonobj-${tag}.json`), text);
+  }
+
+  const res = await fetch(`${base}/api/import/recoveries`);
+  const body = await res.json();
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(body.items.length, 4, JSON.stringify(body.items));
+  for (const item of body.items) {
+    assert.strictEqual(item.reason, 'corrupt', `${item.file} 必须判为 corrupt：${JSON.stringify(item)}`);
+    assert.strictEqual(item.profileId, undefined, '非对象记录不得编造 profileId');
+  }
+
+  const retry = await fetch(`${base}/api/import/recoveries/retry`, { method: 'POST' });
+  const retryBody = await retry.json();
+  assert.strictEqual(retryBody.cleaned, 0, '非对象记录不得被静默消化');
+  assert.strictEqual(retryBody.remaining, 4);
+  for (const item of retryBody.kept) assert.strictEqual(item.reason, 'corrupt');
+  for (const tag of Object.keys(samples)) {
+    assert.ok(fs.existsSync(path.join(savesDir, `.import-recovery-nonobj-${tag}.json`)), `${tag} 记录必须保留`);
+  }
+});
+
 test('AC-B01j 权限不变：非回环来源且无管理会话时，GET 与 retry 都必须 401', async (t) => {
   const dataDir = makeDataDir('recovery-auth');
   let api = null;

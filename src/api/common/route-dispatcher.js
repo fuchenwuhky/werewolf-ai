@@ -4,7 +4,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const { isTrustedOrigin } = require('../../auth');
 const { handleMeta } = require('../routes/system-routes');
 const { dispatchConfig } = require('../routes/config-routes');
@@ -23,7 +22,7 @@ const {
   handleTouchProfile,
 } = require('../routes/profile-crud-routes');
 const { handleAvatarGet, handleAvatarPut, handleAvatarDelete } = require('../routes/profile-avatar-routes');
-const { retryImportRecoveries } = require('../routes/profile-transfer-routes');
+const { listImportRecoveries, retryImportRecoveries } = require('../routes/profile-transfer-routes');
 const { handleProfileStats, handleProfileGames } = require('../routes/profile-stats-routes');
 const {
   handleHistoryCapabilities,
@@ -121,20 +120,9 @@ function dispatchProfileRoutes(api, req, res, pathname, query, method, mgmt) {
   }
   if (pathname === '/api/import/recoveries' && method === 'GET') {
     if (!mgmt) return api._denyManagement(res);
-    let files = [];
-    try {
-      files = fs.readdirSync(api.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json'));
-    } catch (_) {}
-    const items = [];
-    for (const name of files) {
-      try {
-        const rec = JSON.parse(fs.readFileSync(path.join(api.saveDir, name), 'utf8'));
-        items.push({ file: name, profileId: rec.profileId || null, residue: rec.residue || [], error: String(rec.error || '').slice(0, 120), createdAt: rec.createdAt || null });
-      } catch (_) {
-        items.push({ file: name, reason: 'corrupt' });
-      }
-    }
-    return api.json(res, 200, { items });
+    // 记录格式与「解析失败 vs 读不到」的分类归 profile-transfer-routes 所有；这里不再自己解析
+    const out = listImportRecoveries(api);
+    return api.json(res, out.status, out.body);
   }
   if (pathname === '/api/import/recoveries/retry' && method === 'POST') {
     if (!mgmt || !isTrustedOrigin(req)) return api._denyManagement(res);

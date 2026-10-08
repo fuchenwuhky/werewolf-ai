@@ -14,10 +14,133 @@ const { completedReview } = require('../../reviews/transfer');
 const { tmpPathFor } = require('../../tmp-files');
 
 /**
+ * 匹配错误文案里的本机绝对路径：Windows 盘符路径（`C:\a\b`）与 POSIX 绝对路径（`/a/b`）。
+ *
+ * 两处负向断言是为了**不误伤 URL**：`https://api.example.com/v1` 里的 `/` 要么前面是 `:`，
+ * 要么前面是 `/`，要么前面是字母，三种都不算路径起点。fs 故障文案里的路径（形如
+ * `write '/tmp/x.json'`）前面是引号/空格，会正常命中。
+ */
+const ABSOLUTE_PATH_RE = /(?:[A-Za-z]:[\\/][^\s'"]*|(?<![\w:.\\/])\/(?!\/)[^\s'"]*)/g;
+
+/**
+ * 脱敏一段错误文案：压掉控制字符与换行、把本机绝对路径换成 `<path>`、按上限截断。
+ *
+ * 为什么必须做：恢复记录里的 `error` 直接来自 fs 故障消息（如
+ * `ENOSPC: no space left on device, write 'D:\...\saves\x.json'`），原样回给管理端就是
+ * 本机绝对路径泄露。纯函数，无副作用。
+ *
+ * @param {unknown} text 原始错误文案
+ * @param {number} [limit=120] 截断上限（字符数）
+ * @returns {string} 脱敏后的单行文案；输入为空时返回空字符串
+ */
+function sanitizeRecoveryError(text, limit = 120) {
+  const flat = String(text == null ? '' : text)
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(ABSOLUTE_PATH_RE, '<path>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return flat.length > limit ? flat.slice(0, limit) : flat;
+}
+
+/**
+ * 把恢复记录里的文件名清单归一为「只含相对名」。
+ *
+ * 记录格式演进过：旧版记录（version 1）的 `files` 存的是绝对路径（见 test/import-rollback.test.js
+ * 的 R06c 用例）。管理端只需要看得懂的相对名，绝对路径一律取 basename，避免回显本机路径。
+ *
+ * @param {unknown} list 记录中的文件清单
+ * @returns {string[]} 非空字符串项；绝对路径项已取 basename
+ */
+function relativeNames(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const one of list) {
+    if (typeof one !== 'string' || !one.trim()) continue;
+    out.push(path.isAbsolute(one) ? path.basename(one) : one);
+  }
+  return out;
+}
+
+/**
+ * 读取并分类一份导入恢复记录。
+ *
+ * 分类是本函数存在的理由：**JSON 解析失败**（corrupt）与**读不到文件**（unreadable）是两种
+ * 完全不同的处置——前者要么人工删、要么等新版本兼容，后者要先修权限／等句柄释放。
+ * 旧实现把两者放在同一个 try 里，IO 故障因此被误报成 corrupt（BE-D01 的另一半）。
+ *
+ * 另外把「能解析但不是对象」（null／数组／字符串／数字）也判为 corrupt：这类记录在
+ * retry 里既没有可用的 files，也会让 `rec.files` 这类属性访问直接抛错，不能算有效记录。
+ *
+ * @param {string} saveDir 保存目录绝对路径
+ * @param {string} name 记录文件名（保存目录内的 basename）
+ * @returns {{ ok: true, rec: object } | { ok: false, reason: 'corrupt' | 'unreadable', code: string | null }} 分类结果
+ */
+function readRecoveryRecord(saveDir, name) {
+  let text = null;
+  try {
+    text = fs.readFileSync(path.join(saveDir, name), 'utf8');
+  } catch (e) {
+    return { ok: false, reason: 'unreadable', code: (e && e.code) || null };
+  }
+  let rec = null;
+  try {
+    rec = JSON.parse(text);
+  } catch (_) {
+    return { ok: false, reason: 'corrupt', code: null };
+  }
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return { ok: false, reason: 'corrupt', code: null };
+  return { ok: true, rec };
+}
+
+/**
+ * 列出保存目录中的导入恢复记录（供管理端 GET /api/import/recoveries 使用）。
+ *
+ * 与 `retryImportRecoveries` 共用 `readRecoveryRecord` 的分类与同一份记录格式，
+ * 不另建并行数据源。本函数**只读**：不删除、不改写任何文件。
+ *
+ * 目录级失败要区分对待：`ENOENT`（首次运行还没有 saves 目录）等于「没有待清理记录」，
+ * 返回 200 空列表；其它 IO 故障（EPERM／EACCES 等）是真实故障，必须 5xx —— 旧实现把它
+ * 吞成 200 `{items:[]}`，管理端会以为一切正常，比报错更危险。
+ *
+ * @param {import('../../api').Api} api API 服务器实例
+ * @returns {{ status: number, body: { items?: Array<object>, error?: string } }} HTTP 状态与响应体
+ */
+function listImportRecoveries(api) {
+  let files = [];
+  try {
+    files = fs.readdirSync(api.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json'));
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return { status: 200, body: { items: [] } };
+    const detail = sanitizeRecoveryError(e && e.message) || (e && e.code) || 'UNKNOWN';
+    return { status: 500, body: { error: `无法读取保存目录中的导入恢复记录：${detail}` } };
+  }
+  const items = [];
+  for (const name of files) {
+    const read = readRecoveryRecord(api.saveDir, name);
+    if (!read.ok) {
+      const item = { file: name, reason: read.reason };
+      // 保留真实 IO 错误 code（EACCES/EPERM/EBUSY…）：管理端据此判断是权限问题还是句柄未释放
+      if (read.reason === 'unreadable' && read.code) item.code = read.code;
+      items.push(item);
+      continue;
+    }
+    const rec = read.rec;
+    items.push({
+      file: name,
+      profileId: rec.profileId || null,
+      residue: relativeNames(rec.residue),
+      error: sanitizeRecoveryError(rec.error),
+      createdAt: rec.createdAt || null,
+    });
+  }
+  return { status: 200, body: { items } };
+}
+
+/**
  * 重试清理历史导入残留
  *
  * @param {import('../../api').Api} api API 服务器实例
- * @returns {Promise<{ cleaned: number, kept: Array<{ file: string, reason: string }> }>} 清理结果
+ * @returns {Promise<{ cleaned: number, kept: Array<{ file: string, reason: string, code?: string }> }>} 清理结果
  */
 async function retryImportRecoveries(api) {
   let files = [];
@@ -32,13 +155,15 @@ async function retryImportRecoveries(api) {
 
   for (const name of files) {
     const full = path.join(api.saveDir, name);
-    let rec = null;
-    try {
-      rec = JSON.parse(fs.readFileSync(full, 'utf8'));
-    } catch (_) {
-      kept.push({ file: name, reason: 'corrupt' });
+    // 与 GET 列表共用分类：解析失败=corrupt，读不到=unreadable（旧实现把后者也标 corrupt）
+    const read = readRecoveryRecord(api.saveDir, name);
+    if (!read.ok) {
+      const item = { file: name, reason: read.reason };
+      if (read.reason === 'unreadable' && read.code) item.code = read.code;
+      kept.push(item);
       continue;
     }
+    const rec = read.rec;
     let dirty = false;
     for (const rel of rec.files || []) {
       let target = null;
@@ -290,6 +415,7 @@ function dispatchProfileTransfer(api, req, res, pathname, method, mgmt, preloade
 const { handleExportProfile } = require('./profile-export-routes');
 
 module.exports = {
+  listImportRecoveries,
   retryImportRecoveries,
   importApplyRes,
   handleExportProfile,
