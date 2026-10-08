@@ -1,0 +1,37 @@
+﻿✔ STEP-008 声明式边界：清单文件存在、都在 src/ai 下、都写了理由、规模 ≤3 (4.2277ms)
+✔ STEP-008 出口清单恰好等于 src/ai 里真正出现 fetch( 的文件集合 (836.9739ms)
+✔ STEP-008 并发责任清单恰好等于 src/ai 里真正出现 Promise.all 族的文件集合 (483.2698ms)
+✔ STEP-008 api-no-sync-write 覆盖整个 API 领域，而不是只盯门面 (239.6774ms)
+✔ STEP-008 负例夹具：深层 route 同步写必须被抓（旧作用域下这里漏过） (2.2357ms)
+✔ STEP-008 负例夹具：清单外 fetch 与清单外 Promise.all 必须被抓 (0.6618ms)
+✔ STEP-008 负例夹具：依赖方向规则按解析后的路径判定，搬家后仍生效 (0.4993ms)
+✔ syntax：语法错误必须被抓到（第 8 轮的 attempt is not defined 就是这类问题） (7.2765ms)
+✔ no-runtime-deps：第三方依赖被拦截，Node 内建与相对路径放行 (8.767ms)
+✔ engine-rng：Math.random() 被拦截，默认参数写法 = Math.random 放行 (4.4192ms)
+✔ llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；引擎层允许扇出（它会排进 scheduler） (4.4591ms)
+✔ api-no-sync-write：同步写被拦截——注释里出现同名词不应误报 (3.5845ms)
+✔ no-console：直接 console 被拦截，logger 放行 (1.7673ms)
+✔ no-console：豁免必须写明理由，且必须紧贴该行（防止随手关规则） (1.1621ms)
+✔ 分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解析后的路径判定，搬家后仍生效） (1.4795ms)
+✔ 注释/字符串剥离：不会把字符串里的关键字当代码 (3.2124ms)
+✔ 门禁自检：本仓库当前必须零违规（等价于把 lint 接入 npm test） (1507.1192ms)
+✔ 作用域：六棵源码树与根目录的 .js 一个都不能漏（防误排源码） (219.2057ms)
+✔ STEP-008 负例夹具：测试文件清单必须递归 —— 平铺枚举会静默漏掉子目录 (31.852ms)
+✔ STEP-006 真实子进程证明：两层目录下的测试文件仍被发现并执行 (582.9551ms)
+✔ STEP-006 发现契约：真实仓库通过（无未登记文件、无空文件、无同名 basename、无越界 *test.js） (374.1665ms)
+✔ STEP-006 负例夹具：未登记的无用例文件、空文件、同名 basename、越界 *test.js 都必须被抓出 (11.93ms)
+✔ STEP-006 负例夹具：把用例文件误按夹具登记（实际有用例）也必须被抓出 (2.9515ms)
+✔ STEP-006 正例夹具：结构合法的夹具树必须零问题（否则检查只会"全红"） (10.6392ms)
+✔ NEW-17：test/**/*.test.js 里每个 new Api(...) 必须显式传 saveDir（不传就写到仓库根，并行全量互抢） (202.0805ms)
+✔ NEW-17：test/**/*.test.js 不得硬编码仓库数据目录（saves/profiles/migrations） (93.4522ms)
+✔ NEW-17：X.tmpdir() 只能与 mkdtemp 同行（禁止把固定的 %TEMP% 子路径当数据根） (105.7931ms)
+✔ NEW-17 守卫自身：静态检查必须覆盖 test/ 下的每一层（含子目录），且探针文件必须能找到 (28.0824ms)
+✔ NEW-17 检出干净性：在"全新检出"里跑那几个曾写仓库根的测试文件，检出根不得多出数据目录 (1870.1161ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3358.0222

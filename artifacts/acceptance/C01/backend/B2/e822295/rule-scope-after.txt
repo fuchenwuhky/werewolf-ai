@@ -1,0 +1,9 @@
+﻿守卫作用域覆盖（共 523 个 JS 文件）：
+   523  no-test-suffix-outside-test
+   153  no-runtime-deps
+    29  engine-rng
+    78  llm-must-go-through-scheduler
+    36  api-no-sync-write
+   153  no-console
+    29  engine-no-ai
+    49  ai-no-api
