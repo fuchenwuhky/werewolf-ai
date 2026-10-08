@@ -19,9 +19,17 @@
 
 ## 当前状态
 
-无未关闭问题单。已登记、仍在已批准范围内的已知红灯见 [CHK §3](../planning/CHK-20261008-002-backend-v1.0.md) 与 [STA-20261008-002](../research/STA-20261008-002-inherited-baseline-v1.0.md) §5——它们不触发停工，因为落在 BE-B1「已知失败登记并逐个修」的批准范围内。
+已登记、仍在已批准范围内的已知红灯见 [CHK §3](../planning/CHK-20261008-002-backend-v1.0.md) 与 [STA-20261008-002](../research/STA-20261008-002-inherited-baseline-v1.0.md) §5——它们落在 BE-B1「已知失败登记并逐个修」的批准范围内。
+
+本线程另记录用户对两份 PLN 的批准，并发现迁移权限缺口：
+
+- [计划批准记录 DEC-20261008-002](DEC-20261008-002-plan-approval-v1.0.md)。
+- [共享模块迁移边界 ISS-20261008-002](ISS-20261008-002-shared-module-boundary-v1.0.md)：新发现，等待裁决。
+- [最小变更申请 CHG-20261008-002](CHG-20261008-002-import-path-scope-v1.0.md)：仅申请前端迁移时同步后端引用路径，不改后端业务。
+
+此新增问题不是既有失败的自动豁免。DEC 只记录已发生批准；CHG 尚未批准，不据此扩大施工范围。
 
 ## 相关
 
 - [协作规定 GOV-0001 §7.2](../../../../../collaboration/GOV-0001-collaboration-rules-v1.1.md)
-- [上级任务](../README.md)
+- [上级任务](../README.md)、[周期状态](../../README.md)
