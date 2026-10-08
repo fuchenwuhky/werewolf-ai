@@ -63,6 +63,62 @@ function normalizeSourcePath(raw) {
 const pct = (hit, found) => (found > 0 ? (hit / found) * 100 : 100);
 
 /**
+ * 校验一条已经收尾的记录：缺汇总行、计数非法、报告被截断都要记问题。
+ *
+ * 从 `parseLcov` 里抽出来（而不是写在收尾闭包里）：这段判定本身有 6 个条件分支，
+ * 留在主循环里会把圈复杂度顶过门槛，而它其实是一条独立职责——「一条记录合不合法」。
+ *
+ * @param {object} rec 已解析出的记录（含 lf/lh/brf/brh/fnf/fnh 与 sawLf/sawLh）
+ * @param {boolean} closed 是否由 `end_of_record` 正常收尾；false 表示遇到新 `SF:` 或文件已结束
+ * @param {string[]} problems 问题收集数组（就地追加，顺序与既有实现一致）
+ * @returns {void}
+ */
+function checkRecord(rec, closed, problems) {
+  if (!rec.sawLf || !rec.sawLh) problems.push(`${rec.rel} 的记录缺少 LF/LH 汇总行（报告不完整）`);
+  if (rec.lh > rec.lf) problems.push(`${rec.rel} 的 LH(${rec.lh}) > LF(${rec.lf})，计数非法`);
+  if (rec.brh > rec.brf) problems.push(`${rec.rel} 的 BRH(${rec.brh}) > BRF(${rec.brf})，计数非法`);
+  if (rec.fnh > rec.fnf) problems.push(`${rec.rel} 的 FNH(${rec.fnh}) > FNF(${rec.fnf})，计数非法`);
+  // 被截断的报告（写盘中途进程被杀、磁盘满）会缺 end_of_record；不判红就等于把半个报告当完整的用
+  if (!closed) problems.push(`${rec.rel} 的记录没有以 end_of_record 结束（报告被截断？）`);
+}
+
+/**
+ * 开一条新记录：校验 `SF:` 路径、登记进 files，并返回新记录。
+ *
+ * @param {string} line 整行原文（形如 `SF:src/api.js`）
+ * @param {Map<string, object>} files 已解析记录（仓库相对路径为键）
+ * @param {string[]} problems 问题收集数组
+ * @returns {object|null} 新记录；路径不可用时为 null（此时已记问题，不登记）
+ */
+function beginRecord(line, files, problems) {
+  const rel = normalizeSourcePath(line.slice(3));
+  if (!rel) {
+    problems.push(`SF 路径不可用（绝对路径或含 ..，无法与仓库相对路径对照）：${line.slice(3)}`);
+    return null;
+  }
+  if (files.has(rel)) problems.push(`重复的 SF 记录：${rel}（按 basename 记账会互相覆盖，这里明确判红）`);
+  const rec = { rel, lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0, sawLf: false, sawLh: false };
+  files.set(rel, rec);
+  return rec;
+}
+
+/**
+ * 把一条计数行（LF/LH/BRF/BRH/FNF/FNH）写进当前记录；不是计数行就原样返回。
+ *
+ * @param {string} line 整行原文
+ * @param {object} cur 当前记录
+ * @returns {void}
+ */
+function applyCounter(line, cur) {
+  const m = /^(LF|LH|BRF|BRH|FNF|FNH):(\d+)$/.exec(line);
+  if (!m) return;
+  const key = m[1].toLowerCase();
+  cur[key] = Number(m[2]);
+  if (m[1] === 'LF') cur.sawLf = true;
+  if (m[1] === 'LH') cur.sawLh = true;
+}
+
+/**
  * 解析 LCOV 文本。
  *
  * @param {string} text LCOV 内容
@@ -78,12 +134,7 @@ function parseLcov(text) {
    */
   const finish = (closed) => {
     if (!cur) return;
-    if (!cur.sawLf || !cur.sawLh) problems.push(`${cur.rel} 的记录缺少 LF/LH 汇总行（报告不完整）`);
-    if (cur.lh > cur.lf) problems.push(`${cur.rel} 的 LH(${cur.lh}) > LF(${cur.lf})，计数非法`);
-    if (cur.brh > cur.brf) problems.push(`${cur.rel} 的 BRH(${cur.brh}) > BRF(${cur.brf})，计数非法`);
-    if (cur.fnh > cur.fnf) problems.push(`${cur.rel} 的 FNH(${cur.fnh}) > FNF(${cur.fnf})，计数非法`);
-    // 被截断的报告（写盘中途进程被杀、磁盘满）会缺 end_of_record；不判红就等于把半个报告当完整的用
-    if (!closed) problems.push(`${cur.rel} 的记录没有以 end_of_record 结束（报告被截断？）`);
+    checkRecord(cur, closed, problems);
     cur = null;
   };
   for (const rawLine of String(text).split(/\r?\n/)) {
@@ -91,24 +142,11 @@ function parseLcov(text) {
     if (!line) continue;
     if (line.startsWith('SF:')) {
       finish(false);
-      const rel = normalizeSourcePath(line.slice(3));
-      if (!rel) {
-        problems.push(`SF 路径不可用（绝对路径或含 ..，无法与仓库相对路径对照）：${line.slice(3)}`);
-        continue;
-      }
-      if (files.has(rel)) problems.push(`重复的 SF 记录：${rel}（按 basename 记账会互相覆盖，这里明确判红）`);
-      cur = { rel, lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0, sawLf: false, sawLh: false };
-      files.set(rel, cur);
+      cur = beginRecord(line, files, problems);
       continue;
     }
     if (line === 'end_of_record') { finish(true); continue; }
-    if (!cur) continue;
-    const m = /^(LF|LH|BRF|BRH|FNF|FNH):(\d+)$/.exec(line);
-    if (!m) continue;
-    const key = m[1].toLowerCase();
-    cur[key] = Number(m[2]);
-    if (m[1] === 'LF') cur.sawLf = true;
-    if (m[1] === 'LH') cur.sawLh = true;
+    if (cur) applyCounter(line, cur);
   }
   finish(false);
   return { files, problems };
@@ -134,6 +172,7 @@ function aggregate(entries) {
 /** 递归列出目录下所有 .js（跳过 node_modules/.git），返回仓库相对路径（`/` 分隔，已排序） */
 function listJsFiles(root, relDir) {
   const out = [];
+  // 递归助手：逐层下探目录，跳过 node_modules/.git，只收 .js
   const walk = (absDir, relPrefix) => {
     let entries;
     try { entries = fs.readdirSync(absDir, { withFileTypes: true }); } catch { return; }
@@ -146,6 +185,80 @@ function listJsFiles(root, relDir) {
   };
   walk(path.join(root, relDir), relDir);
   return out.sort();
+}
+
+/**
+ * 造一行阈值判定结果（`ok` 带 1e-9 容差：恰好达标不得被浮点误差判成不达标）。
+ * `scope` 由调用方补齐（全局／家族各一行），保证最终行的字段与顺序与既有实现一致。
+ *
+ * @param {string} label 人类可读标签（如「全局行覆盖率」）
+ * @param {string} key 指标键（line／branch／funcs）
+ * @param {number} value 实际百分比
+ * @param {number} threshold 阈值百分比
+ * @returns {{label: string, key: string, value: number, threshold: number, ok: boolean}} 判定行（不含 scope）
+ */
+function row(label, key, value, threshold) {
+  return { label, key, value, threshold, ok: value + 1e-9 >= threshold };
+}
+
+/**
+ * 全局三行判定（行／分支／函数）。
+ *
+ * @param {object} global 全局聚合结果
+ * @param {{line: number, branch: number, funcs: number}} thresholds 全局阈值
+ * @returns {Array<object>} 判定行（顺序：行、分支、函数）
+ */
+function globalRows(global, thresholds) {
+  return [
+    { scope: 'global', ...row('全局行覆盖率', 'line', global.line, thresholds.line) },
+    { scope: 'global', ...row('全局分支覆盖率', 'branch', global.branch, thresholds.branch) },
+    { scope: 'global', ...row('全局函数覆盖率', 'funcs', global.funcs, thresholds.funcs) },
+  ];
+}
+
+/**
+ * 家族两行判定（行／分支）。
+ *
+ * @param {object} family 家族聚合结果
+ * @param {{line: number, branch: number}} thresholds 家族阈值
+ * @returns {Array<object>} 判定行（顺序：行、分支）
+ */
+function familyRows(family, thresholds) {
+  return [
+    { scope: 'family', ...row('API 家族行覆盖率', 'line', family.line, thresholds.line) },
+    { scope: 'family', ...row('API 家族分支覆盖率', 'branch', family.branch, thresholds.branch) },
+  ];
+}
+
+/**
+ * 「家族实现未进入报告」的问题清单：家族里每个实现文件都必须出现在报告中（没测到 ≠ 通过）。
+ *
+ * @param {Array<object>} entries 报告里的全部记录
+ * @param {string[]} familyFiles 家族实现文件清单
+ * @returns {string[]} 问题描述（按 familyFiles 的顺序）
+ */
+function missingFamilyProblems(entries, familyFiles) {
+  // 报告里出现过的路径集合（用于"这个实现到底测到没有"的判定）
+  const present = new Set(entries.map((e) => e.rel));
+  const problems = [];
+  for (const rel of familyFiles) {
+    if (!present.has(rel)) problems.push(`API 家族实现未进入覆盖率报告：${rel}（该文件没有任何用例加载到，覆盖率无从谈起）`);
+  }
+  return problems;
+}
+
+/**
+ * 把未达阈值的判定行转成问题描述。
+ *
+ * @param {Array<object>} rows 判定行
+ * @returns {string[]} 问题描述（顺序与 rows 一致）
+ */
+function failedRowProblems(rows) {
+  const problems = [];
+  for (const r of rows) {
+    if (!r.ok) problems.push(`${r.label} ${r.value.toFixed(2)}% 低于阈值 ${r.threshold}%`);
+  }
+  return problems;
 }
 
 /**
@@ -163,36 +276,18 @@ function evaluateCoverage({ files, familyFiles = [], globalThresholds, familyThr
   const problems = [...extraProblems];
   const all = [...files.values()];
   const global = aggregate(all);
+  // 家族记录：门面 src/api.js 与实现模块 src/api/**（前缀判定，搬文件不会掉出家族）
   const familyEntries = all.filter((e) => isApiFamily(e.rel));
   const family = familyEntries.length ? aggregate(familyEntries) : null;
 
   // "实现未进入报告"：家族里每个实现文件都必须出现在报告中（没测到 ≠ 通过）
-  const present = new Set(all.map((e) => e.rel));
-  for (const rel of familyFiles) {
-    if (!present.has(rel)) problems.push(`API 家族实现未进入覆盖率报告：${rel}（该文件没有任何用例加载到，覆盖率无从谈起）`);
-  }
+  problems.push(...missingFamilyProblems(all, familyFiles));
 
-  const rows = [];
-  for (const [label, key, value, threshold] of [
-    ['全局行覆盖率', 'line', global.line, globalThresholds.line],
-    ['全局分支覆盖率', 'branch', global.branch, globalThresholds.branch],
-    ['全局函数覆盖率', 'funcs', global.funcs, globalThresholds.funcs],
-  ]) {
-    rows.push({ scope: 'global', label, key, value, threshold, ok: value + 1e-9 >= threshold });
-  }
-  if (family) {
-    for (const [label, key, value, threshold] of [
-      ['API 家族行覆盖率', 'line', family.line, familyThresholds.line],
-      ['API 家族分支覆盖率', 'branch', family.branch, familyThresholds.branch],
-    ]) {
-      rows.push({ scope: 'family', label, key, value, threshold, ok: value + 1e-9 >= threshold });
-    }
-  } else {
-    problems.push('API 家族在报告里一条记录都没有：家族判定前缀或报告范围出了问题');
-  }
-  for (const r of rows) {
-    if (!r.ok) problems.push(`${r.label} ${r.value.toFixed(2)}% 低于阈值 ${r.threshold}%`);
-  }
+  const rows = family
+    ? [...globalRows(global, globalThresholds), ...familyRows(family, familyThresholds)]
+    : globalRows(global, globalThresholds);
+  if (!family) problems.push('API 家族在报告里一条记录都没有：家族判定前缀或报告范围出了问题');
+  problems.push(...failedRowProblems(rows));
   return { global, family, rows, problems };
 }
 
@@ -204,10 +299,15 @@ function evaluateCoverage({ files, familyFiles = [], globalThresholds, familyThr
  * @returns {{ line: number, branch: number, funcs: number }|null} 旧口径汇总；解析不出为 null
  */
 function parseSpecAllFiles(text) {
-  const lines = String(text).split(/\r?\n/).map((l) => l.replace(/^ℹ\s?/, ''));
+  const lines = String(text).split(/\r?\n/)
+    // 去掉 spec reporter 的行首 ℹ 标记，便于按行首匹配
+    .map((l) => l.replace(/^ℹ\s?/, ''));
+  // 只认 `all files` 汇总行：目录行没有百分号，不做路径还原
   const all = lines.find((l) => /^all files\s*\|/.test(l));
   if (!all) return null;
-  const nums = [...all.matchAll(/(\d+\.\d+)/g)].map((m) => Number(m[1]));
+  const nums = [...all.matchAll(/(\d+\.\d+)/g)]
+    // 表格里的百分比按出现顺序是：行、分支、函数
+    .map((m) => Number(m[1]));
   if (nums.length < 3) return null;
   return { line: nums[0], branch: nums[1], funcs: nums[2] };
 }

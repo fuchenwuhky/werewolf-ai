@@ -15,8 +15,10 @@
 
 | 文件 | 职责 | 公开入口 |
 |---|---|---|
-| `test-discovery.js` | 测试发现契约：`test/` 下的文件清单、静态用例映射、非用例文件登记表、同名 basename／越界 `*test.js`／空文件检查 | `TEST_DIR`、`HELPERS`、`walkJs`、`toRel`、`countCases`、`scanTests`、`findProblems`、`main` |
+| `test-discovery.js` | 测试发现契约：`test/` 下的文件清单、静态用例映射、非用例文件登记表、同名 basename／越界 `*test.js`／空文件检查 | `TEST_DIR`、`HELPERS`、`walkJs`、`toRel`、`listTestFiles`、`countCases`、`scanTests`、`findProblems`、`main` |
 | `coverage-report.js` | 覆盖率报告（LCOV）按**仓库相对路径**解析、加权聚合、API 家族阈值判定；报告缺失／为空／截断／结构非法／家族实现缺项都判红 | `API_FACADE`、`API_PREFIX`、`isApiFamily`、`normalizeSourcePath`、`pct`、`parseLcov`、`aggregate`、`listJsFiles`、`evaluateCoverage`、`parseSpecAllFiles` |
+| `structure.js` | 结构门槛判据（纯检查，可被契约用例直接调用）：目录密度、目录 README、文件有效行、函数有效行／复杂度／嵌套／参数、函数注释、依赖环 | `LIMITS`、`AREAS`、`OUT_OF_SCOPE`、`AST_KINDS`、`effectiveLines`、`walkJs`、`collectFiles`、`densityProblems`、`readmeProblems`、`fileSizeProblems`、`lintFile`、`collectRequires`、`resolveRequire`、`cycleProblems`、`fingerprint`、`scan`、`linterConfig` |
+| `structure-gate.js` | 结构门槛门禁的编排：跑扫描 → 与历史债务基线比对 → 打印「基线内历史」与「基线外新增」→ 出口码；`--update-baseline` 重写基线 | `DEFAULT_ROOT`、`BASELINE_VERSION`、`loadBaseline`、`baselineContent`、`countByKind`、`main` |
 
 ## 与门禁脚本的关系
 
@@ -24,9 +26,40 @@
 |---|---|---|
 | `test-discovery.js` | 由契约用例直接调用；尚未接入 `npm run gate` | — |
 | `coverage-report.js` | `scripts/coverage-gate.js` | `npm run coverage` |
+| `structure.js` ＋ `structure-gate.js` | 自身即门禁；尚未接入 `npm run gate` | `node scripts/checks/backend/structure-gate.js` |
 
-`coverage-report.js` 只解析与判定，**不自己跑测试**——编排（起子进程、产出 LCOV、清理临时目录）留在
-`scripts/coverage-gate.js`。这样契约用例可以用内联 LCOV 夹具覆盖每条判据，不必真跑一次 40s 的全量覆盖率。
+`coverage-report.js` 与 `structure.js` 只做**解析与判定**，**不自己跑测试**——编排（起子进程、产出报告、
+清理临时目录）留在 `scripts/*-gate.js`。这样契约用例可以用内联夹具覆盖每条判据，不必真跑一次全量。
+
+## AST 检查用什么（不新增依赖）
+
+结构检查的 AST 部分复用**已声明的 devDependency `eslint`** 的 `Linter` 公共 API：
+核心规则 `max-lines-per-function`／`complexity`／`max-depth`／`max-params` 直接使用，
+函数注释与 require 采集用**内联插件规则**（`local/function-comment`、`local/collect-requires`）。
+**不** `require('espree')` 这类传递依赖（PLN §5.1 第 3 条：不偷用未声明的传递依赖）。
+
+## 统计分类与不在范围内的目录
+
+`structure.js` 的 `AREAS` 把治理范围分成 `production`（`src/**` ＋ `server.js`）、`tooling`
+（`scripts/checks/**`）、`test`（`test/**`）三类，**分别统计、不混分母**（PLN §4）。
+`OUT_OF_SCOPE` 逐条列出不在范围内的目录及归属（`web` 属前端、`scripts` 下的打包链路本轮不重写等），
+避免"分母里混进无关代码"或"漏扫后误判为合规"。
+
+## 已知债务
+
+- 结构门禁与测试发现契约尚未接入 `npm run gate`；接入方式与顺序在 STEP-010 决定，
+  接入前不改 `package.json` 的既有命令合同。
+- 结构门槛的存量超标登记在 `../baseline/structure-baseline.json`（**基线 ≠ 合规**），
+  最终仍超标项需要用户批准的限期 DEC（PLN §4）。
+- 契约用例覆盖的是"判据正确"，不覆盖"真实全量扫描一次的结果"；后者由 `structure-gate.js`
+  与 B2／B6 证据负责。
+
+## 已修（曾登记为债务）
+
+- `test/tmp-isolation-guard.test.js` 原先用 `fs.readdirSync(__dirname)` **平铺**列测试文件，
+  测试移进子目录后会静默漏扫。现已改为委托本目录 `test-discovery.js` 的 `listTestFiles()`
+  （递归，唯一实现），并在同文件加了自检用例与夹具证明（`test/test-discovery-contract.test.js`
+  的"平铺枚举会静默漏掉子目录"用例）。
 
 ## 关键事实（本节点所有判定的前提）
 

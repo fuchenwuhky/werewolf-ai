@@ -21,12 +21,15 @@
 | 节点 | 负责 |
 |---|---|
 | `backend/` | 后端范围的检查：测试发现契约、覆盖率分母、结构门槛、依赖边界等 |
+| `baseline/` | 历史债务基线（棘轮）：只拦"基线之外的新增"，**基线不等于合规** |
 
 ## 运行方式
 
 | 命令 | 作用 |
 |---|---|
 | `node scripts/checks/backend/test-discovery.js` | 测试发现契约检查（`--json` 输出机器可读清单） |
+| `node scripts/checks/backend/structure-gate.js` | 结构门槛门禁（`--list`／`--json`／`--update-baseline`／`--root`／`--baseline`） |
+| `npm run coverage` | 覆盖率门禁（内部使用 `checks/backend/coverage-report.js`） |
 
 ## 相关
 

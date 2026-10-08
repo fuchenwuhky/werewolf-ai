@@ -47,6 +47,7 @@ const HELPERS = Object.freeze({
 /** 递归列出目录下所有 .js（跳过 node_modules/.git），返回绝对路径 */
 function walkJs(dir) {
   const out = [];
+  // 递归助手：逐层下探目录，跳过 node_modules/.git，只收 .js
   const walk = (d) => {
     let entries;
     try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
@@ -76,7 +77,9 @@ const toRel = (root, abs) => path.relative(root, abs).split(path.sep).join('/');
  */
 function listTestFiles(root) {
   return walkJs(path.join(root, TEST_DIR))
+    // 只认 *.test.js：夹具（helpers-*.js）不进清单
     .filter((abs) => abs.endsWith('.test.js'))
+    // 统一成仓库相对路径（`/` 分隔），跨平台一致
     .map((abs) => toRel(root, abs))
     .sort();
 }
@@ -108,13 +111,117 @@ function scanTests(root) {
   }
   return {
     files,
+    // 顶层用例数汇总（套件内的子用例已在 countCases 里排除）
     totalCases: files.reduce((s, f) => s + f.cases, 0),
     totalFiles: files.length,
   };
 }
 
+/** ④ 的扫描跳过项：这些目录里的 *test.js 不属于后端测试清单（依赖／版本库／测试目录本身／构建与打包产物） */
+const STRAY_SKIP_DIRS = Object.freeze(['node_modules', '.git', TEST_DIR, 'app', 'desktop', 'release']);
+
+/** 会被 `node --test` 自动发现、却位于 `test/` 之外的测试文件命名 */
+const STRAY_TEST_RE = /(?:\.test|-test|_test)\.js$/;
+
+/**
+ * ① 非用例文件必须显式登记：`test/` 下的每一个 .js 都会被 `node --test` 加载，
+ * 有 0 个 `test()` 调用又不登记，就是"丢了一个用例文件"或"多了一个没人管的文件"。
+ *
+ * @param {{ files: Array<{ rel: string, cases: number }> }} scan 扫描结果
+ * @param {Record<string, string>} helpers 夹具登记表
+ * @returns {string[]} 问题描述（顺序与 scan.files 一致）
+ */
+function unregisteredProblems(scan, helpers) {
+  const problems = [];
+  for (const f of scan.files) {
+    if (f.cases !== 0) continue;
+    if (!Object.prototype.hasOwnProperty.call(helpers, f.rel)) {
+      problems.push(`${f.rel} 在 ${TEST_DIR}/ 下会被 node --test 加载，却没有任何 test() 调用，也未登记为夹具（见 HELPERS）`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * ① 登记表本身也要对账：理由不能为空、登记的文件必须真的存在、且真的没有 `test()` 调用
+ * （登记过期／错位与"没登记"同样危险，都要响亮地失败）。
+ *
+ * @param {{ files: Array<{ rel: string, cases: number }> }} scan 扫描结果
+ * @param {Record<string, string>} helpers 夹具登记表
+ * @returns {string[]} 问题描述（顺序与登记表一致）
+ */
+function helperRegistryProblems(scan, helpers) {
+  const problems = [];
+  for (const [rel, why] of Object.entries(helpers)) {
+    if (!why || !String(why).trim()) problems.push(`HELPERS 里 ${rel} 没写理由`);
+    // 登记项必须在本次扫描结果里找得到（找不到说明登记过期或路径写错）
+    const found = scan.files.find((f) => f.rel === rel);
+    if (!found) problems.push(`HELPERS 登记的 ${rel} 不存在（登记过期？）`);
+    else if (found.cases !== 0) problems.push(`HELPERS 登记的 ${rel} 实际有 ${found.cases} 个 test() 调用，不该按夹具登记`);
+  }
+  return problems;
+}
+
+/**
+ * ② 空文件：0 字节（或只剩空白）是用例被误删的典型形态。
+ *
+ * @param {{ files: Array<{ rel: string, bytes: number }> }} scan 扫描结果
+ * @returns {string[]} 问题描述
+ */
+function emptyFileProblems(scan) {
+  const problems = [];
+  for (const f of scan.files) {
+    if (f.bytes === 0) problems.push(`${f.rel} 是空文件（0 字节）`);
+  }
+  return problems;
+}
+
+/**
+ * ③ 同名 basename：迁移到多级目录后，按 basename 记账的工具会互相覆盖。
+ *
+ * @param {{ files: Array<{ rel: string }> }} scan 扫描结果
+ * @returns {string[]} 问题描述
+ */
+function duplicateBasenameProblems(scan) {
+  const byBase = new Map();
+  for (const f of scan.files) {
+    const b = path.basename(f.rel);
+    if (!byBase.has(b)) byBase.set(b, []);
+    byBase.get(b).push(f.rel);
+  }
+  const problems = [];
+  for (const [b, list] of byBase) {
+    if (list.length > 1) problems.push(`同名 basename「${b}」出现 ${list.length} 次：${list.join('、')}（按 basename 记账会互相覆盖）`);
+  }
+  return problems;
+}
+
+/**
+ * ④ `test/` 之外的 `*test.js`：会被 `node --test` 单独发现，脱离本清单的统计与对照。
+ *
+ * @param {string} root 仓库根（或夹具根）
+ * @returns {string[]} 问题描述
+ */
+function strayTestFileProblems(root) {
+  const problems = [];
+  for (const dir of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!dir.isDirectory()) continue;
+    if (STRAY_SKIP_DIRS.includes(dir.name)) continue;
+    for (const abs of walkJs(path.join(root, dir.name))) {
+      const rel = toRel(root, abs);
+      if (STRAY_TEST_RE.test(rel)) {
+        problems.push(`${rel} 位于 ${TEST_DIR}/ 之外却匹配测试文件命名，会脱离本清单的发现统计`);
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * 检查发现契约，返回问题清单（空数组 = 通过）。
+ *
+ * 四条判据各自独立成函数（见上面 ①～④）：这样每条判据都能单独读懂与单测，
+ * 主函数只负责按固定顺序拼装结果。
  *
  * @param {string} root 仓库根（或夹具根）
  * @param {{ helpers?: Record<string, string>, scan?: object }} [opts={}] 夹具可注入自己的登记表与扫描结果
@@ -123,51 +230,13 @@ function scanTests(root) {
 function findProblems(root, opts = {}) {
   const helpers = opts.helpers || HELPERS;
   const scan = opts.scan || scanTests(root);
-  const problems = [];
-
-  // ① 非用例文件必须显式登记，且登记项必须真的存在、真的没有用例
-  const noCase = new Set(scan.files.filter((f) => f.cases === 0).map((f) => f.rel));
-  for (const rel of noCase) {
-    if (!Object.prototype.hasOwnProperty.call(helpers, rel)) {
-      problems.push(`${rel} 在 ${TEST_DIR}/ 下会被 node --test 加载，却没有任何 test() 调用，也未登记为夹具（见 HELPERS）`);
-    }
-  }
-  for (const [rel, why] of Object.entries(helpers)) {
-    if (!why || !String(why).trim()) problems.push(`HELPERS 里 ${rel} 没写理由`);
-    const found = scan.files.find((f) => f.rel === rel);
-    if (!found) problems.push(`HELPERS 登记的 ${rel} 不存在（登记过期？）`);
-    else if (found.cases !== 0) problems.push(`HELPERS 登记的 ${rel} 实际有 ${found.cases} 个 test() 调用，不该按夹具登记`);
-  }
-
-  // ② 空文件：用例被误删的典型形态
-  for (const f of scan.files) {
-    if (f.bytes === 0) problems.push(`${f.rel} 是空文件（0 字节）`);
-  }
-
-  // ③ 同名 basename：迁移到多级目录后按 basename 记账的工具会互相覆盖
-  const byBase = new Map();
-  for (const f of scan.files) {
-    const b = path.basename(f.rel);
-    if (!byBase.has(b)) byBase.set(b, []);
-    byBase.get(b).push(f.rel);
-  }
-  for (const [b, list] of byBase) {
-    if (list.length > 1) problems.push(`同名 basename「${b}」出现 ${list.length} 次：${list.join('、')}（按 basename 记账会互相覆盖）`);
-  }
-
-  // ④ test/ 之外的 *test.js：会被单独发现，脱离本清单的统计与对照
-  for (const dir of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!dir.isDirectory()) continue;
-    if (['node_modules', '.git', TEST_DIR, 'app', 'desktop', 'release'].includes(dir.name)) continue;
-    for (const abs of walkJs(path.join(root, dir.name))) {
-      const rel = toRel(root, abs);
-      if (/(?:\.test|-test|_test)\.js$/.test(rel)) {
-        problems.push(`${rel} 位于 ${TEST_DIR}/ 之外却匹配测试文件命名，会脱离本清单的发现统计`);
-      }
-    }
-  }
-
-  return problems;
+  return [
+    ...unregisteredProblems(scan, helpers),
+    ...helperRegistryProblems(scan, helpers),
+    ...emptyFileProblems(scan),
+    ...duplicateBasenameProblems(scan),
+    ...strayTestFileProblems(root),
+  ];
 }
 
 /** CLI 主流程：打印映射与问题，有问题返回 1 */
