@@ -442,6 +442,17 @@ function lintAll() {
 if (require.main === module) {
   const quiet = process.argv.includes('--quiet');
   const files = listFiles();
+  // `--scope`：只报"每条规则实际覆盖多少文件"，用来核查守卫有没有盯住真正的实现模块（BE-D03）。
+  // 不跑违规检查、不影响退出码语义（0 = 命令本身成功）。
+  if (process.argv.includes('--scope')) {
+    const rows = RULES.map((r) => ({ id: r.id, files: files.filter((f) => !r.scope || r.scope(f)).length }));
+    if (process.argv.includes('--json')) console.log(JSON.stringify({ total: files.length, rules: rows }, null, 2));
+    else {
+      console.log(`守卫作用域覆盖（共 ${files.length} 个 JS 文件）：`);
+      for (const r of rows) console.log(`  ${String(r.files).padStart(4)}  ${r.id}`);
+    }
+    process.exit(0);
+  }
   const results = lintAll();
   if (!quiet) console.log(`检查 ${files.length} 个 JS 文件，${RULES.length + 1} 条规则`);
   if (results.length) {
