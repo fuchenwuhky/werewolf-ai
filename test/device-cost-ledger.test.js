@@ -272,12 +272,19 @@ test('COST01: BatchTranslationManager provides request quota limits and cancella
 });
 
 test('COST01: API /api/device/usage and /api/device/usage/reset endpoints', async t => {
-  const dir = cleanupAfter(t, makeDataDir('device-api-test'));
+  // R-01 修复：Api 场景必须**只用** terminateAfter（它先等档案迁移收尾再删独占根）。
+  // 原写法是 cleanupAfter(t, ...) 先注册、terminateAfter(t, api) 后注册，而 node:test 的
+  // t.after 按注册顺序执行 —— 于是「删目录」跑在「等迁移写完」前面，Windows 上撞
+  // EPERM/ENOTEMPTY；helpers-tmpdir 的有限重试耗尽后只打 [TMP-LEAK] 警告、不改判用例，
+  // 目录就留在私有 TEMP 里，让 scripts/tmp-residue-check.js 不稳定失败（实测 3 次里红 2 次）。
+  // terminateAfter 支持传函数，因此在 Api 构造**之前**注册即可，构造抛错也不漏清理。
+  const dir = makeDataDir('device-api-test');
+  let api = null;
+  terminateAfter(t, () => api, dir);
   const cfg = { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-test' };
-  const { api } = makeApiIn(dir, {
+  ({ api } = makeApiIn(dir, {
     config: { get: () => cfg, save() {} },
-  });
-  terminateAfter(t, api);
+  }));
 
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
