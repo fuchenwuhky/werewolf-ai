@@ -4,7 +4,13 @@
 
 账号采用**本机多玩家档案**，不是云账号：无需密码，不做云同步。支持玩家自定义头像、私人笔记、对局归属、战绩与档案导入导出。
 
-当前版本：`1.5.2`，Android versionCode：`9`。本次为同版本的 2026-10-01 更新构建，不代表此前同名安装包内容相同。交付状态、验证范围和制品摘要见 [本次交付记录](docs/current-delivery-2026-10-01.md)；文档入口见 [文档索引](docs/README.md)。
+当前版本源：`1.5.4`，Android versionCode：`11`。2026-10-08 核对：HEAD 为 `1f9e880`，其后仍有未提交的拆分和 UI 修改；当前 ESLint 存在阻断错误，现有安装包与工作区不一致。详情见[当前状态](docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)和[问题上报](docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)，不代表整体通过验收。
+
+协作入口：[协作规定与审批流程 v1.1](docs/collaboration/GOV-0001-collaboration-rules-v1.1.md)、[计划与交付表单](docs/collaboration/templates/README.md)、[文档索引](docs/README.md)。开始新任务前先研究和评估，用户批准计划后再形成路线图施工。
+
+当前待审：[C01 后端／前端两份施工计划](docs/work-items/2026/C01-web-debt/README.md)。先后端清债并验收，再前端清债与网页精修；当前不打包、不升安装版本。每阶段本地提交，两端及用户网页验收通过后合主线并在周期末推送，再进入下周期。下文构建命令仅保留使用说明，不代表当前获得打包许可。
+
+## 历史交接记录 2026-10-05
 
 施工交接（2026-10-05）：请从[未完成事项与未来升级施工计划书](docs/remaining-work-and-upgrade-plan-2026-10-05.md)接续，原协作方转为验收。本次源码恢复点收录 B0 至 B1bk 成果、B1bl 手机弹窗修改及接续文档，尚未重新发布安装包。最近最终日志记录全量 2268 项和严格完整 UI 720 条通过；B1bl 最后样式的专门视觉收尾仍待复验，手机发言刷新后丢草稿已列为确定缺陷。先核对恢复点、收口弹窗和草稿，再推进完整英文、玩家旅程、恢复与 AI 质量；声音和官方玩法按后续批次交付。既有[英文系统提示](docs/b1bk-english-system-delivery-2026-10-04.md)、[记忆取消与安全接受](docs/b1bj-reflection-acceptance-delivery-2026-10-04.md)、[点评英文副本](docs/b1bh-review-english-copies-delivery-2026-10-04.md)和[手机来客配置](docs/b1bg-mobile-ai-roster-delivery-2026-10-04.md)继续保留，避免重复建设。
 
