@@ -1,0 +1,11 @@
+﻿sse.test.js 单文件复跑（证明该用例需要并发负载才复现）：
+  run 1: pass=15 fail=0
+  run 2: pass=15 fail=0
+  run 3: pass=15 fail=0
+  run 4: pass=15 fail=0
+  run 5: pass=15 fail=0
+  run 6: pass=15 fail=0
+  run 7: pass=15 fail=0
+  run 8: pass=15 fail=0
+
+结论：单文件 8/8 通过、无失败；故 R-10 的复现依赖全量并发的资源竞争，不是该文件自身的确定性缺陷。
