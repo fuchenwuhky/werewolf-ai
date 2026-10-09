@@ -1,0 +1,54 @@
+﻿
+=== 当前面向（需更新）（1 个文件）===
+   23  docs/work-items/2026/C01-web-debt/backend/delivery/shared-module-handoff.md
+
+=== 历史快照（不改写）（47 个文件）===
+   18  docs/work-items/2026/C01-web-debt/backend/issues/ISS-20261008-002-shared-module-boundary-v1.0.md
+   17  docs/fluency-plan.md
+   14  docs/upgrade-plan.md
+    9  docs/fix-plan-2026-09-21.md
+    5  docs/dual-platform-optimization-plan.md
+    4  docs/b1x-request-accounting-delivery-2026-10-03.md
+    4  docs/code-review-remediation-plan.md
+    4  docs/keypool-plan.md
+    4  docs/playtest-report.md
+    4  docs/work-items/2026/C01-web-debt/backend/planning/CHK-20261008-002-backend-v1.0.md
+    3  docs/acceptance-review-2026-09-21.md
+    3  docs/b1av-english-review-delivery-2026-10-03.md
+    3  docs/b1k-player-english-profile-delivery-2026-10-02.md
+    3  docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md
+    3  docs/rules.md
+    3  docs/work-items/2026/C01-web-debt/backend/research/STA-20261008-002-inherited-baseline-v1.0.md
+    2  docs/b1ad-speech-timeline-delivery-2026-10-03.md
+    2  docs/b1ag-decision-history-delivery-2026-10-03.md
+    2  docs/b1ai-live-display-performance-delivery-2026-10-03.md
+    2  docs/b1bi-english-memory-delivery-2026-10-04.md
+    2  docs/b1bk-english-system-delivery-2026-10-04.md
+    2  docs/construction-status-and-guidance-2026-09-23.md
+    2  docs/work-items/2026/C01-web-debt/backend/issues/ISS-20261008-003-temp-residue-instability-v1.0.md
+    2  artifacts/acceptance/C01/backend/B4/step-014/README.md
+    1  docs/ai-cast-content.md
+    1  docs/b1ac-decision-evidence-delivery-2026-10-03.md
+    1  docs/b1ak-private-display-backend-delivery-2026-10-03.md
+    1  docs/b1ax-review-persistence-history-delivery-2026-10-03.md
+    1  docs/b1bh-review-english-copies-delivery-2026-10-04.md
+    1  docs/b1bj-reflection-acceptance-delivery-2026-10-04.md
+    1  docs/b1h-private-note-translations-delivery-2026-10-02.md
+    1  docs/b1l-mobile-reference-history-delivery-2026-10-02.md
+    1  docs/b1p-model-repair-delivery-2026-10-02.md
+    1  docs/b1q-game-creation-backend-delivery-2026-10-02.md
+    1  docs/b1w-whole-request-budget-delivery-2026-10-02.md
+    1  docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md
+    1  docs/netease-official-catalog-research-2026-10-01.md
+    1  docs/next-stage-m0-closure.md
+    1  docs/roles.md
+    1  docs/work-items/2026/C01-web-debt/backend/issues/DEC-20261008-003-temp-residue-rework-v1.0.md
+    1  docs/work-items/2026/C01-web-debt/backend/planning/RMP-20261008-002-backend-v1.0.md
+    1  docs/work-items/2026/C01-web-debt/backend/research/RES-20261008-002-backend-v1.0.md
+    1  artifacts/acceptance/C01/backend/B2/cb2bd81/README.md
+    1  artifacts/acceptance/C01/backend/B2/e822295/README.md
+    1  artifacts/acceptance/C01/backend/B3/step-011/README.md
+    1  artifacts/acceptance/C01/backend/B3/step-012/README.md
+    1  artifacts/acceptance/C01/backend/B4/step-016/README.md
+
+当前面向旧引用合计 23 处，涉及 1 个文件

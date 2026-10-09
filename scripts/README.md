@@ -11,7 +11,7 @@
 - **`lint.js`** (`npm run lint`)：零依赖自定义架构与合规检查器，扫描全部源文件与测试用例，9 条规则。作用域与依赖方向**按领域前缀与解析后的仓库相对路径**判定（BE-D03），因此搬文件不会让规则静默失效：
   - `no-runtime-deps`：运行时零依赖（只允许相对路径与 Node 内建）。
   - `engine-rng` / `engine-no-ai` / `ai-no-api`：引擎随机性走 `game.rnd`；引擎不得依赖 AI；AI 不得反向依赖 API。后两条把 `require` 解析成仓库相对路径再判领域，相对深度变化不影响判定。
-  - `llm-must-go-through-scheduler`：生产 LLM **物理出口**是声明式清单 `LLM_TRANSPORT`（当前 `src/ai/llm-attempt.js`、`src/ai/probe.js`），清单外出现 `fetch(` 即拦；`src/ai` 内的并发扇出只允许 `AI_CONCURRENCY_OWNERS` 声明的模块；`src/engine` 允许扇出（最终仍排进 scheduler）。
+  - `llm-must-go-through-scheduler`：生产 LLM **物理出口**是声明式清单 `LLM_TRANSPORT`（当前 `src/ai/gateway/llm/llm-attempt.js`、`src/ai/gateway/transport/probe.js`），清单外出现 `fetch(` 即拦；`src/ai` 内的并发扇出只允许 `AI_CONCURRENCY_OWNERS` 声明的模块；`src/engine` 允许扇出（最终仍排进 scheduler）。
   - `api-no-sync-write`：**整个 API 领域**（`src/api.js` ＋ `src/api/**`）禁止同步写，例外只能登记进 `API_SYNC_WRITE_ALLOWED` 并写明理由。
   - `no-console` / `no-test-suffix-outside-test` 等见文件头注释。
   声明式清单由 `test/guard-coverage-contract.test.js` 核对：清单文件必须存在、必须与"真正出现 `fetch(`／`Promise.all` 的文件集合"逐字一致，规模上限 3。

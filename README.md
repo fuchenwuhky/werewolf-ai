@@ -129,7 +129,7 @@ src/engine/               角色、规则、流程、事件和可见性
 src/ai/                   模型客户端、调度、上下文、记忆与提示词
 src/profiles/             本机档案、头像、迁移、导入导出
 src/annotations/          私人笔记与并发控制
-src/request-scope.js      请求绝对截止时间与取消生命周期
+src/platform/request/scope.js      请求绝对截止时间与取消生命周期
 src/api.js                REST 接口与对局生命周期
 web/                      电脑前端及图鉴、AI 名册
 web/m/                    手机前端

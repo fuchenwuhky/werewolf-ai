@@ -18,7 +18,7 @@
 ## 公开入口、允许依赖与禁止依赖
 
 - 主要调用者：`src/api.js`、`src/api/domains/games/**`、`src/annotations/store.js`、
-  `src/ai/gateway/model-connection.js`、`src/reviews/display-copy.js`。
+  `src/ai/gateway/transport/model-connection.js`、`src/reviews/display-copy.js`。
 - 依赖边界：只依赖 `node:*`（`game-creation.js` 的 IO 可注入，便于故障注入测试）。
 
 ## 数据归属、错误与生命周期
