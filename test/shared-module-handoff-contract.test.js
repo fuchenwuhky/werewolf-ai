@@ -75,17 +75,18 @@ function scanConsumers() {
   return found;
 }
 
-/** 解析交接文档里的消费者表（`| 模块 | 消费者 | 行 | 拟去向 | 导出 |` 五列） */
+/** 解析交接文档里的消费者表（`| 模块 | 迁移前路径 | 交接路径 | 使用的导出 |` 四列） */
 function parseHandoffTable() {
   const rows = [];
   for (const line of fs.readFileSync(DOC, 'utf8').split(/\r?\n/)) {
     const cells = line.split('|').map((c) => c.trim());
-    if (cells.length < 7) continue;
+    if (cells.length < 6) continue;
     const module = /^`(.+)`$/.exec(cells[1]);
-    const consumer = /^`(.+)`$/.exec(cells[2]);
-    if (!module || !consumer) continue; // 表头与分隔行不匹配这个形态
+    const before = /^`(.+)`$/.exec(cells[2]);
+    const after = /^`(.+)`$/.exec(cells[3]);
+    if (!module || !before || !after) continue; // 表头与分隔行不匹配这个形态
     if (!MODULES.includes(module[1])) continue;
-    rows.push({ module: module[1], consumer: consumer[1], line: cells[3] });
+    rows.push({ module: module[1], before: before[1], consumer: after[1] });
   }
   return rows;
 }

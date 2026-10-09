@@ -95,11 +95,11 @@ test('E1：轻量补救真的把档位压到最低、预算封在极小上限、
 });
 
 test('P1：推送看门狗必须大于服务端心跳周期的 2 倍', () => {
-  // 真值来源必须是**实际生效**的那份常量：心跳由 src/api/common/constants.js 定义，
-  // 由 src/api/routes/stream-routes.js 使用（st.ticks % STREAM_PING_TICKS）。
+  // 真值来源必须是**实际生效**的那份常量：心跳由 src/api/constants.js 定义，
+  // 由 src/api/transport/stream-routes.js 使用（st.ticks % STREAM_PING_TICKS）。
   // 本用例原来从 src/api.js 读，而那里曾残留一份**过期的副本**（STREAM_PING_TICKS = 10，
   // 真实值 32），于是把 16s 的心跳算成 5s，判定阈值被悄悄放宽到 1/3.2，形同失效。
-  const constants = fs.readFileSync(path.join(__dirname, '..', 'src', 'api', 'common', 'constants.js'), 'utf8');
+  const constants = fs.readFileSync(path.join(__dirname, '..', 'src', 'api', 'constants.js'), 'utf8');
   const api = fs.readFileSync(path.join(__dirname, '..', 'src', 'api.js'), 'utf8');
   const app = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8');
   const tick = Number(/const STREAM_TICK_MS = (\d+)/.exec(constants)[1]);

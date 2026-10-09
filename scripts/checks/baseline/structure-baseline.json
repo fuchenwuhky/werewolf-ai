@@ -582,357 +582,357 @@
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/api/common/game-persistence.js",
-      "detail": "第 58 行 Async function 'saveGameDoc' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-persistence.js\u0000第 N 行 Async function 'saveGameDoc' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/game-persistence.js",
-      "detail": "第 69 行 Async arrow function has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-persistence.js\u0000第 N 行 Async arrow function has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/game-persistence.js",
-      "detail": "第 118 行 Function 'pruneGamesEntries' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-persistence.js\u0000第 N 行 Function 'pruneGamesEntries' has a complexity of 16. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/game-persistence.js",
-      "detail": "第 173 行 Async function 'generateLessons' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-persistence.js\u0000第 N 行 Async function 'generateLessons' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/game-persistence.js",
-      "detail": "第 244 行 Async function 'saveActiveEntries' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-persistence.js\u0000第 N 行 Async function 'saveActiveEntries' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/game-route-dispatcher.js",
-      "detail": "第 53 行 Function 'dispatchGameRoutes' has a complexity of 79. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has a complexity of 79. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/review-persistence.js",
-      "detail": "第 29 行 Async function 'persistReview' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/review-persistence.js\u0000第 N 行 Async function 'persistReview' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 67 行 Function 'dispatchCreationAndSaves' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchCreationAndSaves' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 101 行 Function 'dispatchProfileRoutes' has a complexity of 69. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has a complexity of 69. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/view-builder.js",
-      "detail": "第 125 行 Function 'buildPrivateGameDisplays' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/view-builder.js\u0000第 N 行 Function 'buildPrivateGameDisplays' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/common/view-builder.js",
-      "detail": "第 183 行 Function 'buildViewHelper' has a complexity of 27. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/common/view-builder.js\u0000第 N 行 Function 'buildViewHelper' has a complexity of 27. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/config-routes.js",
+      "rel": "src/api/domains/configuration/config-routes.js",
       "detail": "第 54 行 Async function 'handlePutConfig' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/config-routes.js\u0000第 N 行 Async function 'handlePutConfig' has a complexity of 18. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/api/domains/configuration/config-routes.js\u0000第 N 行 Async function 'handlePutConfig' has a complexity of 18. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/api/routes/creation-helpers.js",
-      "detail": "第 28 行 Function 'readCreationSave' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/creation-helpers.js\u0000第 N 行 Function 'readCreationSave' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/creation-helpers.js",
-      "detail": "第 94 行 Function 'validateCreationParams' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/creation-helpers.js\u0000第 N 行 Function 'validateCreationParams' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/creation-routes.js",
-      "detail": "第 78 行 Async function 'createGameOnce' has a complexity of 43. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/creation-routes.js\u0000第 N 行 Async function 'createGameOnce' has a complexity of 43. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-action-routes.js",
-      "detail": "第 17 行 Function 'handleAction' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-action-routes.js\u0000第 N 行 Function 'handleAction' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-action-routes.js",
-      "detail": "第 52 行 Function 'handleWolfTalk' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-action-routes.js\u0000第 N 行 Function 'handleWolfTalk' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-action-routes.js",
-      "detail": "第 92 行 Function 'handleExplodeAction' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-action-routes.js\u0000第 N 行 Function 'handleExplodeAction' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-action-routes.js",
-      "detail": "第 134 行 Function 'handleDuelAction' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-action-routes.js\u0000第 N 行 Function 'handleDuelAction' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-action-routes.js",
-      "detail": "第 207 行 Function 'handleStartGame' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-action-routes.js\u0000第 N 行 Function 'handleStartGame' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-crud-routes.js",
-      "detail": "第 21 行 Function 'handleStats' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-crud-routes.js\u0000第 N 行 Function 'handleStats' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-crud-routes.js",
-      "detail": "第 71 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-crud-routes.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-private-display-routes.js",
-      "detail": "第 26 行 Arrow function has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-private-display-routes.js\u0000第 N 行 Arrow function has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-resume-routes.js",
-      "detail": "第 63 行 Function 'resumePaused' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-resume-routes.js\u0000第 N 行 Function 'resumePaused' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-resume-routes.js",
-      "detail": "第 118 行 Function 'resumeGame' has a complexity of 31. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-resume-routes.js\u0000第 N 行 Function 'resumeGame' has a complexity of 31. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-review-helpers.js",
-      "detail": "第 58 行 Function 'resolvedReview' has a complexity of 31. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-review-helpers.js\u0000第 N 行 Function 'resolvedReview' has a complexity of 31. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-review-routes.js",
-      "detail": "第 57 行 Function 'validateReviewPreconditions' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-review-routes.js\u0000第 N 行 Function 'validateReviewPreconditions' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-review-routes.js",
-      "detail": "第 94 行 Function 'checkReviewJobCache' has a complexity of 30. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-review-routes.js\u0000第 N 行 Function 'checkReviewJobCache' has a complexity of 30. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-review-routes.js",
-      "detail": "第 148 行 Async function 'prepareReviewJobRecord' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-review-routes.js\u0000第 N 行 Async function 'prepareReviewJobRecord' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-runtime-routes.js",
-      "detail": "第 87 行 Function 'handleAgentDebug' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-runtime-routes.js\u0000第 N 行 Function 'handleAgentDebug' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/game-runtime-routes.js",
-      "detail": "第 144 行 Function 'handleSessionAndTokens' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/game-runtime-routes.js\u0000第 N 行 Function 'handleSessionAndTokens' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-crud-routes.js",
-      "detail": "第 44 行 Function 'countActiveGames' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-crud-routes.js\u0000第 N 行 Function 'countActiveGames' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-crud-routes.js",
-      "detail": "第 193 行 Async function 'handleRestoreProfile' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-crud-routes.js\u0000第 N 行 Async function 'handleRestoreProfile' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-export-routes.js",
-      "detail": "第 22 行 Function 'handleExportProfile' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-export-routes.js\u0000第 N 行 Function 'handleExportProfile' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-export-routes.js",
-      "detail": "第 27 行 Method 'resolveReview' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-export-routes.js\u0000第 N 行 Method 'resolveReview' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 40 行 Function 'dispatchPrivateHistoryRoutes' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchPrivateHistoryRoutes' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 83 行 Function 'dispatchHistoryDisplayRoutes' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchHistoryDisplayRoutes' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 113 行 Function 'dispatchReviewRoutes' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchReviewRoutes' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has a complexity of 37. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has a complexity of 37. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 75 行 Function 'handleProfilePrivateHistoryAccess' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryAccess' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 127 行 Function 'handleProfilePrivateHistory' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistory' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 170 行 Function 'ownedPublicHistory' has a complexity of 38. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'ownedPublicHistory' has a complexity of 38. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 41 行 Function 'reviewReadFailure' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Function 'reviewReadFailure' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 83 行 Function 'finishedReviewEntry' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Function 'finishedReviewEntry' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 182 行 Async arrow function has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Async arrow function has a complexity of 16. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has a complexity of 23. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has a complexity of 23. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-stats-routes.js",
-      "detail": "第 21 行 Function 'parseTimeValue' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Function 'parseTimeValue' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-stats-routes.js",
-      "detail": "第 84 行 Function 'collectProfileGameRows' has a complexity of 45. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Function 'collectProfileGameRows' has a complexity of 45. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-stats-routes.js",
-      "detail": "第 168 行 Function 'handleProfileStats' has a complexity of 26. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Function 'handleProfileStats' has a complexity of 26. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 108 行 Function 'listImportRecoveries' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Function 'listImportRecoveries' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 145 行 Async function 'retryImportRecoveries' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Async function 'retryImportRecoveries' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 225 行 Async function 'importApplyRes' has a complexity of 31. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Async function 'importApplyRes' has a complexity of 31. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/stream-routes.js",
-      "detail": "第 18 行 Function 'computeCheapSignature' has a complexity of 33. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/stream-routes.js\u0000第 N 行 Function 'computeCheapSignature' has a complexity of 33. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/stream-routes.js",
-      "detail": "第 54 行 Function 'computeStreamSignature' has a complexity of 34. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/stream-routes.js\u0000第 N 行 Function 'computeStreamSignature' has a complexity of 34. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/stream-routes.js",
-      "detail": "第 109 行 Function 'pushStream' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/stream-routes.js\u0000第 N 行 Function 'pushStream' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/domains/content/translation-routes.js",
       "detail": "第 24 行 Function 'collectTranslationTasks' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/translation-routes.js\u0000第 N 行 Function 'collectTranslationTasks' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/api/domains/content/translation-routes.js\u0000第 N 行 Function 'collectTranslationTasks' has a complexity of 14. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/domains/content/translation-routes.js",
       "detail": "第 65 行 Async function 'handleBatchTranslationStart' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/translation-routes.js\u0000第 N 行 Async function 'handleBatchTranslationStart' has a complexity of 16. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/api/domains/content/translation-routes.js\u0000第 N 行 Async function 'handleBatchTranslationStart' has a complexity of 16. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/domains/content/translation-routes.js",
       "detail": "第 157 行 Async function 'dispatchTranslationRoutes' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/api/routes/translation-routes.js\u0000第 N 行 Async function 'dispatchTranslationRoutes' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/api/domains/content/translation-routes.js\u0000第 N 行 Async function 'dispatchTranslationRoutes' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/creation/creation-helpers.js",
+      "detail": "第 28 行 Function 'readCreationSave' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/creation/creation-helpers.js\u0000第 N 行 Function 'readCreationSave' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/creation/creation-helpers.js",
+      "detail": "第 94 行 Function 'validateCreationParams' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/creation/creation-helpers.js\u0000第 N 行 Function 'validateCreationParams' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/creation/creation-routes.js",
+      "detail": "第 78 行 Async function 'createGameOnce' has a complexity of 43. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/creation/creation-routes.js\u0000第 N 行 Async function 'createGameOnce' has a complexity of 43. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "detail": "第 17 行 Function 'handleAction' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-action-routes.js\u0000第 N 行 Function 'handleAction' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "detail": "第 52 行 Function 'handleWolfTalk' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-action-routes.js\u0000第 N 行 Function 'handleWolfTalk' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "detail": "第 92 行 Function 'handleExplodeAction' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-action-routes.js\u0000第 N 行 Function 'handleExplodeAction' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "detail": "第 134 行 Function 'handleDuelAction' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-action-routes.js\u0000第 N 行 Function 'handleDuelAction' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "detail": "第 207 行 Function 'handleStartGame' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-action-routes.js\u0000第 N 行 Function 'handleStartGame' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
+      "detail": "第 21 行 Function 'handleStats' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-crud-routes.js\u0000第 N 行 Function 'handleStats' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
+      "detail": "第 71 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-crud-routes.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "detail": "第 58 行 Async function 'saveGameDoc' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-persistence.js\u0000第 N 行 Async function 'saveGameDoc' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "detail": "第 69 行 Async arrow function has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-persistence.js\u0000第 N 行 Async arrow function has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "detail": "第 118 行 Function 'pruneGamesEntries' has a complexity of 16. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-persistence.js\u0000第 N 行 Function 'pruneGamesEntries' has a complexity of 16. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "detail": "第 173 行 Async function 'generateLessons' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-persistence.js\u0000第 N 行 Async function 'generateLessons' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "detail": "第 244 行 Async function 'saveActiveEntries' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-persistence.js\u0000第 N 行 Async function 'saveActiveEntries' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-private-display-routes.js",
+      "detail": "第 26 行 Arrow function has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-private-display-routes.js\u0000第 N 行 Arrow function has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-resume-routes.js",
+      "detail": "第 63 行 Function 'resumePaused' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-resume-routes.js\u0000第 N 行 Function 'resumePaused' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-resume-routes.js",
+      "detail": "第 118 行 Function 'resumeGame' has a complexity of 31. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-resume-routes.js\u0000第 N 行 Function 'resumeGame' has a complexity of 31. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-runtime-routes.js",
+      "detail": "第 87 行 Function 'handleAgentDebug' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-runtime-routes.js\u0000第 N 行 Function 'handleAgentDebug' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/play/game-runtime-routes.js",
+      "detail": "第 144 行 Function 'handleSessionAndTokens' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/play/game-runtime-routes.js\u0000第 N 行 Function 'handleSessionAndTokens' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/game-review-helpers.js",
+      "detail": "第 58 行 Function 'resolvedReview' has a complexity of 31. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/game-review-helpers.js\u0000第 N 行 Function 'resolvedReview' has a complexity of 31. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "detail": "第 57 行 Function 'validateReviewPreconditions' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/game-review-routes.js\u0000第 N 行 Function 'validateReviewPreconditions' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "detail": "第 94 行 Function 'checkReviewJobCache' has a complexity of 30. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/game-review-routes.js\u0000第 N 行 Function 'checkReviewJobCache' has a complexity of 30. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "detail": "第 148 行 Async function 'prepareReviewJobRecord' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/game-review-routes.js\u0000第 N 行 Async function 'prepareReviewJobRecord' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/review-persistence.js",
+      "detail": "第 29 行 Async function 'persistReview' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/review-persistence.js\u0000第 N 行 Async function 'persistReview' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/view-builder.js",
+      "detail": "第 125 行 Function 'buildPrivateGameDisplays' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/view-builder.js\u0000第 N 行 Function 'buildPrivateGameDisplays' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/games/review/view-builder.js",
+      "detail": "第 183 行 Function 'buildViewHelper' has a complexity of 27. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/games/review/view-builder.js\u0000第 N 行 Function 'buildViewHelper' has a complexity of 27. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-crud-routes.js",
+      "detail": "第 44 行 Function 'countActiveGames' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-crud-routes.js\u0000第 N 行 Function 'countActiveGames' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-crud-routes.js",
+      "detail": "第 193 行 Async function 'handleRestoreProfile' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-crud-routes.js\u0000第 N 行 Async function 'handleRestoreProfile' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-export-routes.js",
+      "detail": "第 22 行 Function 'handleExportProfile' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-export-routes.js\u0000第 N 行 Function 'handleExportProfile' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-export-routes.js",
+      "detail": "第 27 行 Method 'resolveReview' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-export-routes.js\u0000第 N 行 Method 'resolveReview' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has a complexity of 37. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has a complexity of 37. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 75 行 Function 'handleProfilePrivateHistoryAccess' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryAccess' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 127 行 Function 'handleProfilePrivateHistory' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistory' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 170 行 Function 'ownedPublicHistory' has a complexity of 38. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'ownedPublicHistory' has a complexity of 38. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 41 行 Function 'reviewReadFailure' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Function 'reviewReadFailure' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 83 行 Function 'finishedReviewEntry' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Function 'finishedReviewEntry' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 182 行 Async arrow function has a complexity of 16. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Async arrow function has a complexity of 16. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has a complexity of 23. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has a complexity of 23. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
+      "detail": "第 21 行 Function 'parseTimeValue' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Function 'parseTimeValue' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
+      "detail": "第 84 行 Function 'collectProfileGameRows' has a complexity of 45. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Function 'collectProfileGameRows' has a complexity of 45. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
+      "detail": "第 168 行 Function 'handleProfileStats' has a complexity of 26. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Function 'handleProfileStats' has a complexity of 26. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 108 行 Function 'listImportRecoveries' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Function 'listImportRecoveries' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 145 行 Async function 'retryImportRecoveries' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Async function 'retryImportRecoveries' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 225 行 Async function 'importApplyRes' has a complexity of 31. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Async function 'importApplyRes' has a complexity of 31. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/game-route-dispatcher.js",
+      "detail": "第 53 行 Function 'dispatchGameRoutes' has a complexity of 79. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has a complexity of 79. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 40 行 Function 'dispatchPrivateHistoryRoutes' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchPrivateHistoryRoutes' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 83 行 Function 'dispatchHistoryDisplayRoutes' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchHistoryDisplayRoutes' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 113 行 Function 'dispatchReviewRoutes' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchReviewRoutes' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 67 行 Function 'dispatchCreationAndSaves' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchCreationAndSaves' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 101 行 Function 'dispatchProfileRoutes' has a complexity of 69. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has a complexity of 69. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/transport/stream-routes.js",
+      "detail": "第 18 行 Function 'computeCheapSignature' has a complexity of 33. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/transport/stream-routes.js\u0000第 N 行 Function 'computeCheapSignature' has a complexity of 33. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/transport/stream-routes.js",
+      "detail": "第 54 行 Function 'computeStreamSignature' has a complexity of 34. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/transport/stream-routes.js\u0000第 N 行 Function 'computeStreamSignature' has a complexity of 34. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/api/transport/stream-routes.js",
+      "detail": "第 109 行 Function 'pushStream' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/api/transport/stream-routes.js\u0000第 N 行 Function 'pushStream' has a complexity of 19. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
@@ -1662,123 +1662,123 @@
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/common/constants.js",
+      "rel": "src/api/constants.js",
       "detail": "第 59 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/common/constants.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/constants.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/game-crud-routes.js",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
       "detail": "第 39 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/games/play/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/game-crud-routes.js",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
       "detail": "第 41 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/games/play/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/game-crud-routes.js",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
       "detail": "第 46 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/games/play/game-crud-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-history-display-routes.js",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
       "detail": "第 90 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-history-display-routes.js",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
       "detail": "第 91 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-review-routes.js",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
       "detail": "第 59 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-stats-routes.js",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
       "detail": "第 183 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-stats-routes.js",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
       "detail": "第 185 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 183 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 189 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 194 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 195 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 272 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 283 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 285 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 300 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 303 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "detail": "第 321 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/api/routes/stream-routes.js",
+      "rel": "src/api/transport/stream-routes.js",
       "detail": "第 224 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/api/routes/stream-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/api/transport/stream-routes.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
@@ -1974,75 +1974,75 @@
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/api/common/api-lifecycle.js",
-      "detail": "第 35 行 Function 'initApiServices' has too many lines (70). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/common/api-lifecycle.js\u0000第 N 行 Function 'initApiServices' has too many lines (70). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/common/game-route-dispatcher.js",
-      "detail": "第 53 行 Function 'dispatchGameRoutes' has too many lines (71). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/common/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has too many lines (71). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 101 行 Function 'dispatchProfileRoutes' has too many lines (97). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has too many lines (97). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/creation-routes.js",
-      "detail": "第 78 行 Async function 'createGameOnce' has too many lines (129). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/creation-routes.js\u0000第 N 行 Async function 'createGameOnce' has too many lines (129). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has too many lines (68). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has too many lines (68). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-export-routes.js",
-      "detail": "第 22 行 Function 'handleExportProfile' has too many lines (61). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-export-routes.js\u0000第 N 行 Function 'handleExportProfile' has too many lines (61). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has too many lines (79). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has too many lines (79). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has too many lines (66). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has too many lines (66). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-stats-routes.js",
-      "detail": "第 84 行 Function 'collectProfileGameRows' has too many lines (73). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-stats-routes.js\u0000第 N 行 Function 'collectProfileGameRows' has too many lines (73). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 145 行 Async function 'retryImportRecoveries' has too many lines (70). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Async function 'retryImportRecoveries' has too many lines (70). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 225 行 Async function 'importApplyRes' has too many lines (137). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Async function 'importApplyRes' has too many lines (137). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/domains/content/translation-routes.js",
       "detail": "第 65 行 Async function 'handleBatchTranslationStart' has too many lines (76). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/api/routes/translation-routes.js\u0000第 N 行 Async function 'handleBatchTranslationStart' has too many lines (76). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/content/translation-routes.js\u0000第 N 行 Async function 'handleBatchTranslationStart' has too many lines (76). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/games/creation/creation-routes.js",
+      "detail": "第 78 行 Async function 'createGameOnce' has too many lines (129). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/games/creation/creation-routes.js\u0000第 N 行 Async function 'createGameOnce' has too many lines (129). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has too many lines (68). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has too many lines (68). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-export-routes.js",
+      "detail": "第 22 行 Function 'handleExportProfile' has too many lines (61). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-export-routes.js\u0000第 N 行 Function 'handleExportProfile' has too many lines (61). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has too many lines (79). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has too many lines (79). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has too many lines (66). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has too many lines (66). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
+      "detail": "第 84 行 Function 'collectProfileGameRows' has too many lines (73). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-stats-routes.js\u0000第 N 行 Function 'collectProfileGameRows' has too many lines (73). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 145 行 Async function 'retryImportRecoveries' has too many lines (70). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Async function 'retryImportRecoveries' has too many lines (70). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 225 行 Async function 'importApplyRes' has too many lines (137). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Async function 'importApplyRes' has too many lines (137). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/lifecycle.js",
+      "detail": "第 35 行 Function 'initApiServices' has too many lines (70). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/lifecycle.js\u0000第 N 行 Function 'initApiServices' has too many lines (70). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/routing/game-route-dispatcher.js",
+      "detail": "第 53 行 Function 'dispatchGameRoutes' has too many lines (71). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/routing/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has too many lines (71). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 101 行 Function 'dispatchProfileRoutes' has too many lines (97). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has too many lines (97). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
@@ -2238,255 +2238,255 @@
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/api/common/game-route-dispatcher.js",
-      "detail": "第 53 行 Function 'dispatchGameRoutes' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/common/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/common/rate-limiter.js",
-      "detail": "第 21 行 Function 'checkRateAllow' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/common/rate-limiter.js\u0000第 N 行 Function 'checkRateAllow' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 47 行 Function 'dispatchSystemAndConfig' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchSystemAndConfig' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 67 行 Function 'dispatchCreationAndSaves' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchCreationAndSaves' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/common/route-dispatcher.js",
-      "detail": "第 101 行 Function 'dispatchProfileRoutes' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/common/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/config-routes.js",
+      "rel": "src/api/domains/configuration/config-routes.js",
       "detail": "第 218 行 Async function 'dispatchConfig' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/config-routes.js\u0000第 N 行 Async function 'dispatchConfig' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/api/domains/configuration/config-routes.js\u0000第 N 行 Async function 'dispatchConfig' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/api/routes/device-routes.js",
+      "rel": "src/api/domains/configuration/device-routes.js",
       "detail": "第 61 行 Function 'dispatchDeviceRoutes' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/device-routes.js\u0000第 N 行 Function 'dispatchDeviceRoutes' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/api/domains/configuration/device-routes.js\u0000第 N 行 Function 'dispatchDeviceRoutes' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 23 行 Function 'checkAnnotationAccess' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Function 'checkAnnotationAccess' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 53 行 Function 'handleGameAnnotationsGet' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Function 'handleGameAnnotationsGet' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 70 行 Async function 'handleGameAnnotationsPut' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameAnnotationsPut' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 101 行 Async function 'handleGameAnnotationDelete' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameAnnotationDelete' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 131 行 Async function 'handleGameNoteTranslationPut' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPut' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-private-display-routes.js",
-      "detail": "第 57 行 Function 'handleGamePrivateDisplayGet' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-private-display-routes.js\u0000第 N 行 Function 'handleGamePrivateDisplayGet' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-private-display-routes.js",
-      "detail": "第 77 行 Async function 'handleGamePrivateDisplayWrite' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-private-display-routes.js\u0000第 N 行 Async function 'handleGamePrivateDisplayWrite' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-resume-routes.js",
-      "detail": "第 186 行 Function 'handleResume' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-resume-routes.js\u0000第 N 行 Function 'handleResume' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-review-helpers.js",
-      "detail": "第 58 行 Function 'resolvedReview' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-review-helpers.js\u0000第 N 行 Function 'resolvedReview' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-review-helpers.js",
-      "detail": "第 106 行 Async function 'executeMockReview' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-review-helpers.js\u0000第 N 行 Async function 'executeMockReview' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-review-routes.js",
-      "detail": "第 94 行 Function 'checkReviewJobCache' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-review-routes.js\u0000第 N 行 Function 'checkReviewJobCache' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-review-routes.js",
-      "detail": "第 148 行 Async function 'prepareReviewJobRecord' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-review-routes.js\u0000第 N 行 Async function 'prepareReviewJobRecord' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/game-runtime-routes.js",
-      "detail": "第 144 行 Function 'handleSessionAndTokens' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/game-runtime-routes.js\u0000第 N 行 Function 'handleSessionAndTokens' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-avatar-routes.js",
-      "detail": "第 19 行 Function 'handleGetProfileAvatar' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-avatar-routes.js\u0000第 N 行 Function 'handleGetProfileAvatar' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 40 行 Function 'dispatchPrivateHistoryRoutes' has too many parameters (9). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchPrivateHistoryRoutes' has too many parameters (9). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 83 行 Function 'dispatchHistoryDisplayRoutes' has too many parameters (9). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchHistoryDisplayRoutes' has too many parameters (9). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 113 行 Function 'dispatchReviewRoutes' has too many parameters (8). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchReviewRoutes' has too many parameters (8). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
-      "detail": "第 156 行 Function 'dispatchProfileGameSubRoutes' has too many parameters (9). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchProfileGameSubRoutes' has too many parameters (9). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 25 行 Function 'getHistoryDisplayRow' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Function 'getHistoryDisplayRow' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 44 行 Function 'handleProfileHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Function 'handleProfileHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has too many parameters (10). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has too many parameters (10). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 165 行 Function 'getPrivateHistoryDisplayContext' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Function 'getPrivateHistoryDisplayContext' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 192 行 Function 'handleProfilePrivateHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-display-routes.js",
-      "detail": "第 224 行 Async function 'handleProfilePrivateHistoryDisplayWrite' has too many parameters (8). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfilePrivateHistoryDisplayWrite' has too many parameters (8). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 24 行 Function 'handleProfileGameHistory' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'handleProfileGameHistory' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 75 行 Function 'handleProfilePrivateHistoryAccess' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryAccess' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-history-routes.js",
-      "detail": "第 127 行 Function 'handleProfilePrivateHistory' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistory' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 41 行 Function 'reviewReadFailure' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Function 'reviewReadFailure' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 83 行 Function 'finishedReviewEntry' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Function 'finishedReviewEntry' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 177 行 Async function 'handleProfileRetryReview' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileRetryReview' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-review-routes.js",
-      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/profile-transfer-routes.js",
-      "detail": "第 380 行 Function 'dispatchProfileTransfer' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/profile-transfer-routes.js\u0000第 N 行 Function 'dispatchProfileTransfer' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/stream-routes.js",
-      "detail": "第 177 行 Function 'handleStream' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/stream-routes.js\u0000第 N 行 Function 'handleStream' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/domains/content/translation-routes.js",
       "detail": "第 157 行 Async function 'dispatchTranslationRoutes' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/api/routes/translation-routes.js\u0000第 N 行 Async function 'dispatchTranslationRoutes' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/api/domains/content/translation-routes.js\u0000第 N 行 Async function 'dispatchTranslationRoutes' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 23 行 Function 'checkAnnotationAccess' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Function 'checkAnnotationAccess' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 53 行 Function 'handleGameAnnotationsGet' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Function 'handleGameAnnotationsGet' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 70 行 Async function 'handleGameAnnotationsPut' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameAnnotationsPut' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 101 行 Async function 'handleGameAnnotationDelete' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameAnnotationDelete' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 131 行 Async function 'handleGameNoteTranslationPut' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPut' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "detail": "第 161 行 Async function 'handleGameNoteTranslationPreview' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-notes-routes.js\u0000第 N 行 Async function 'handleGameNoteTranslationPreview' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-private-display-routes.js",
+      "detail": "第 57 行 Function 'handleGamePrivateDisplayGet' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-private-display-routes.js\u0000第 N 行 Function 'handleGamePrivateDisplayGet' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-private-display-routes.js",
+      "detail": "第 77 行 Async function 'handleGamePrivateDisplayWrite' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-private-display-routes.js\u0000第 N 行 Async function 'handleGamePrivateDisplayWrite' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-resume-routes.js",
+      "detail": "第 186 行 Function 'handleResume' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-resume-routes.js\u0000第 N 行 Function 'handleResume' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/play/game-runtime-routes.js",
+      "detail": "第 144 行 Function 'handleSessionAndTokens' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/play/game-runtime-routes.js\u0000第 N 行 Function 'handleSessionAndTokens' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/review/game-review-helpers.js",
+      "detail": "第 58 行 Function 'resolvedReview' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/review/game-review-helpers.js\u0000第 N 行 Function 'resolvedReview' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/review/game-review-helpers.js",
+      "detail": "第 106 行 Async function 'executeMockReview' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/review/game-review-helpers.js\u0000第 N 行 Async function 'executeMockReview' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "detail": "第 94 行 Function 'checkReviewJobCache' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/review/game-review-routes.js\u0000第 N 行 Function 'checkReviewJobCache' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "detail": "第 148 行 Async function 'prepareReviewJobRecord' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/games/review/game-review-routes.js\u0000第 N 行 Async function 'prepareReviewJobRecord' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-avatar-routes.js",
+      "detail": "第 19 行 Function 'handleGetProfileAvatar' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-avatar-routes.js\u0000第 N 行 Function 'handleGetProfileAvatar' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 25 行 Function 'getHistoryDisplayRow' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Function 'getHistoryDisplayRow' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 44 行 Function 'handleProfileHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Function 'handleProfileHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 70 行 Async function 'handleProfileHistoryDisplayWrite' has too many parameters (10). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfileHistoryDisplayWrite' has too many parameters (10). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 165 行 Function 'getPrivateHistoryDisplayContext' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Function 'getPrivateHistoryDisplayContext' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 192 行 Function 'handleProfilePrivateHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryDisplayGet' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "detail": "第 224 行 Async function 'handleProfilePrivateHistoryDisplayWrite' has too many parameters (8). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-display-routes.js\u0000第 N 行 Async function 'handleProfilePrivateHistoryDisplayWrite' has too many parameters (8). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 24 行 Function 'handleProfileGameHistory' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'handleProfileGameHistory' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 75 行 Function 'handleProfilePrivateHistoryAccess' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistoryAccess' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "detail": "第 127 行 Function 'handleProfilePrivateHistory' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-history-routes.js\u0000第 N 行 Function 'handleProfilePrivateHistory' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 41 行 Function 'reviewReadFailure' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Function 'reviewReadFailure' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 83 行 Function 'finishedReviewEntry' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Function 'finishedReviewEntry' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 177 行 Async function 'handleProfileRetryReview' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileRetryReview' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "detail": "第 219 行 Async function 'handleProfileReviewDisplay' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-review-routes.js\u0000第 N 行 Async function 'handleProfileReviewDisplay' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "detail": "第 380 行 Function 'dispatchProfileTransfer' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/domains/profiles/profile-transfer-routes.js\u0000第 N 行 Function 'dispatchProfileTransfer' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/game-route-dispatcher.js",
+      "detail": "第 53 行 Function 'dispatchGameRoutes' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/game-route-dispatcher.js\u0000第 N 行 Function 'dispatchGameRoutes' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 40 行 Function 'dispatchPrivateHistoryRoutes' has too many parameters (9). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchPrivateHistoryRoutes' has too many parameters (9). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 83 行 Function 'dispatchHistoryDisplayRoutes' has too many parameters (9). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchHistoryDisplayRoutes' has too many parameters (9). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 113 行 Function 'dispatchReviewRoutes' has too many parameters (8). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchReviewRoutes' has too many parameters (8). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "detail": "第 156 行 Function 'dispatchProfileGameSubRoutes' has too many parameters (9). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/profile-games-dispatcher.js\u0000第 N 行 Function 'dispatchProfileGameSubRoutes' has too many parameters (9). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 47 行 Function 'dispatchSystemAndConfig' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchSystemAndConfig' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 67 行 Function 'dispatchCreationAndSaves' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchCreationAndSaves' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/routing/route-dispatcher.js",
+      "detail": "第 101 行 Function 'dispatchProfileRoutes' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/routing/route-dispatcher.js\u0000第 N 行 Function 'dispatchProfileRoutes' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/transport/rate-limiter.js",
+      "detail": "第 21 行 Function 'checkRateAllow' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/transport/rate-limiter.js\u0000第 N 行 Function 'checkRateAllow' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/api/transport/stream-routes.js",
+      "detail": "第 177 行 Function 'handleStream' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/api/transport/stream-routes.js\u0000第 N 行 Function 'handleStream' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
@@ -2556,18 +2556,6 @@
     },
     {
       "rule": "density",
-      "rel": "src/api/common",
-      "detail": "叶目录直接代码文件 10 > 8",
-      "fingerprint": "density\u0000src/api/common\u0000叶目录直接代码文件 N > N"
-    },
-    {
-      "rule": "density",
-      "rel": "src/api/routes",
-      "detail": "叶目录直接代码文件 25 > 8",
-      "fingerprint": "density\u0000src/api/routes\u0000叶目录直接代码文件 N > N"
-    },
-    {
-      "rule": "density",
       "rel": "src/engine",
       "detail": "叶目录直接代码文件 29 > 8",
       "fingerprint": "density\u0000src/engine\u0000叶目录直接代码文件 N > N"
@@ -2581,7 +2569,7 @@
     {
       "rule": "density",
       "rel": "test",
-      "detail": "叶目录直接代码文件 240 > 8",
+      "detail": "叶目录直接代码文件 241 > 8",
       "fingerprint": "density\u0000test\u0000叶目录直接代码文件 N > N"
     }
   ],
@@ -2813,153 +2801,153 @@
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/common/api-lifecycle.js",
+      "rel": "src/api/constants.js",
       "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/common/constants.js",
-      "count": 1
+      "rel": "src/api/domains/configuration/config-routes.js",
+      "count": 6
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/common/game-persistence.js",
+      "rel": "src/api/domains/configuration/system-routes.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/content/translation-routes.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/creation/creation-helpers.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/creation/creation-routes.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/games/play/game-persistence.js",
       "count": 17
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/common/game-route-dispatcher.js",
-      "count": 14
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/common/http-utils.js",
-      "count": 7
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/common/rate-limiter.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/common/route-dispatcher.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/common/view-builder.js",
-      "count": 6
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/config-routes.js",
-      "count": 6
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/creation-helpers.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/creation-routes.js",
+      "rel": "src/api/domains/games/play/game-private-display-routes.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-action-routes.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-crud-routes.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-notes-routes.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-private-display-routes.js",
+      "rel": "src/api/domains/games/play/game-runtime-routes.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-review-helpers.js",
+      "rel": "src/api/domains/games/review/game-review-helpers.js",
       "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-review-routes.js",
+      "rel": "src/api/domains/games/review/game-review-routes.js",
       "count": 5
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-review-save-routes.js",
+      "rel": "src/api/domains/games/review/game-review-save-routes.js",
       "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/game-runtime-routes.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-crud-routes.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-export-routes.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-games-dispatcher.js",
+      "rel": "src/api/domains/games/review/view-builder.js",
       "count": 6
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-history-display-routes.js",
+      "rel": "src/api/domains/profiles/profile-crud-routes.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/profiles/profile-export-routes.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
       "count": 11
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-history-routes.js",
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
       "count": 13
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-review-routes.js",
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
       "count": 13
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-stats-routes.js",
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
       "count": 12
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/profile-transfer-routes.js",
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
       "count": 7
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/stream-routes.js",
-      "count": 3
+      "rel": "src/api/lifecycle.js",
+      "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/system-routes.js",
-      "count": 3
+      "rel": "src/api/routing/game-route-dispatcher.js",
+      "count": 14
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/api/routes/translation-routes.js",
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "count": 6
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/routing/route-dispatcher.js",
       "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/transport/http-utils.js",
+      "count": 7
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/transport/rate-limiter.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/api/transport/stream-routes.js",
+      "count": 3
     },
     {
       "rule": "ast:local/function-comment",

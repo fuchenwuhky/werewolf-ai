@@ -13,44 +13,44 @@ const { previewNoteTranslation } = require('./translations/note-preview');
 const { previewHistoryTranslation } = require('./translations/history-preview');
 const { previewReviewTranslation } = require('./translations/review-preview');
 const { extractLiveText } = require('./ai/stream');
-const { SAVE_DIR, keyBindingOf, STREAM_TICK_MS } = require('./api/common/constants');
-const { statusOf, json, readBody: readHttpJsonBody, isRateAllowed } = require('./api/common/http-utils');
-const { setReview, persistReview } = require('./api/common/review-persistence');
-const { initApiServices, legacyExperienceOwnerId, experienceFor } = require('./api/common/api-lifecycle');
+const { SAVE_DIR, keyBindingOf, STREAM_TICK_MS } = require('./api/constants');
+const { statusOf, json, readBody: readHttpJsonBody, isRateAllowed } = require('./api/transport/http-utils');
+const { setReview, persistReview } = require('./api/domains/games/review/review-persistence');
+const { initApiServices, legacyExperienceOwnerId, experienceFor } = require('./api/lifecycle');
 const {
   saveMeta, buildSaveDocument, saveGameDoc, pruneGamesEntries,
   loadSaveDocHelper, rebuildFromAnchorHelper, saveFinalWithRetry,
   generateLessons, driveGame, saveActiveEntries,
-} = require('./api/common/game-persistence');
+} = require('./api/domains/games/play/game-persistence');
 const {
   getOwnerEnglishName, projectPlayersForViewer, buildPendingTask,
   buildQueuedInterrupts, buildPublicGameDisplays, buildPrivateGameDisplays,
   decorateReviewDisplay, buildViewHelper,
-} = require('./api/common/view-builder');
-const { computeCheapSignature, computeStreamSignature, tickStreams, closeStreams, pushStream } = require('./api/routes/stream-routes');
-const { handleExportProfile, importApplyRes, retryImportRecoveries, dispatchProfileTransfer } = require('./api/routes/profile-transfer-routes');
-const { countActiveGames } = require('./api/routes/profile-crud-routes');
-const { handleStats, handleListSaves } = require('./api/routes/game-crud-routes');
-const { createGame } = require('./api/routes/creation-routes');
-const { restoreUnstarted } = require('./api/routes/creation-helpers');
-const { ownedPublicHistory, privateHistorySource } = require('./api/routes/profile-history-routes');
+} = require('./api/domains/games/review/view-builder');
+const { computeCheapSignature, computeStreamSignature, tickStreams, closeStreams, pushStream } = require('./api/transport/stream-routes');
+const { handleExportProfile, importApplyRes, retryImportRecoveries, dispatchProfileTransfer } = require('./api/domains/profiles/profile-transfer-routes');
+const { countActiveGames } = require('./api/domains/profiles/profile-crud-routes');
+const { handleStats, handleListSaves } = require('./api/domains/games/play/game-crud-routes');
+const { createGame } = require('./api/domains/games/creation/creation-routes');
+const { restoreUnstarted } = require('./api/domains/games/creation/creation-helpers');
+const { ownedPublicHistory, privateHistorySource } = require('./api/domains/profiles/profile-history-routes');
 const {
   handleProfileHistoryDisplayWrite,
   handleProfilePrivateHistoryDisplayGet,
   handleProfilePrivateHistoryDisplayWrite,
-} = require('./api/routes/profile-history-display-routes');
-const { getPrivateDisplayContext } = require('./api/routes/game-private-display-routes');
-const { resolvedReview, handleStartReview } = require('./api/routes/game-review-routes');
-const { handleRetryReviewSave } = require('./api/routes/game-review-save-routes');
-const { reviewReadFailure } = require('./api/routes/profile-review-routes');
-const { resumePaused, resumeGame } = require('./api/routes/game-resume-routes');
+} = require('./api/domains/profiles/profile-history-display-routes');
+const { getPrivateDisplayContext } = require('./api/domains/games/play/game-private-display-routes');
+const { resolvedReview, handleStartReview } = require('./api/domains/games/review/game-review-routes');
+const { handleRetryReviewSave } = require('./api/domains/games/review/game-review-save-routes');
+const { reviewReadFailure } = require('./api/domains/profiles/profile-review-routes');
+const { resumePaused, resumeGame } = require('./api/domains/games/play/game-resume-routes');
 const {
   handleWolfTalk, handleExplodeAction, handleDuelAction, handleStartGame, handleTerminate,
-} = require('./api/routes/game-action-routes');
-const { dispatchAuth, denyManagement } = require('./api/routes/system-routes');
+} = require('./api/domains/games/play/game-action-routes');
+const { dispatchAuth, denyManagement } = require('./api/domains/configuration/system-routes');
 const {
   dispatchSystemAndConfig, dispatchCreationAndSaves, dispatchProfileRoutes, dispatchGameRoutes,
-} = require('./api/common/route-dispatcher');
+} = require('./api/routing/route-dispatcher');
 const { cleanupStaleTmp, STALE_TMP_MS } = require('./tmp-files');
 
 const GHOST_TOKEN = Symbol('no-such-game');

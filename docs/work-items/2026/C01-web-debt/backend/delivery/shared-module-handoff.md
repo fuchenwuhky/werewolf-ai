@@ -29,43 +29,43 @@
 结论：五个模块都能在**无 `window`／`document`** 的 Node 下加载，且导出集合已冻结为快照
 （`test/shared-module-handoff-contract.test.js` 逐字核对）。前端迁移时**不得**改变这些导出名与返回形状。
 
-## 3 消费者交接表（BE-X01 基线：27 处引用，23 个不同后端文件）
+## 3 消费者交接表（BE-X01 基线 ＋ BE-X02 回填：27 处引用，23 个不同后端文件）
 
-一行只描述一个**真实消费者**（不写「src 全部」）。`拟去向` 是目录级的计划落点（PLN §4 目标树）；
-**具体文件名**在对应 STEP 的迁移表里定，最终路径与「消费者交接路径」由 **BE-X03** 回填。
+一行只描述一个**真实消费者**（不写「src 全部」）。`消费者交接路径` 一列由 **BE-X02** 随每次消费者迁移
+回填：目前是 STEP-011（`src/api` 分层）后的真实路径，其余未迁移的消费者仍等于迁移前路径。
 
-| 模块（旧路径） | 消费者（旧路径） | 行 | 拟去向（目录级） | 使用的导出 |
-|---|---|---|---|---|
-| `web/ai-cast.js` | `src/ai/personalities.js` | 8 | `src/ai/agent/` | `profileForName` |
-| `web/ai-cast.js` | `src/ai/system-en.js` | 5 | `src/ai/agent/` | 整模块 |
-| `web/ai-cast.js` | `src/api/routes/system-routes.js` | 49 | `src/api/domains/configuration/` | `displayName` |
-| `web/ai-cast.js` | `src/names.js` | 43 | `src/platform/` | `NAMES` |
-| `web/shared/content-locale.js` | `src/ai/coach-en.js` | 3 | `src/ai/agent/` | 整模块 |
-| `web/shared/content-locale.js` | `src/ai/context-facts.js` | 23 | `src/ai/context/` | 整模块 |
-| `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | 103 | `src/ai/context/` | 整模块 |
-| `web/shared/content-locale.js` | `src/ai/system-en.js` | 4 | `src/ai/agent/` | 整模块 |
-| `web/shared/content-locale.js` | `src/profiles/public-history.js` | 7 | `src/profiles/display/` | 整模块 |
-| `web/shared/game-locale.js` | `src/ai/coach-en.js` | 4 | `src/ai/agent/` | 整模块 |
-| `web/shared/game-locale.js` | `src/engine/render.js` | 7 | `src/engine/game/` | 整模块 |
-| `web/shared/game-locale.js` | `src/profiles/private-displays.js` | 7 | `src/profiles/display/` | 整模块 |
-| `web/shared/game-locale.js` | `src/profiles/private-history.js` | 5 | `src/profiles/display/` | 整模块 |
-| `web/shared/game-locale.js` | `src/profiles/public-history.js` | 6 | `src/profiles/display/` | 整模块 |
-| `web/shared/locale-state.js` | `src/ai/journal.js` | 16 | `src/ai/context/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/common/game-route-dispatcher.js` | 8 | `src/api/routing/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/creation-helpers.js` | 12 | `src/api/domains/games/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/creation-routes.js` | 11 | `src/api/domains/games/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/game-crud-routes.js` | 12 | `src/api/domains/games/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/game-runtime-routes.js` | 7 | `src/api/domains/games/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/profile-stats-routes.js` | 11 | `src/api/domains/profiles/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/api/routes/profile-transfer-routes.js` | 12 | `src/api/domains/profiles/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/engine/game-init.js` | 14 | `src/engine/game/` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/profiles/store.js` | 16 | `src/profiles/catalog/` | `normalizePrefs`／`DEFAULT_PREFS` |
-| `web/shared/locale-state.js` | `src/profiles/transfer.js` | 18 | `src/profiles/transfer/` | `normalizeLocale` |
-| `web/shared/stats-bucket.js` | `src/api/routes/profile-stats-routes.js` | 10 | `src/api/domains/profiles/` | `bucketOf`／`isTerminated` |
-| `web/shared/stats-bucket.js` | `src/engine/game-serialization.js` | 167 | `src/engine/game/` | `isTerminated` |
+| 模块（旧路径） | 消费者（迁移前路径） | 消费者交接路径（BE-X02 已回填） | 使用的导出 |
+|---|---|---|---|
+| `web/ai-cast.js` | `src/ai/personalities.js` | `src/ai/personalities.js` | `profileForName` |
+| `web/ai-cast.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
+| `web/ai-cast.js` | `src/api/routes/system-routes.js` | `src/api/domains/configuration/system-routes.js` | `displayName` |
+| `web/ai-cast.js` | `src/names.js` | `src/names.js` | `NAMES` |
+| `web/shared/content-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/context-facts.js` | `src/ai/context-facts.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | `src/ai/context-snapshot.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/profiles/public-history.js` | `src/profiles/public-history.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/engine/render.js` | `src/engine/render.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/private-displays.js` | `src/profiles/private-displays.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/private-history.js` | `src/profiles/private-history.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/public-history.js` | `src/profiles/public-history.js` | `整模块` |
+| `web/shared/locale-state.js` | `src/ai/journal.js` | `src/ai/journal.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/creation-helpers.js` | `src/api/domains/games/creation/creation-helpers.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/creation-routes.js` | `src/api/domains/games/creation/creation-routes.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/game-crud-routes.js` | `src/api/domains/games/play/game-crud-routes.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/game-runtime-routes.js` | `src/api/domains/games/play/game-runtime-routes.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/profile-stats-routes.js` | `src/api/domains/profiles/profile-stats-routes.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/routes/profile-transfer-routes.js` | `src/api/domains/profiles/profile-transfer-routes.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/api/common/game-route-dispatcher.js` | `src/api/routing/game-route-dispatcher.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/engine/game-init.js` | `src/engine/game-init.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/profiles/store.js` | `src/profiles/store.js` | `normalizePrefs／DEFAULT_PREFS` |
+| `web/shared/locale-state.js` | `src/profiles/transfer.js` | `src/profiles/transfer.js` | `normalizeLocale` |
+| `web/shared/stats-bucket.js` | `src/api/routes/profile-stats-routes.js` | `src/api/domains/profiles/profile-stats-routes.js` | `bucketOf／isTerminated` |
+| `web/shared/stats-bucket.js` | `src/engine/game-serialization.js` | `src/engine/game-serialization.js` | `isTerminated` |
 
-> 该表**由机器核对**：`test/shared-module-handoff-contract.test.js` 逐行验证「消费者文件存在、该行的
-> require 目标确实等于该行的模块路径」，并核对表格行数等于全仓真实引用数——表一旦过期就判红，
+> 该表**由机器核对**：`test/shared-module-handoff-contract.test.js` 逐行验证「交接路径的文件存在、
+> 该行的 require 目标确实等于该行的模块路径」，并核对表格行数等于全仓真实引用数——表一旦过期就判红，
 > 不靠人工同步。
 
 ## 4 调用／数据合同（迁移时必须保持）

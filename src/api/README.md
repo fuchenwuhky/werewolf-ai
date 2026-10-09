@@ -1,44 +1,68 @@
-# API 架构与服务端核心模块 (`src/api/`)
+# API 层（`src/api/`）
 
-本目录承载狼人杀 AI 核心服务端的 REST API 与事件流管道架构。遵循项目架构治理规范，大文件拆分遵循单一职责原则，单文件行数不超过 300 行，且各级目录均具备架构说明文档。
+本节点承载后端 HTTP 编排：路由匹配与权限入口、HTTP 传输、按业务域组织的领域处理器。
+`src/api.js` 是**门面**（依赖装配、定时器、生命周期），不在本目录内。
 
-## 目录与模块树状架构
+## 本节点负责什么
 
-```
-src/api/
-├── common/                             # 通用基础工具与协议常量
-│   ├── constants.js                    # 静态常量、时间窗口、资产扫描与密钥指纹
-│   ├── http-utils.js                   # HTTP 响应、Header 解析、Body 异步读取封装
-│   ├── rate-limiter.js                 # 内存滑动窗口限流器
-│   └── README.md                       # 通用工具模块架构说明
-├── routes/                             # 细粒度业务路由处理器
-│   ├── system-routes.js                # 元数据、鉴权与管理安全门禁
-│   ├── config-routes.js                # LLM 配置读写、测试与探测
-│   ├── device-routes.js                # 设备账本与用量查询
-│   ├── creation-routes.js              # 幂等建局与开局流水线
-│   ├── game-crud-routes.js             # 对局存档列表与全局多局统计
-│   ├── game-action-routes.js           # 玩家决策、随时自爆、决斗与狼队夜谈
-│   ├── game-runtime-routes.js          # 对局视图（脱敏）、日志与复盘
-│   ├── game-notes-routes.js            # 私人单局笔记与翻译
-│   ├── game-review-routes.js           # 教练复盘生成、重试与翻译
-│   ├── stream-routes.js                # SSE 事件流实时长连接推送
-│   ├── translation-routes.js           # 批量异步翻译任务管理
-│   ├── profile-crud-routes.js          # 档案 CRUD、软删除与回收站管理
-│   ├── profile-avatar-routes.js        # 档案头像缓存与乐观并发控制
-│   ├── profile-transfer-routes.js      # 数据包导入导出与安全回滚
-│   ├── profile-stats-routes.js         # 专属战绩统计与对局分页查询
-│   ├── profile-history-routes.js       # 战局历史事件分页读取
-│   ├── profile-history-display-routes.js # 历史展示层本地化翻译
-│   └── README.md                       # 路由分发模块架构说明
-└── README.md                           # 本节点架构文档
-```
+把已解析的 HTTP 请求翻译成领域调用、把结果翻译成响应；维护传输层语义（状态码、body 限额、
+错误白名单、SSE 顺序、限流准入）与路由分发顺序。
 
-## 设计与治理准则
+## 本节点不负责什么
 
-1. **门面调度 (Facade Pattern)**: `src/api.js` 作为轻量门面类，负责依赖注入、定时器初始化及顶层 HTTP 路径分发，具体业务委托给各子路由模块。
-2. **零运行时外部依赖**: 仅使用 Node.js 原生标准库（`node:http`, `node:fs`, `node:crypto`, `node:path`）。
-3. **安全与隔离**:
-   - `saveDir` 与 `dataDir` 路径严格隔离，支持自动化测试独占环境；
-   - 外部未授权访问由 `AuthManager` 统一拦截；
-   - 敏感文件采用原子写（`tmpPathFor` + `rename`），服务启动时自动回收残留 `.tmp` 文件。
-4. **测试契约保护**: 保留必要的方法签名与正则检测特征，确保上层与历史用例 100% 兼容。
+- **不裁决狼人杀规则**（属 `src/engine`）；引擎也不得反向依赖本层。
+- 不发模型请求（属 `src/ai`，且只能经其调度／预算准入链）。
+- 不实现档案／标注／存档存储（属 `src/profiles`、`src/annotations`）。
+
+## 直接子目录与文件
+
+| 节点 | 职责 |
+|---|---|
+| `routing/` | 路由匹配、权限入口、分发上下文 |
+| `transport/` | body／错误／响应／限流／SSE 事件传输 |
+| `domains/` | 领域处理器：`games`／`profiles`／`configuration`／`content` |
+| `constants.js` | API 层共享常量（SSE 间隔、替身令牌、分页上限、角色素材映射、密钥指纹） |
+| `lifecycle.js` | API 服务装配与生命周期（档案迁移收尾、账本、翻译器接线） |
+
+## 公开入口、允许依赖与禁止依赖
+
+- 公开入口：`src/api.js`（门面）。外部只应 `require('./api')`；本目录内部模块彼此按上表边界引用。
+- 允许依赖：`node:*`、`../auth`、`../config`、`../errors`、`../http-error`、`../log`、`../profiles`、
+  `../annotations`、`../reviews`、`../translations`、`../engine`、`../ai`（**仅门面与调度入口**）。
+- 禁止：`src/engine` 反向依赖本层（`npm run lint` 的 `engine-no-ai`／分层规则守着）；
+  在 API 域内做**同步写盘**（`api-no-sync-write` 守着，例外须登记 `API_SYNC_WRITE_ALLOWED`）。
+
+## 数据归属、错误与生命周期
+
+- 数据归属：存档写盘唯一入口是 `domains/games/play/game-persistence.js`（tmp→rename 原子替换）；
+  档案与标注只经 `ProfileStore`／`AnnotationStore` 门面。
+- 错误语义：语法错误 4xx、真实 IO 故障 5xx；错误体经 `http-error.js` 统一封装（含 `errorCode`）。
+- 生命周期：`lifecycle.js` 在构造期装配服务；SSE 订阅由 `transport/stream-routes.js` 管理，
+  关闭时必须清理（否则内存泄漏）。
+
+## 对应测试与运行命令
+
+- 路由与合同：`test/import-recovery-routes.test.js`、`test/remediation.test.js`、`test/profiles-api.test.js`
+- 传输与流：`test/sse.test.js`、`test/decision-budget.test.js`
+- 结构边界：`test/guard-coverage-contract.test.js`、`test/structure-contract.test.js`
+- 全量：`npm run gate`
+
+## 新文件放在哪里
+
+按职责放进上表子节点；新节点必须补 README。**不要**在本层新增万能工具文件
+（`constants.js` 已是历史遗留的聚合点，属已知债务，不得再扩大）。
+
+## 已知债务
+
+- 存量结构债务（函数注释／复杂度／嵌套／参数）按域登记在
+  `scripts/checks/baseline/structure-baseline.json`，按域分批治理。
+- `constants.js` 混合了 SSE 常量、分页参数与角色素材映射，后续按职责拆分。
+- 本节点是 BE-B3（STEP-011）的迁移产物：文件是**等价移动**，行为与导出未改；
+  迁移前后结构债务条数由 1701 降为 1699（少掉的两个是已不存在的 `common/`、`routes/` 目录密度条目），
+  证明纯移动未新增债务。
+
+## 相关
+
+- [上级节点](../README.md)
+- [后端计划 PLN v1.1 §4 目标结构](../../docs/work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)
+- [RMP STEP-011](../../docs/work-items/2026/C01-web-debt/backend/planning/RMP-20261008-002-backend-v1.0.md)
