@@ -1,0 +1,7 @@
+﻿=== 疑似"纯转发"桥接文件 ===
+  共 0 个
+
+=== 根级 src/*.js 及其真实消费者（不含自身） ===
+  src/api.js  消费者 35 个：test/backend/ai/journal-api.test.js, test/backend/api/api.test.js, test/backend/api/error-status-code.test.js, test/backend/api/fin07-contracts.test.js, test/backend/api/import-integrity.test.js, test/backend/api/import-near-limit.test.js, test/backend/api/import-recovery-routes.test.js, test/backend/api/import-rollback.test.js …(+27)
+  src/decision-history.js  消费者 1 个：src/engine/phases/flow-ask.js
+  src/static.js  消费者 7 个：test/backend/api/remediation.test.js, test/frontend/first-screen-budget.test.js, test/frontend/offline-page.test.js, test/frontend/pwa.test.js, test/frontend/reference-frame-csp.test.js, test/frontend/static-cache-invalidation.test.js, test/frontend/static-html-cache.test.js
