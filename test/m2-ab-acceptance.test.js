@@ -44,7 +44,7 @@ const path = require('node:path');
 const http = require('node:http');
 
 const { makeDataDir, makeApiIn, savesOf, terminateAfter } = require('./helpers-tmpdir');
-const { sha256Hex } = require('../src/profiles/avatar');
+const { sha256Hex } = require('../src/profiles/avatar/avatar');
 const png = require('./helpers-png');
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));

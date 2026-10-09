@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { Game } = require('../src/engine/game');
 const { Agent } = require('../src/ai/agent');
 const { _internals } = require('../src/engine/flow');
-const { DEFAULT_CONFIG } = require('../src/config');
+const { DEFAULT_CONFIG } = require('../src/platform/config/config');
 const llm = require('../src/ai/llm');
 
 const logger = {debug() {}, info() {}, warn() {}, error() {}};

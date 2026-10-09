@@ -1,50 +1,66 @@
-# 本机玩家档案与历史系统 (src/profiles/)
+# 本机玩家档案与历史系统（`src/profiles/`）
 
-`src/profiles/` 负责管理用户的本机个性化档案（Profile）、自定义头像、战绩统计、对局历史回溯以及跨设备导入导出。
+本节点负责本机个性化档案（Profile）、自定义头像、战绩统计、对局历史回溯、展示副本与跨设备导入导出。
 
----
+## 本节点负责什么
 
-## 1. 架构定位与安全原则
+免密本机多档案的数据模型与持久化：档案目录与生命周期、头像二进制、历史／私密／公开展示副本、
+档案迁移与导入导出事务。**不引入云账号或密码**。
 
-- **免密本机多档案模型**：适用于家庭或单机环境，无需复杂云端账户密码，多个玩家可在同一设备上独立维护昵称、战绩和头像；
-- **软删除与回收站机制（Trash & Recovery）**：删除档案默认移入回收站（`trash`），避免用户因误触导致战绩与历史归档永久灭失；
-- **对局归属与私密数据隔离**：每局比赛记录其归属档案 `ownerProfileId`。仅持有对应档案授权或单局私密令牌的请求，才被允许访问该局的私密内心笔记与视角历史。
+## 本节点不负责什么
 
----
+- 不编排 HTTP（`src/api/domains/profiles/**` 负责）。
+- 不裁决对局规则（`src/engine`）。
+- 不实现 AI 上下文与记忆（`src/ai`）。
 
-## 2. 树状功能结构
+## 直接子节点
 
-```
-src/profiles/
-├── store.js                       # 档案核心持久化仓储主入口 (ProfileStore: 乐观并发 CRUD, 原子写)
-├── store-validation.js            # 档案字段校验、长度码点检查与异常类定义
-├── store-avatar.js                # 自定义头像二进制落盘、SHA-256 核验与安全回滚
-├── store-trash.js                 # 档案回收站物理安全删除、恢复与启动自愈对账
-├── avatar.js                      # 头像处理与缓存服务 (裁剪, WebP/PNG 格式检测, 缓存头)
-├── migration.js                   # 旧版本对局与无档案数据向现代多档案架构的安全迁移器
-├── transfer.js                    # 档案数据跨设备导入导出打包与包完整性校验
-├── public-history.js              # 档案公开对局历史归档与游标分页读取
-├── private-history.js             # 档案私密历史事实流水（含查验、毒杀等真实记录）
-├── history-displays.js            # 对局公开历史的多语言显示副本存储
-├── private-displays.js            # 对局私密历史的多语言显示副本存储
-├── live-displays.js               # 正在运行中的对局显示副本内存缓存
-├── display-text.js                # 历史事件与字段在各语言下的安全文本转换工具
-└── history-capabilities.js        # 历史记录访问权能与临时授权令牌管理
-```
+| 节点 | 职责 |
+|---|---|
+| `catalog/` | 档案目录与生命周期：`ProfileStore`（revision 乐观锁、原子写）、字段校验、归档与回收站 |
+| `avatar/` | 自定义头像的规则、校验与安全落盘（tmp→SHA-256 复核→原子替换→回滚） |
+| `transfer/` | 数据包构造／校验／预览与 ID 重映射（导入的写入由 API 领域层按事务执行） |
+| `migration/` | 旧档案结构迁移与迁移游标（一次性、可重入） |
+| `display/` | 历史／私密／公开／实时展示投影与翻译副本存储 |
 
----
+## 公开入口、允许依赖与禁止依赖
 
-## 3. 核心模块单一职责说明
+- 主要调用者：`src/api/lifecycle.js`（装配 `api.profiles`／`api.historyDisplays` 等门面）、
+  `src/api/domains/profiles/**`、`src/api/domains/games/review/**`。
+- 依赖边界：允许依赖 `../annotations/**`、`../reviews/**`、`../translations/**`、`../platform/**`；
+  **不得**依赖 `../api/**`（会形成反向依赖），不得依赖 `../ai/**`。
 
-| 模块文件 | 单一职责说明 | 关键暴露方法/类 |
-|---|---|---|
-| `store.js` | 维护 `profiles/index.json` 与各档案目录，实现创建、更新、归档与使用痕迹标记 | `ProfileStore`, `avatarUrlOf` |
-| `store-validation.js` | 档案字段规则校验、Unicode 码点长度计算与统一异常体系 | `cleanNickname`, `cleanBio`, `ValidationError` |
-| `store-avatar.js` | 自定义头像双重读取校验、SHA-256 哈希比对与故障安全回滚 | `saveCustomAvatar`, `readCustomAvatar` |
-| `store-trash.js` | 物理隔离软删除、安全搬移、墓碑生成与系统启动未决对账 | `trashProfile`, `restoreProfileFromTrash` |
-| `avatar.js` | 验证用户上传头像的字节尺寸、MIME 类型（PNG/JPEG/WebP）与安全写盘 | `AVATAR_MIME`, `MAX_AVATAR_BYTES` |
-| `migration.js` | 扫描历史存档，自动将遗留对局打标归入默认档案，确保平滑升级 | `ProfileMigration`, `readLegacyExperienceOwner` |
-| `transfer.js` | 生成与解析符合安全格式规范的 `.json` 档案导出包，包含对局与笔记校验 | `validateImportPackage`, `previewImport` |
-| `public-history.js` | 提取对局内全员可见的公开历史事件流，支持按事件游标轻量分页 | `PublicHistory` |
-| `private-history.js` | 提取当前玩家的夜晚专属事实（如真预查验结果、狼刀记录），严格受令牌约束 | `PrivateHistory` |
-| `history-capabilities.js`| 签发与注销用于查看私密历史的短期临时 Capability 令牌 | `HistoryCapabilities` |
+## 数据归属、错误与生命周期
+
+- 档案根由调用方注入（`<dataDir>/profiles`），**不移动玩家数据目录**、**不修改存档 schema 与迁移版本**。
+- 删除走软删除＋回收站，保留恢复路径；不静默删除用户数据。
+- 头像与档案元数据用原子写（tmp→rename）；失败必须回滚到原状。
+- 展示副本按 profile／game 作用域隔离；**原文只读**，副本不得覆盖原文。
+
+## 对应测试与运行命令
+
+- `test/profiles.test.js`、`test/profiles-api.test.js`、`test/profiles-avatar.test.js`、
+  `test/profiles-avatar-transfer.test.js`、`test/profiles-trash-safety.test.js`、
+  `test/profiles-default-repoint.test.js`、`test/profiles-touch.test.js`
+- 展示与历史：`test/history-displays.test.js`、`test/private-displays.test.js`、
+  `test/private-history.test.js`、`test/public-history.test.js`、`test/live-display-sync.test.js`
+- 迁移与导入导出：`test/transfer.test.js`、`test/import-rollback.test.js`、`test/import-integrity.test.js`、
+  `test/m2e-export-browser.test.js`、`test/m2e-export-native.test.js`
+- 全量：`npm run gate`
+
+## 新文件放在哪里
+
+按上表职责放进对应子节点；新节点必须补 README。跨子域共享的纯函数优先下沉到具体子域，
+**不要**在本层新建通用工具文件。
+
+## 已知债务
+
+- 本节点是 BE-B3（STEP-012）的迁移产物：文件为**等价移动**，行为与导出未改；
+  迁移前后结构债务条数由 1699 降为 1697（少掉的是 `src/profiles` 作为叶目录的密度条目）。
+- 存量结构债务（函数注释／复杂度／嵌套／参数）按域登记在
+  `scripts/checks/baseline/structure-baseline.json`，分批治理。
+
+## 相关
+
+- [上级节点](../README.md)
+- [后端计划 PLN v1.1 §4 目标结构](../../docs/work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)

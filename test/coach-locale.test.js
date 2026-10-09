@@ -11,7 +11,7 @@ const Coach = require('../src/ai/coach'), English = require('../src/ai/coach-en'
 const Display = require('../web/shared/game-locale');
 const llm = require('../src/ai/llm');
 const { Api } = require('../src/api');
-const { createRequestHandler } = require('../src/request-handler');
+const { createRequestHandler } = require('../src/platform/request/handler');
 const { makeDataDir, terminateAfter } = require('./helpers-tmpdir');
 const logger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {} };
 const noHan = text => assert.doesNotMatch(text, /\p{Script=Han}/u);

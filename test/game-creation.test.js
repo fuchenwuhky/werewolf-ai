@@ -6,8 +6,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
-const { GameCreationStore, identity, specification } = require('../src/game-creation');
-const { createConfig } = require('../src/config');
+const { GameCreationStore, identity, specification } = require('../src/platform/persistence/game-creation');
+const { createConfig } = require('../src/platform/config/config');
 const { makeDataDir, cleanupAfter, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
 const uuid = () => crypto.randomUUID();
 const request = (profileId, requestId = uuid(), extra = {}) => ({ profileId, requestId,
@@ -220,7 +220,7 @@ test('creation receipts follow current tokens and finished state; private metada
   const found = await f.status(body); assert.equal(found.body.receipt.godToken, entry.tokens.god); assert.equal(found.body.receipt.finished, true);
   await f.restart(); const replayed = await f.call('POST', '/api/games', body);
   assert.equal(replayed.body.godToken, entry.tokens.god); assert.equal(replayed.body.finished, true); assert.equal(f.api.games.size, 0);
-  const { collectExportableGames } = require('../src/profiles/transfer');
+  const { collectExportableGames } = require('../src/profiles/transfer/transfer');
   const exported = JSON.stringify(collectExportableGames(f.api.saveDir, body.profileId, { strict: true }));
   assert.equal(exported.includes('creationRequest'), false); assert.equal(exported.includes('fingerprint'), false);
   assert.equal(exported.includes('ROTATED-PRIVATE'), false); assert.equal(exported.includes(body.requestId), false);

@@ -10,8 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const transfer = require('../src/profiles/transfer');
-const { ProfileStore } = require('../src/profiles/store');
+const transfer = require('../src/profiles/transfer/transfer');
+const { ProfileStore } = require('../src/profiles/catalog/store');
 const { cleanupAfter } = require('./helpers-tmpdir');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {} };

@@ -8,13 +8,13 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { cleanupAfter } = require('./helpers-tmpdir');
 const { mobileNotes, impl } = require('./helpers-mobile-notes');
-const Public = require('../src/profiles/public-history');
+const Public = require('../src/profiles/display/public-history');
 const projectRow = Public.projectPublicHistoryRow;
-const D = require('../src/profiles/history-displays');
-const L = require('../src/profiles/live-displays');
+const D = require('../src/profiles/display/history-displays');
+const L = require('../src/profiles/display/live-displays');
 const UI = require('../web/shared/public-history-ui');
 const Connection = require('../web/shared/connection-state');
-const Private = require('../src/profiles/private-displays');
+const Private = require('../src/profiles/display/private-displays');
 const speech = (seq = 1, text = '先听完所有发言，再讨论谁拿警徽。') => ({ seq, day: 1, phase: 'sheriff', type: 'speech', actor: 2, visibleTo: 'all', data: { context: 'sheriff', text }, ts: 10 });
 const source = () => ({ players: [{ seat: 1, name: 'Me' }, { seat: 2, name: 'Raven' }], rules: { revealOnDeath: false } });
 const record = (event, text = 'Listen to every speech before discussing the badge.', revision = 1) => ({

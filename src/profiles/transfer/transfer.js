@@ -12,15 +12,15 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { AVATAR_MIME, sha256Hex, decodeAvatarPayload } = require('./avatar');
-const { captureRuleset, LEGACY_RULESET } = require('../engine/ruleset');
-const { mergeRules, DEFAULT_RULES, LEGACY_RULES } = require('../engine/rules');
-const { normalizeLocale } = require('../../web/shared/locale-state');
-const NoteTranslation = require('../annotations/note-translations');
-const DisplayText = require('./display-text');
-const HistoryDisplays = require('./history-displays');
-const PrivateDisplays = require('./private-displays');
-const { completedReview } = require('../reviews/transfer');
+const { AVATAR_MIME, sha256Hex, decodeAvatarPayload } = require('../avatar/avatar');
+const { captureRuleset, LEGACY_RULESET } = require('../../engine/ruleset');
+const { mergeRules, DEFAULT_RULES, LEGACY_RULES } = require('../../engine/rules');
+const { normalizeLocale } = require('../../../web/shared/locale-state');
+const NoteTranslation = require('../../annotations/note-translations');
+const DisplayText = require('../display/display-text');
+const HistoryDisplays = require('../display/history-displays');
+const PrivateDisplays = require('../display/private-displays');
+const { completedReview } = require('../../reviews/transfer');
 
 const MAX_BYTES = 20 * 1024 * 1024;
 const EXPORT_VERSION = 5; // v5 adds completed reviews, never review tasks; accepts v1/v2/v3/v4.

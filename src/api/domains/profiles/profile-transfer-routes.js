@@ -6,12 +6,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const transfer = require('../../../profiles/transfer');
-const { isTrustedOrigin } = require('../../../auth');
+const transfer = require('../../../profiles/transfer/transfer');
+const { isTrustedOrigin } = require('../../../platform/security/auth');
 const { hasMeaningfulAnnotations } = require('../../../annotations/store');
 const { normalizeLocale } = require('../../../../web/shared/locale-state');
 const { completedReview } = require('../../../reviews/transfer');
-const { tmpPathFor } = require('../../../tmp-files');
+const { tmpPathFor } = require('../../../platform/persistence/tmp-files');
 
 /**
  * 匹配错误文案里的本机绝对路径：Windows 盘符路径（`C:\a\b`）与 POSIX 绝对路径（`/a/b`）。

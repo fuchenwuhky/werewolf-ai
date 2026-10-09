@@ -23,8 +23,8 @@ const path = require('path');
 const events = require('events');
 
 const { Api } = require('../src/api');
-const { ProfileStore } = require('../src/profiles/store');
-const { ProfileMigration } = require('../src/profiles/migration');
+const { ProfileStore } = require('../src/profiles/catalog/store');
+const { ProfileMigration } = require('../src/profiles/migration/migration');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

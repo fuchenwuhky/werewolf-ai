@@ -1,6 +1,6 @@
 /** Device model diagnostics: one operation, bounded time, socket-owned cancellation. */
 'use strict';
-const { requestScope } = require('./request-scope');
+const { requestScope } = require('../../platform/request/scope');
 const BUDGET = Object.freeze({ test: 40000, probe: 160000 });
 function failure(code, errorCode) { return Object.assign(new Error(errorCode), { code, errorCode }); }
 function create({ req, res, kind, budgetMs = BUDGET[kind], isCurrent }) {

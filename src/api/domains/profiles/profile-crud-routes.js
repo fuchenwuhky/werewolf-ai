@@ -5,7 +5,7 @@
 'use strict';
 
 const path = require('path');
-const { ValidationError, avatarUrlOf } = require('../../../profiles/store');
+const { ValidationError, avatarUrlOf } = require('../../../profiles/catalog/store');
 
 /**
  * 重新指向默认档案（当原默认档案被归档或删除时触发）

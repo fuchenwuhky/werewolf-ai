@@ -2,7 +2,7 @@
 // Owner's display copies only. Neither source events nor AI prompts read this file.
 const fs = require('node:fs');
 const path = require('node:path');
-const { tmpPathFor } = require('../tmp-files');
+const { tmpPathFor } = require('../../platform/persistence/tmp-files');
 const { isPublicHistoryEvent } = require('./public-history');
 const TARGET = 'en-US', SCOPE = 'owner-public-display', VERSION = 'history-display-v1';
 const MAX_TEXT = 8000, MAX_RECORDS = 10000, MAX_BYTES = 20 * 1024 * 1024;

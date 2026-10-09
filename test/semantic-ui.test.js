@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const phases = require('../web/shared/phase-label');
 const stats = require('../web/shared/stats-bucket');
 const wizard = require('../web/shared/setup-wizard');
-const { errorEnvelope } = require('../src/http-error');
+const { errorEnvelope } = require('../src/platform/errors/http-error');
 const { Api } = require('../src/api');
 
 test('中英及无标题的 phase 事件采用同一语义，不从文案猜夜晚', () => {

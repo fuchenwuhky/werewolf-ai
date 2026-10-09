@@ -3,7 +3,7 @@
 async function boot() {
   const http = require('node:http'), path = require('node:path');
   const { makeApiIn } = require('./helpers-tmpdir'), { Game } = require('../src/engine/game');
-  const { createRequestHandler } = require('../src/request-handler');
+  const { createRequestHandler } = require('../src/platform/request/handler');
   const dataDir = process.argv[3], mode = process.argv[4];
   if (!path.basename(dataDir).startsWith('ww-review-process-')) throw Error('QA_DATA_SCOPE');
   const { api } = makeApiIn(dataDir); await api._profileMigrationReady; api.keyBindingValid = () => true;

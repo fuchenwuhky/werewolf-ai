@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { isTrustedOrigin } = require('../../auth');
+const { isTrustedOrigin } = require('../../platform/security/auth');
 const {
   handleProfileGameHistory,
   handleProfilePrivateHistoryAccess,

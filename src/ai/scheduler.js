@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const { abortReason } = require('../request-scope');
+const { abortReason } = require('../platform/request/scope');
 const {
   SLOT_COOLDOWN_MS,
   RAMP_AFTER_OK,

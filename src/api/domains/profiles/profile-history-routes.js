@@ -5,10 +5,10 @@
 'use strict';
 
 const path = require('path');
-const PublicHistory = require('../../../profiles/public-history');
-const PrivateHistory = require('../../../profiles/private-history');
-const PrivateDisplays = require('../../../profiles/private-displays');
-const HistoryDisplays = require('../../../profiles/history-displays');
+const PublicHistory = require('../../../profiles/display/public-history');
+const PrivateHistory = require('../../../profiles/display/private-history');
+const PrivateDisplays = require('../../../profiles/display/private-displays');
+const HistoryDisplays = require('../../../profiles/display/history-displays');
 const { HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX } = require('../../constants');
 const { parsePagingInt } = require('./profile-stats-routes');
 

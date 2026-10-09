@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const PrivateDisplays = require('../../profiles/private-displays');
-const LiveDisplays = require('../../profiles/live-displays');
+const PrivateDisplays = require('../../profiles/display/private-displays');
+const LiveDisplays = require('../../profiles/display/live-displays');
 const { STREAM_PING_TICKS } = require('../constants');
 
 /**

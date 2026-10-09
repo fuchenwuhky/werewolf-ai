@@ -34,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const events = require('events');
 
-const transfer = require('../src/profiles/transfer');
+const transfer = require('../src/profiles/transfer/transfer');
 const { makeDataDir, savesOf, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
 
 function stubReq({ method = 'GET', headers = {}, body = null } = {}) {

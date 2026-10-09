@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const HistoryDisplays = require('../../../../profiles/history-displays');
-const PrivateDisplays = require('../../../../profiles/private-displays');
+const HistoryDisplays = require('../../../../profiles/display/history-displays');
+const PrivateDisplays = require('../../../../profiles/display/private-displays');
 const { handleProfileHistoryDisplayWrite } = require('../../profiles/profile-history-display-routes');
 
 /**

@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const { errorEnvelope } = require('../../http-error');
-const { AVATAR_MIME, MAX_AVATAR_BYTES } = require('../../profiles/avatar');
+const { errorEnvelope } = require('../../platform/errors/http-error');
+const { AVATAR_MIME, MAX_AVATAR_BYTES } = require('../../profiles/avatar/avatar');
 
 /**
  * 归一化 HTTP 状态码

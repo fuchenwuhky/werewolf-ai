@@ -300,6 +300,18 @@
     },
     {
       "rule": "ast:complexity",
+      "rel": "src/ai/gateway/model-connection.js",
+      "detail": "第 13 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/model-connection.js\u0000第 N 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/model-connection.js",
+      "detail": "第 48 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/model-connection.js\u0000第 N 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
       "rel": "src/ai/journal.js",
       "detail": "第 104 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10.",
       "fingerprint": "ast:complexity\u0000src/ai/journal.js\u0000第 N 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10."
@@ -936,24 +948,6 @@
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/auth.js",
-      "detail": "第 179 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/auth.js\u0000第 N 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/config.js",
-      "detail": "第 198 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/config.js\u0000第 N 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/config.js",
-      "detail": "第 240 行 Method 'save' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/config.js\u0000第 N 行 Method 'save' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
       "rel": "src/decision-history.js",
       "detail": "第 11 行 Function 'begin' has a complexity of 11. Maximum allowed is 10.",
       "fingerprint": "ast:complexity\u0000src/decision-history.js\u0000第 N 行 Function 'begin' has a complexity of 11. Maximum allowed is 10."
@@ -1164,213 +1158,225 @@
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/game-creation.js",
-      "detail": "第 37 行 Function 'valid' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/game-creation.js\u0000第 N 行 Function 'valid' has a complexity of 18. Maximum allowed is 10."
+      "rel": "src/platform/config/config.js",
+      "detail": "第 198 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/platform/config/config.js\u0000第 N 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/log.js",
+      "rel": "src/platform/config/config.js",
+      "detail": "第 240 行 Method 'save' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/platform/config/config.js\u0000第 N 行 Method 'save' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/platform/observability/log.js",
       "detail": "第 33 行 Method 'log' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/log.js\u0000第 N 行 Method 'log' has a complexity of 13. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/platform/observability/log.js\u0000第 N 行 Method 'log' has a complexity of 13. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/model-connection.js",
-      "detail": "第 13 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/model-connection.js\u0000第 N 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10."
+      "rel": "src/platform/persistence/game-creation.js",
+      "detail": "第 37 行 Function 'valid' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/platform/persistence/game-creation.js\u0000第 N 行 Function 'valid' has a complexity of 18. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/model-connection.js",
-      "detail": "第 48 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/model-connection.js\u0000第 N 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10."
+      "rel": "src/platform/persistence/tmp-files.js",
+      "detail": "第 68 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/platform/persistence/tmp-files.js\u0000第 N 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/avatar.js",
+      "rel": "src/platform/security/auth.js",
+      "detail": "第 179 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/platform/security/auth.js\u0000第 N 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/avatar/avatar.js",
       "detail": "第 82 行 Function 'walkPng' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/avatar.js\u0000第 N 行 Function 'walkPng' has a complexity of 20. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/avatar/avatar.js\u0000第 N 行 Function 'walkPng' has a complexity of 20. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/avatar.js",
+      "rel": "src/profiles/avatar/avatar.js",
       "detail": "第 175 行 Function 'validateAvatarBuffer' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/avatar.js\u0000第 N 行 Function 'validateAvatarBuffer' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/avatar/avatar.js\u0000第 N 行 Function 'validateAvatarBuffer' has a complexity of 14. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/avatar.js",
+      "rel": "src/profiles/avatar/avatar.js",
       "detail": "第 228 行 Function 'decodeAvatarPayload' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/avatar.js\u0000第 N 行 Function 'decodeAvatarPayload' has a complexity of 17. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/avatar/avatar.js\u0000第 N 行 Function 'decodeAvatarPayload' has a complexity of 17. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/display-text.js",
-      "detail": "第 32 行 Function 'normalizeEnglishBio' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/display-text.js\u0000第 N 行 Function 'normalizeEnglishBio' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/history-displays.js",
-      "detail": "第 17 行 Function 'normalizeMap' has a complexity of 21. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/history-displays.js\u0000第 N 行 Function 'normalizeMap' has a complexity of 21. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/history-displays.js",
-      "detail": "第 37 行 Function 'checkSnapshot' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/history-displays.js\u0000第 N 行 Function 'checkSnapshot' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/history-displays.js",
-      "detail": "第 81 行 Method 'peek' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/history-displays.js\u0000第 N 行 Method 'peek' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/live-displays.js",
-      "detail": "第 17 行 Method 'project' has a complexity of 35. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/live-displays.js\u0000第 N 行 Method 'project' has a complexity of 35. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/live-displays.js",
-      "detail": "第 53 行 Function 'streamPatch' has a complexity of 21. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/live-displays.js\u0000第 N 行 Function 'streamPatch' has a complexity of 21. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/migration.js",
-      "detail": "第 187 行 Method '_tagSaves' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/migration.js\u0000第 N 行 Method '_tagSaves' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/migration.js",
-      "detail": "第 213 行 Async method 'run' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/migration.js\u0000第 N 行 Async method 'run' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/private-displays.js",
-      "detail": "第 17 行 Function 'sourceText' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/private-displays.js\u0000第 N 行 Function 'sourceText' has a complexity of 17. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/private-displays.js",
-      "detail": "第 35 行 Function 'projectPrivateDisplayRow' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/private-displays.js\u0000第 N 行 Function 'projectPrivateDisplayRow' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/private-displays.js",
-      "detail": "第 61 行 Function 'validateSourceMap' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/private-displays.js\u0000第 N 行 Function 'validateSourceMap' has a complexity of 16. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/private-history.js",
-      "detail": "第 11 行 Function 'isPrivateHistoryEvent' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/private-history.js\u0000第 N 行 Function 'isPrivateHistoryEvent' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/private-history.js",
-      "detail": "第 20 行 Function 'projectPrivateHistoryRow' has a complexity of 54. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/private-history.js\u0000第 N 行 Function 'projectPrivateHistoryRow' has a complexity of 54. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/public-history.js",
-      "detail": "第 16 行 Function 'isPublicHistoryEvent' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/public-history.js\u0000第 N 行 Function 'isPublicHistoryEvent' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/public-history.js",
-      "detail": "第 24 行 Function 'displayEvent' has a complexity of 60. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/public-history.js\u0000第 N 行 Function 'displayEvent' has a complexity of 60. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/public-history.js",
-      "detail": "第 96 行 Function 'auxiliaryText' has a complexity of 32. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/public-history.js\u0000第 N 行 Function 'auxiliaryText' has a complexity of 32. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/public-history.js",
-      "detail": "第 124 行 Function 'projectPublicHistoryRow' has a complexity of 34. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/public-history.js\u0000第 N 行 Function 'projectPublicHistoryRow' has a complexity of 34. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/profiles/store-avatar.js",
+      "rel": "src/profiles/avatar/store-avatar.js",
       "detail": "第 138 行 Function 'readCustomAvatar' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store-avatar.js\u0000第 N 行 Function 'readCustomAvatar' has a complexity of 12. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/avatar/store-avatar.js\u0000第 N 行 Function 'readCustomAvatar' has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store-trash.js",
+      "rel": "src/profiles/catalog/store-trash.js",
       "detail": "第 20 行 Async function 'trashProfile' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store-trash.js\u0000第 N 行 Async function 'trashProfile' has a complexity of 12. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store-trash.js\u0000第 N 行 Async function 'trashProfile' has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store-trash.js",
+      "rel": "src/profiles/catalog/store-trash.js",
       "detail": "第 72 行 Arrow function has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store-trash.js\u0000第 N 行 Arrow function has a complexity of 15. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store-trash.js\u0000第 N 行 Arrow function has a complexity of 15. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store-trash.js",
+      "rel": "src/profiles/catalog/store-trash.js",
       "detail": "第 139 行 Function 'reconcileTrashDirectory' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store-trash.js\u0000第 N 行 Function 'reconcileTrashDirectory' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store-trash.js\u0000第 N 行 Function 'reconcileTrashDirectory' has a complexity of 14. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store.js",
+      "rel": "src/profiles/catalog/store.js",
       "detail": "第 51 行 Method '_cleanupStaleTmp' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store.js\u0000第 N 行 Method '_cleanupStaleTmp' has a complexity of 13. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store.js\u0000第 N 行 Method '_cleanupStaleTmp' has a complexity of 13. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store.js",
+      "rel": "src/profiles/catalog/store.js",
       "detail": "第 125 行 Method 'list' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store.js\u0000第 N 行 Method 'list' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store.js\u0000第 N 行 Method 'list' has a complexity of 14. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store.js",
+      "rel": "src/profiles/catalog/store.js",
       "detail": "第 156 行 Async method '_createInner' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store.js\u0000第 N 行 Async method '_createInner' has a complexity of 12. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store.js\u0000第 N 行 Async method '_createInner' has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/store.js",
+      "rel": "src/profiles/catalog/store.js",
       "detail": "第 193 行 Async method '_updateInner' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/store.js\u0000第 N 行 Async method '_updateInner' has a complexity of 22. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/catalog/store.js\u0000第 N 行 Async method '_updateInner' has a complexity of 22. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/display/display-text.js",
+      "detail": "第 32 行 Function 'normalizeEnglishBio' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/display-text.js\u0000第 N 行 Function 'normalizeEnglishBio' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/history-displays.js",
+      "detail": "第 17 行 Function 'normalizeMap' has a complexity of 21. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/history-displays.js\u0000第 N 行 Function 'normalizeMap' has a complexity of 21. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/history-displays.js",
+      "detail": "第 37 行 Function 'checkSnapshot' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/history-displays.js\u0000第 N 行 Function 'checkSnapshot' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/history-displays.js",
+      "detail": "第 81 行 Method 'peek' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/history-displays.js\u0000第 N 行 Method 'peek' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/live-displays.js",
+      "detail": "第 17 行 Method 'project' has a complexity of 35. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/live-displays.js\u0000第 N 行 Method 'project' has a complexity of 35. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/live-displays.js",
+      "detail": "第 53 行 Function 'streamPatch' has a complexity of 21. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/live-displays.js\u0000第 N 行 Function 'streamPatch' has a complexity of 21. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/private-displays.js",
+      "detail": "第 17 行 Function 'sourceText' has a complexity of 17. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/private-displays.js\u0000第 N 行 Function 'sourceText' has a complexity of 17. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/private-displays.js",
+      "detail": "第 35 行 Function 'projectPrivateDisplayRow' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/private-displays.js\u0000第 N 行 Function 'projectPrivateDisplayRow' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/private-displays.js",
+      "detail": "第 61 行 Function 'validateSourceMap' has a complexity of 16. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/private-displays.js\u0000第 N 行 Function 'validateSourceMap' has a complexity of 16. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/private-history.js",
+      "detail": "第 11 行 Function 'isPrivateHistoryEvent' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/private-history.js\u0000第 N 行 Function 'isPrivateHistoryEvent' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/private-history.js",
+      "detail": "第 20 行 Function 'projectPrivateHistoryRow' has a complexity of 54. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/private-history.js\u0000第 N 行 Function 'projectPrivateHistoryRow' has a complexity of 54. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/public-history.js",
+      "detail": "第 16 行 Function 'isPublicHistoryEvent' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/public-history.js\u0000第 N 行 Function 'isPublicHistoryEvent' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/public-history.js",
+      "detail": "第 24 行 Function 'displayEvent' has a complexity of 60. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/public-history.js\u0000第 N 行 Function 'displayEvent' has a complexity of 60. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/public-history.js",
+      "detail": "第 96 行 Function 'auxiliaryText' has a complexity of 32. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/public-history.js\u0000第 N 行 Function 'auxiliaryText' has a complexity of 32. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/display/public-history.js",
+      "detail": "第 124 行 Function 'projectPublicHistoryRow' has a complexity of 34. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/display/public-history.js\u0000第 N 行 Function 'projectPublicHistoryRow' has a complexity of 34. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/migration/migration.js",
+      "detail": "第 187 行 Method '_tagSaves' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/migration/migration.js\u0000第 N 行 Method '_tagSaves' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/migration/migration.js",
+      "detail": "第 213 行 Async method 'run' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/profiles/migration/migration.js\u0000第 N 行 Async method 'run' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 33 行 Function 'collectExportableGames' has a complexity of 32. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/transfer.js\u0000第 N 行 Function 'collectExportableGames' has a complexity of 32. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Function 'collectExportableGames' has a complexity of 32. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 97 行 Function 'buildExportPackage' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/transfer.js\u0000第 N 行 Function 'buildExportPackage' has a complexity of 17. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Function 'buildExportPackage' has a complexity of 17. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 136 行 Function 'validateImportPackage' has a complexity of 94. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/profiles/transfer.js\u0000第 N 行 Function 'validateImportPackage' has a complexity of 94. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Function 'validateImportPackage' has a complexity of 94. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
@@ -1407,12 +1413,6 @@
       "rel": "src/reviews/transfer.js",
       "detail": "第 4 行 Function 'completedReview' has a complexity of 20. Maximum allowed is 10.",
       "fingerprint": "ast:complexity\u0000src/reviews/transfer.js\u0000第 N 行 Function 'completedReview' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/tmp-files.js",
-      "detail": "第 68 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/tmp-files.js\u0000第 N 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
@@ -1782,12 +1782,6 @@
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/auth.js",
-      "detail": "第 191 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/auth.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
       "rel": "src/engine/damage.js",
       "detail": "第 80 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
       "fingerprint": "ast:max-depth\u0000src/engine/damage.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
@@ -1842,45 +1836,51 @@
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/live-displays.js",
+      "rel": "src/platform/security/auth.js",
+      "detail": "第 191 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/platform/security/auth.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/profiles/display/live-displays.js",
       "detail": "第 60 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/live-displays.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/display/live-displays.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/live-displays.js",
+      "rel": "src/profiles/display/live-displays.js",
       "detail": "第 71 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/live-displays.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/display/live-displays.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/live-displays.js",
+      "rel": "src/profiles/display/live-displays.js",
       "detail": "第 71 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/live-displays.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/display/live-displays.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/migration.js",
-      "detail": "第 224 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/migration.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/profiles/private-history.js",
+      "rel": "src/profiles/display/private-history.js",
       "detail": "第 52 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/private-history.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/display/private-history.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/migration/migration.js",
+      "detail": "第 224 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/profiles/migration/migration.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 225 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/transfer.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 245 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/profiles/transfer.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
@@ -2100,15 +2100,15 @@
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/profiles/public-history.js",
+      "rel": "src/profiles/display/public-history.js",
       "detail": "第 24 行 Function 'displayEvent' has too many lines (70). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/profiles/public-history.js\u0000第 N 行 Function 'displayEvent' has too many lines (70). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/profiles/display/public-history.js\u0000第 N 行 Function 'displayEvent' has too many lines (70). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/profiles/transfer.js",
+      "rel": "src/profiles/transfer/transfer.js",
       "detail": "第 136 行 Function 'validateImportPackage' has too many lines (118). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/profiles/transfer.js\u0000第 N 行 Function 'validateImportPackage' has too many lines (118). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/profiles/transfer/transfer.js\u0000第 N 行 Function 'validateImportPackage' has too many lines (118). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
@@ -2526,27 +2526,21 @@
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/profiles/history-displays.js",
+      "rel": "src/profiles/display/history-displays.js",
       "detail": "第 106 行 Async method '_write' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/profiles/history-displays.js\u0000第 N 行 Async method '_write' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/profiles/display/history-displays.js\u0000第 N 行 Async method '_write' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/profiles/live-displays.js",
+      "rel": "src/profiles/display/live-displays.js",
       "detail": "第 17 行 Method 'project' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/profiles/live-displays.js\u0000第 N 行 Method 'project' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/profiles/display/live-displays.js\u0000第 N 行 Method 'project' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
       "rel": "src/static.js",
       "detail": "第 283 行 Function 'sendHtml' has too many parameters (5). Maximum allowed is 4.",
       "fingerprint": "ast:max-params\u0000src/static.js\u0000第 N 行 Function 'sendHtml' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "density",
-      "rel": "src",
-      "detail": "非叶目录直接代码文件 15 > 3",
-      "fingerprint": "density\u0000src\u0000非叶目录直接代码文件 N > N"
     },
     {
       "rule": "density",
@@ -2559,12 +2553,6 @@
       "rel": "src/engine",
       "detail": "叶目录直接代码文件 29 > 8",
       "fingerprint": "density\u0000src/engine\u0000叶目录直接代码文件 N > N"
-    },
-    {
-      "rule": "density",
-      "rel": "src/profiles",
-      "detail": "叶目录直接代码文件 14 > 8",
-      "fingerprint": "density\u0000src/profiles\u0000叶目录直接代码文件 N > N"
     },
     {
       "rule": "density",
@@ -2673,6 +2661,16 @@
       "rule": "ast:local/function-comment",
       "rel": "src/ai/experience.js",
       "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/model-connection.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/model-operation.js",
+      "count": 8
     },
     {
       "rule": "ast:local/function-comment",
@@ -2951,16 +2949,6 @@
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/auth.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/config.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
       "rel": "src/decision-history.js",
       "count": 8
     },
@@ -3091,108 +3079,108 @@
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/errors.js",
+      "rel": "src/platform/config/config.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/platform/errors/errors.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/game-creation.js",
-      "count": 18
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/http-error.js",
+      "rel": "src/platform/errors/http-error.js",
       "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/log.js",
+      "rel": "src/platform/observability/log.js",
       "count": 14
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/model-connection.js",
-      "count": 8
+      "rel": "src/platform/persistence/game-creation.js",
+      "count": 18
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/model-operation.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/avatar.js",
-      "count": 7
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/display-text.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/history-capabilities.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/history-displays.js",
-      "count": 21
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/live-displays.js",
-      "count": 10
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/migration.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/private-displays.js",
-      "count": 21
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/private-history.js",
-      "count": 27
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/public-history.js",
-      "count": 33
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/store-trash.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/store-validation.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/store.js",
-      "count": 40
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/profiles/transfer.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/request-handler.js",
+      "rel": "src/platform/request/handler.js",
       "count": 2
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/request-scope.js",
+      "rel": "src/platform/request/scope.js",
       "count": 19
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/platform/security/auth.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/avatar/avatar.js",
+      "count": 7
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/catalog/store-trash.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/catalog/store-validation.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/catalog/store.js",
+      "count": 40
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/display-text.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/history-capabilities.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/history-displays.js",
+      "count": 21
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/live-displays.js",
+      "count": 10
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/private-displays.js",
+      "count": 21
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/private-history.js",
+      "count": 27
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/display/public-history.js",
+      "count": 33
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/migration/migration.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/profiles/transfer/transfer.js",
+      "count": 8
     },
     {
       "rule": "ast:local/function-comment",

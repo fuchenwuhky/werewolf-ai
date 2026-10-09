@@ -21,7 +21,7 @@ const crypto = require('node:crypto');
 const Api = require('../src/api').Api || require('../src/api');
 const { makeDataDir, savesOf, terminateApi } = require('./helpers-tmpdir');
 const png = require('./helpers-png');
-const { validateAvatarBuffer } = require('../src/profiles/avatar');
+const { validateAvatarBuffer } = require('../src/profiles/avatar/avatar');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 

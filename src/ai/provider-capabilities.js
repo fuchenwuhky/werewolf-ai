@@ -1,7 +1,7 @@
 /** In-memory, bounded evidence for one completion endpoint/model/configuration. */
 'use strict';
 const crypto = require('node:crypto');
-const { fingerprint } = require('../model-connection');
+const { fingerprint } = require('./gateway/model-connection');
 
 const LEVELS = {
   stream: ['usage', 'plain', 'off'],

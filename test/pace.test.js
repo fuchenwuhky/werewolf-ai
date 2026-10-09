@@ -12,7 +12,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { DEFAULT_CONFIG, PACES, PACE_KEYS, applyPace, detectPace, migrateConfig, createConfig } = require('../src/config');
+const { DEFAULT_CONFIG, PACES, PACE_KEYS, applyPace, detectPace, migrateConfig, createConfig } = require('../src/platform/config/config');
 const { cleanupAfter } = require('./helpers-tmpdir');
 
 const tmpFile = (t) => path.join(cleanupAfter(t, fs.mkdtempSync(path.join(os.tmpdir(), 'ww-pace-'))), 'config.json');

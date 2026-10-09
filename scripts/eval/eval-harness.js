@@ -102,7 +102,7 @@ async function main() {
   // live 模式：读真实配置（含 apiKey），并把 journal 关掉 —— 评测要测真实成本，不能被缓存命中
   let llmCfg = null;
   if (mode === 'live') {
-    const { createConfig } = require('../../src/config');
+    const { createConfig } = require('../../src/platform/config/config');
     const cfgFile = path.join(__dirname, '..', '..', 'config.json');
     if (!fs.existsSync(cfgFile)) {
       console.error('--live 需要 config.json（含 API Key）。先启动一次服务并在设置页填好。');

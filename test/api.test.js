@@ -109,7 +109,7 @@ test('/api/games 列表：用 inMemory 而不是 live 表示"是否还在内存"
  * 现在改成从 DEFAULT_CONFIG 派生，本用例负责防止再次漂移。
  */
 test('/api/config：GET 必须能读回全部配置项（除密钥），PUT 的值必须能原样读回', async (t) => {
-  const { DEFAULT_CONFIG } = require('../src/config');
+  const { DEFAULT_CONFIG } = require('../src/platform/config/config');
   const data = { ...DEFAULT_CONFIG, apiKey: 'sk-secret-value' };
   const api = makeApi(t, { get: () => data, save(partial) { Object.assign(data, partial); return data; } });
 

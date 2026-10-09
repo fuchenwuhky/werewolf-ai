@@ -12,7 +12,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { tmpPathFor } = require('../tmp-files');
+const { tmpPathFor } = require('../platform/persistence/tmp-files');
 const NoteTranslation = require('./note-translations');
 
 const SCHEMA_VERSION = 2;

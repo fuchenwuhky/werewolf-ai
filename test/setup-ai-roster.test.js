@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const Cast = require('../web/ai-cast'), Wizard = require('../web/shared/setup-wizard');
-const { ALL } = require('../src/names'), { PERSONALITIES, applyPersonalities } = require('../src/ai/personalities');
+const { ALL } = require('../src/ai/agent/names'), { PERSONALITIES, applyPersonalities } = require('../src/ai/personalities');
 const { ROLES, BOARDS } = require('../src/engine/roles');
 const { DEFAULT_RULES, RULE_META } = require('../src/engine/rules');
 const { mobileNotes } = require('./helpers-mobile-notes');

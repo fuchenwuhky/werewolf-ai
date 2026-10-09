@@ -23,7 +23,7 @@ const path = require('path');
 const events = require('events');
 
 const { Api } = require('../src/api');
-const { ProfileStore } = require('../src/profiles/store');
+const { ProfileStore } = require('../src/profiles/catalog/store');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
 const BOARD5 = { wolf: 1, seer: 1, witch: 1, villager: 2 };

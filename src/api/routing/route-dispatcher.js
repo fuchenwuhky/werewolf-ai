@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { isTrustedOrigin } = require('../../auth');
+const { isTrustedOrigin } = require('../../platform/security/auth');
 const { handleMeta } = require('../domains/configuration/system-routes');
 const { dispatchConfig } = require('../domains/configuration/config-routes');
 const { dispatchDeviceRoutes } = require('../domains/configuration/device-routes');

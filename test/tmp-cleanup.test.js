@@ -17,8 +17,8 @@ const os = require('os');
 const path = require('path');
 
 const { Api } = require('../src/api');
-const { ProfileStore } = require('../src/profiles/store');
-const { tmpPathFor } = require('../src/tmp-files');
+const { ProfileStore } = require('../src/profiles/catalog/store');
+const { tmpPathFor } = require('../src/platform/persistence/tmp-files');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
 const HOUR = 60 * 60 * 1000;

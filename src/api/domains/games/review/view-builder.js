@@ -5,8 +5,8 @@
 'use strict';
 
 const crypto = require('crypto');
-const PublicHistory = require('../../../../profiles/public-history');
-const PrivateDisplays = require('../../../../profiles/private-displays');
+const PublicHistory = require('../../../../profiles/display/public-history');
+const PrivateDisplays = require('../../../../profiles/display/private-displays');
 const ReviewDisplays = require('../../../../reviews/display-copy');
 const { extractLiveText } = require('../../../../ai/stream');
 const { scheduler } = require('../../../../ai/scheduler');

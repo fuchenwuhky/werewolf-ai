@@ -34,22 +34,21 @@
 一行只描述一个**真实消费者**（不写「src 全部」）。`消费者交接路径` 一列由 **BE-X02** 随每次消费者迁移
 回填：目前是 STEP-011（`src/api` 分层）后的真实路径，其余未迁移的消费者仍等于迁移前路径。
 
-| 模块（旧路径） | 消费者（迁移前路径） | 消费者交接路径（BE-X02 已回填） | 使用的导出 |
 |---|---|---|---|
+| `web/ai-cast.js` | `src/names.js` | `src/ai/agent/names.js` | `NAMES` |
 | `web/ai-cast.js` | `src/ai/personalities.js` | `src/ai/personalities.js` | `profileForName` |
 | `web/ai-cast.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
 | `web/ai-cast.js` | `src/api/routes/system-routes.js` | `src/api/domains/configuration/system-routes.js` | `displayName` |
-| `web/ai-cast.js` | `src/names.js` | `src/names.js` | `NAMES` |
 | `web/shared/content-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
 | `web/shared/content-locale.js` | `src/ai/context-facts.js` | `src/ai/context-facts.js` | `整模块` |
 | `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | `src/ai/context-snapshot.js` | `整模块` |
 | `web/shared/content-locale.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
-| `web/shared/content-locale.js` | `src/profiles/public-history.js` | `src/profiles/public-history.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/engine/render.js` | `src/engine/render.js` | `整模块` |
-| `web/shared/game-locale.js` | `src/profiles/private-displays.js` | `src/profiles/private-displays.js` | `整模块` |
-| `web/shared/game-locale.js` | `src/profiles/private-history.js` | `src/profiles/private-history.js` | `整模块` |
-| `web/shared/game-locale.js` | `src/profiles/public-history.js` | `src/profiles/public-history.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/private-displays.js` | `src/profiles/display/private-displays.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/private-history.js` | `src/profiles/display/private-history.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
 | `web/shared/locale-state.js` | `src/ai/journal.js` | `src/ai/journal.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/creation-helpers.js` | `src/api/domains/games/creation/creation-helpers.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/creation-routes.js` | `src/api/domains/games/creation/creation-routes.js` | `normalizeLocale` |
@@ -59,8 +58,8 @@
 | `web/shared/locale-state.js` | `src/api/routes/profile-transfer-routes.js` | `src/api/domains/profiles/profile-transfer-routes.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/common/game-route-dispatcher.js` | `src/api/routing/game-route-dispatcher.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/engine/game-init.js` | `src/engine/game-init.js` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/profiles/store.js` | `src/profiles/store.js` | `normalizePrefs／DEFAULT_PREFS` |
-| `web/shared/locale-state.js` | `src/profiles/transfer.js` | `src/profiles/transfer.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/profiles/store.js` | `src/profiles/catalog/store.js` | `normalizePrefs／DEFAULT_PREFS` |
+| `web/shared/locale-state.js` | `src/profiles/transfer.js` | `src/profiles/transfer/transfer.js` | `normalizeLocale` |
 | `web/shared/stats-bucket.js` | `src/api/routes/profile-stats-routes.js` | `src/api/domains/profiles/profile-stats-routes.js` | `bucketOf／isTerminated` |
 | `web/shared/stats-bucket.js` | `src/engine/game-serialization.js` | `src/engine/game-serialization.js` | `isTerminated` |
 

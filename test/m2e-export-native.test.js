@@ -25,7 +25,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const core = require('../desktop/export-core');
-const transfer = require('../src/profiles/transfer');
+const transfer = require('../src/profiles/transfer/transfer');
 
 const ROOT = path.join(__dirname, '..');
 const readRel = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');

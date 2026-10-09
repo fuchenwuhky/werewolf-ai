@@ -5,13 +5,13 @@
 'use strict';
 
 const { Game } = require('../../../../engine/game');
-const { makeGameLogger } = require('../../../../log');
+const { makeGameLogger } = require('../../../../platform/observability/log');
 const { makeAgentFactory } = require('../../../../ai/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
 const { tokenId } = require('../../../constants');
-const { canFanOut } = require('../../../../config');
-const { fingerprint: modelFingerprint } = require('../../../../model-connection');
-const { failure: creationFailure } = require('../../../../game-creation');
+const { canFanOut } = require('../../../../platform/config/config');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
+const { failure: creationFailure } = require('../../../../platform/persistence/game-creation');
 const { creationReceipt } = require('../creation/creation-helpers');
 
 /**

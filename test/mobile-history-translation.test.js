@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { mobileNotes, impl } = require('./helpers-mobile-notes');
 const { createRequestGuard } = require('../web/shared/request-guard');
-const D = require('../src/profiles/history-displays');
-const P = require('../src/profiles/private-displays');
-const { projectPublicHistoryRow } = require('../src/profiles/public-history');
+const D = require('../src/profiles/display/history-displays');
+const P = require('../src/profiles/display/private-displays');
+const { projectPublicHistoryRow } = require('../src/profiles/display/public-history');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const row = projectPublicHistoryRow({ seq: 5, day: 1, phase: 'sheriff', type: 'speech', actor: 2, visibleTo: 'all', data: { context: 'sheriff', text: '我没有查验信息，只是在猜测。' } }, {}, true);
 const record = (text = 'I have no check result; this is only a guess.', revision = 1) => ({

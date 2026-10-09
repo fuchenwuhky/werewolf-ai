@@ -4,10 +4,10 @@
  */
 'use strict';
 
-const transfer = require('../../../profiles/transfer');
+const transfer = require('../../../profiles/transfer/transfer');
 const { hasMeaningfulAnnotations } = require('../../../annotations/store');
-const HistoryDisplays = require('../../../profiles/history-displays');
-const PrivateDisplays = require('../../../profiles/private-displays');
+const HistoryDisplays = require('../../../profiles/display/history-displays');
+const PrivateDisplays = require('../../../profiles/display/private-displays');
 const ReviewDisplays = require('../../../reviews/display-copy');
 const { sourceHash: reviewSourceHash, fail: reviewFailure } = require('../../../reviews/jobs');
 const { readReviewJob } = require('../games/review/game-review-routes');

@@ -21,7 +21,7 @@ const path = require('path');
 const events = require('events');
 
 const { Api } = require('../src/api');
-const transfer = require('../src/profiles/transfer');
+const transfer = require('../src/profiles/transfer/transfer');
 const { terminateAfter } = require('./helpers-tmpdir');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };

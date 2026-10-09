@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Game } = require('../../../../engine/game');
-const { canFanOut } = require('../../../../config');
+const { canFanOut } = require('../../../../platform/config/config');
 
 /**
  * 读取磁盘上的对局存档文档

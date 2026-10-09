@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const { ReviewJobStore, sourceHash, reviewCopy } = require('../src/reviews/jobs');
 const { makeDataDir, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
 const { Game } = require('../src/engine/game');
-const { createRequestHandler } = require('../src/request-handler');
+const { createRequestHandler } = require('../src/platform/request/handler');
 const llm = require('../src/ai/llm');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 function record(gameId = 'review-qa') {

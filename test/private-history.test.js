@@ -5,9 +5,9 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const { Api } = require('../src/api');
 const { makeDataDir, cleanupAfter } = require('./helpers-tmpdir');
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
-const D = require('../src/profiles/history-displays'), P = require('../src/profiles/private-displays');
-const H = require('../src/profiles/private-history');
-const { HistoryCapabilities, TTL_MS, MAX_LEASES } = require('../src/profiles/history-capabilities');
+const D = require('../src/profiles/display/history-displays'), P = require('../src/profiles/display/private-displays');
+const H = require('../src/profiles/display/private-history');
+const { HistoryCapabilities, TTL_MS, MAX_LEASES } = require('../src/profiles/display/history-capabilities');
 const events = () => [
   { seq: 1, day: 1, phase: 'night', actor: 1, type: 'deal', visibleTo: [1], data: { role: 'wolf', memory: 'NEVER-COPY-MEMORY' } },
   { seq: 2, day: 1, phase: 'night', actor: 2, type: 'wolf_propose', visibleTo: [1, 2], data: { text: '先讨论，不把猜测当事实。', target: 4, debug: 'NEVER-COPY-DEBUG' } },

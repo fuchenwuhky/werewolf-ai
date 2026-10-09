@@ -188,7 +188,7 @@ test('导入路由：preview 校验坏包 400 / 合法包返回预览；apply �
 });
 
 test('导出收集：collectExportableGames 只收已结束且归属正确的对局', async (t) => {
-  const transfer = require('../src/profiles/transfer');
+  const transfer = require('../src/profiles/transfer/transfer');
   const dir = cleanupAfter(t, tmpDir('exp2'));
   const pid = '99999999-8888-7777-6666-555555555555';
   fs.mkdirSync(dir, { recursive: true });

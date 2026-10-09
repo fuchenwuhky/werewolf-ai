@@ -11,12 +11,12 @@ const { mergeRules } = require('../../../../engine/rules');
 const { applyPersonalities } = require('../../../../ai/personalities');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');
 const { Game } = require('../../../../engine/game');
-const { makeGameLogger } = require('../../../../log');
-const { canFanOut } = require('../../../../config');
+const { makeGameLogger } = require('../../../../platform/observability/log');
+const { canFanOut } = require('../../../../platform/config/config');
 const { makeAgentFactory } = require('../../../../ai/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
-const { fingerprint: modelFingerprint } = require('../../../../model-connection');
-const { failure: creationFailure } = require('../../../../game-creation');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
+const { failure: creationFailure } = require('../../../../platform/persistence/game-creation');
 
 /**
  * 读取建局持久化存档并核验证书

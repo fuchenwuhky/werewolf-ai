@@ -25,8 +25,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { tmpPathFor } = require('../tmp-files');
-const { isValidId } = require('./store');
+const { tmpPathFor } = require('../../platform/persistence/tmp-files');
+const { isValidId } = require('../catalog/store');
 
 const CURSOR = 'profiles-v1.json';
 /** 旧经验池归属标记（内容 = 拥有 saves/experiences.json 的 profileId，UUID） */

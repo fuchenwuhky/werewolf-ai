@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const D = require('./history-displays');
-const Locale = require('../../web/shared/game-locale');
+const Locale = require('../../../web/shared/game-locale');
 const VERSION = 'private-display-v1', MAX_RECORDS = 10000;
 const validScope = scope => scope === 'god' || typeof scope === 'string' && /^player:([1-9][0-9]{0,2})$/.test(scope) && +scope.slice(7) <= 128;
 const scopeOf = viewer => viewer === 'god' ? 'god' : Number.isInteger(viewer) && viewer > 0 && viewer <= 128 ? `player:${viewer}` : null;

@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { ReviewJobStore, sourceHash } = require('../src/reviews/jobs');
 const Reader = require('../web/shared/review-reader');
 const { Game } = require('../src/engine/game');
-const { createRequestHandler } = require('../src/request-handler');
+const { createRequestHandler } = require('../src/platform/request/handler');
 const { makeDataDir, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 async function fixture(t) {

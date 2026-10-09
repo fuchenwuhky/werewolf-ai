@@ -21,7 +21,7 @@ const path = require('node:path');
 const H = require('./helpers-tmpdir.js');
 const S = require('../web/shared/export-status.js');
 const desktopCore = require('../desktop/export-core.js');
-const transfer = require('../src/profiles/transfer.js');
+const transfer = require('../src/profiles/transfer/transfer.js');
 const { AnnotationStore } = require('../src/annotations/store.js');
 
 const ROOT = path.join(__dirname, '..');

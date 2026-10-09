@@ -4,10 +4,10 @@
  */
 'use strict';
 
-const PublicHistory = require('../../../profiles/public-history');
-const PrivateDisplays = require('../../../profiles/private-displays');
-const HistoryDisplays = require('../../../profiles/history-displays');
-const { parseApiKeys } = require('../../../config');
+const PublicHistory = require('../../../profiles/display/public-history');
+const PrivateDisplays = require('../../../profiles/display/private-displays');
+const HistoryDisplays = require('../../../profiles/display/history-displays');
+const { parseApiKeys } = require('../../../platform/config/config');
 const { accountingForDevice } = require('../../../ai/device-ledger');
 const { checkRateAllow } = require('../../transport/rate-limiter');
 const { BUDGET_MS: HISTORY_PREVIEW_MS, MAX_SOURCE: HISTORY_MAX_SOURCE } = require('../../../translations/history-preview');

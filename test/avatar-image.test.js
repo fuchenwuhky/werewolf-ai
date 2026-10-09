@@ -54,7 +54,7 @@ function canvasStub({ encode = null, noCtx = false } = {}) {
 /* ------------------------------------------------- 常量与服务端对齐（同一个判据的两个副本） */
 
 test('常量与服务端一致：512 输出、2MiB 上限、精确 image/png、10MiB/8192px 预检', () => {
-  const server = require('../src/profiles/avatar');
+  const server = require('../src/profiles/avatar/avatar');
   assert.strictEqual(M.OUTPUT_SIZE, server.AVATAR_SIZE, '产出边长必须等于服务端唯一允许的 512');
   assert.strictEqual(M.MAX_AVATAR_BYTES, server.MAX_AVATAR_BYTES, '体积上限必须与服务端同一数值');
   assert.strictEqual(M.AVATAR_CONTENT_TYPE, server.AVATAR_MIME, 'Content-Type 必须与服务端期望逐字相同');

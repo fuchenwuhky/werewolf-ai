@@ -197,7 +197,7 @@ test('限流仍走退避：429 + Retry-After 必须真的等待（不能把死�
 
 // ---------- 配置 ----------
 test('配置：keepAlive 默认 true，且旧配置迁移时会补上', (t) => {
-  const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../src/config');
+  const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../src/platform/config/config');
   assert.strictEqual(DEFAULT_CONFIG.keepAlive, true, '默认必须开（否则每次调用都白花一次握手）');
   const old = { maxTokens: 2000 };
   migrateConfig(old);

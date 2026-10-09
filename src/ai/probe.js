@@ -11,7 +11,7 @@
  *   · 只读配置，不写任何东西 —— 结论返回给调用方，由它决定要不要改额度。
  */
 'use strict';
-const { requestScope } = require('../request-scope');
+const { requestScope } = require('../platform/request/scope');
 const MAX_REQUESTS = 64;
 function costError() { return Object.assign(new Error('MODEL_PROBE_REQUEST_LIMIT'), { code: 422, errorCode: 'MODEL_PROBE_REQUEST_LIMIT' }); }
 function take(budget) { if (budget.remaining <= 0) throw costError(); budget.remaining--; }

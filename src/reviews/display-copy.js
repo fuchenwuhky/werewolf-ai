@@ -1,7 +1,7 @@
 'use strict';
 // Display-only, owner-scoped copies. Never rewrite coaching, game facts or paid task records.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
-const { tmpPathFor } = require('../tmp-files');
+const { tmpPathFor } = require('../platform/persistence/tmp-files');
 const MAX_TEXT = 32000, VERSION = 'review-display-v1';
 const fail = (code, errorCode) => Object.assign(new Error(errorCode), { code, errorCode });
 const hashOk = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

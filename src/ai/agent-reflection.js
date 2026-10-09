@@ -13,7 +13,7 @@ const ctx = require('./context');
 const journal = require('./journal');
 const { englishError } = require('../engine/output-language');
 const { renderEvent } = require('../engine/render');
-const { withSignal, abortReason } = require('../request-scope');
+const { withSignal, abortReason } = require('../platform/request/scope');
 const { accountingFor } = require('./request-ledger');
 const { extractJson } = require('./agent-json');
 

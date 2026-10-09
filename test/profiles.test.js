@@ -9,8 +9,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { ProfileStore, NotFoundError, ValidationError } = require('../src/profiles/store');
-const { ProfileMigration } = require('../src/profiles/migration');
+const { ProfileStore, NotFoundError, ValidationError } = require('../src/profiles/catalog/store');
+const { ProfileMigration } = require('../src/profiles/migration/migration');
 const { cleanupAfter } = require('./helpers-tmpdir');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {} };

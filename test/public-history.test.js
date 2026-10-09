@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { projectPublicHistoryRow: project, isPublicHistoryEvent } = require('../src/profiles/public-history');
+const { projectPublicHistoryRow: project, isPublicHistoryEvent } = require('../src/profiles/display/public-history');
 const event = (type, data = {}, extra = {}) => ({ seq: 3, day: 1, phase: 'sheriff', type, actor: 2, data, text: '', visibleTo: 'all', ts: 1, ...extra });
 const source = { players: [{ seat: 2, name: '赤绒', role: 'PRIVATE-ROLE', memory: 'PRIVATE-MEMORY' }], rules: { revealOnDeath: false } };
 

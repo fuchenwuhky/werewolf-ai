@@ -10,7 +10,7 @@ const assert = require('node:assert');
 // 不再用 process.on('exit') + `WW_DATA_DIR`（saveDir 现在显式传，环境变量不再影响任何路径）。
 const { makeDataDir, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
 
-const { LlmFatalError } = require('../src/errors');
+const { LlmFatalError } = require('../src/platform/errors/errors');
 const { Game } = require('../src/engine/game');
 const { runGame } = require('../src/engine/flow');
 const { chatCompletion, classifyFailure } = require('../src/ai/llm');

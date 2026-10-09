@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { ProfileStore } = require('../src/profiles/store');
-const Text = require('../src/profiles/display-text');
-const transfer = require('../src/profiles/transfer');
+const { ProfileStore } = require('../src/profiles/catalog/store');
+const Text = require('../src/profiles/display/display-text');
+const transfer = require('../src/profiles/transfer/transfer');
 const { makeDataDir, makeApiIn, cleanupAfter, terminateAfter } = require('./helpers-tmpdir');
 
 async function fixture(t) {

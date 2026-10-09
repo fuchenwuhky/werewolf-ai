@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { GamePaused } = require('../errors');
+const { GamePaused } = require('../platform/errors/errors');
 
 /**
  * 获取当前对局中可执行日切反思的 AI 智能体列表

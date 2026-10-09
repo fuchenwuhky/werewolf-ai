@@ -9,13 +9,13 @@ const { makeRng } = require('../../../../engine/rng');
 const { makeAgentFactory } = require('../../../../ai/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');
-const { fingerprint: modelFingerprint } = require('../../../../model-connection');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
 const {
   identity: creationIdentity,
   specification: creationSpec,
-} = require('../../../../game-creation');
-const { makeGameLogger } = require('../../../../log');
-const { canFanOut } = require('../../../../config');
+} = require('../../../../platform/persistence/game-creation');
+const { makeGameLogger } = require('../../../../platform/observability/log');
+const { canFanOut } = require('../../../../platform/config/config');
 const { tokenId } = require('../../../constants');
 const {
   readCreationSave,

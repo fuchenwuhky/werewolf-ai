@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { isLoopbackAddress } = require('../../auth');
+const { isLoopbackAddress } = require('../../platform/security/auth');
 
 /**
  * 校验指定请求在目标桶内是否允许放行（滑动时间窗口算法）

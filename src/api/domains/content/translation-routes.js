@@ -5,11 +5,11 @@
 'use strict';
 
 const crypto = require('crypto');
-const { isTrustedOrigin } = require('../../../auth');
-const { isValidId } = require('../../../profiles/store');
+const { isTrustedOrigin } = require('../../../platform/security/auth');
+const { isValidId } = require('../../../profiles/catalog/store');
 const { accountingForDevice } = require('../../../ai/device-ledger');
-const HistoryDisplays = require('../../../profiles/history-displays');
-const PrivateDisplays = require('../../../profiles/private-displays');
+const HistoryDisplays = require('../../../profiles/display/history-displays');
+const PrivateDisplays = require('../../../profiles/display/private-displays');
 const { denyManagement } = require('../configuration/system-routes');
 
 /**

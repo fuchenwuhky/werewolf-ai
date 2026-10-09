@@ -4,9 +4,9 @@
  */
 'use strict';
 
-const { isTrustedOrigin } = require('../../../auth');
-const { maskKey } = require('../../../log');
-const { detectPace, parseApiKeys, resolveChannels } = require('../../../config');
+const { isTrustedOrigin } = require('../../../platform/security/auth');
+const { maskKey } = require('../../../platform/observability/log');
+const { detectPace, parseApiKeys, resolveChannels } = require('../../../platform/config/config');
 const { testConnection } = require('../../../ai/llm');
 const { probeKeys } = require('../../../ai/probe');
 const { scheduler: defaultScheduler } = require('../../../ai/scheduler');

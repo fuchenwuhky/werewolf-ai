@@ -10,7 +10,7 @@ const os = require('node:os');
 const events = require('node:events');
 
 const Api = require('../src/api').Api || require('../src/api');
-const transfer = require('../src/profiles/transfer');
+const transfer = require('../src/profiles/transfer/transfer');
 const { makeDataDir, terminateApi, dispose } = require('./helpers-tmpdir');
 
 const silentLogger = { info() {}, warn() {}, error() {} };

@@ -8,8 +8,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { tmpPathFor } = require('../tmp-files');
-const { ConflictError, ValidationError, NotFoundError, readFileOrNull, avatarUrlOf } = require('./store-validation');
+const { tmpPathFor } = require('../../platform/persistence/tmp-files');
+const { ConflictError, ValidationError, NotFoundError, readFileOrNull, avatarUrlOf } = require('../catalog/store-validation');
 const {
   AVATAR_MIME, AVATAR_VERSION, prepareAvatar, validateAvatarBuffer,
 } = require('./avatar');

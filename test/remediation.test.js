@@ -11,7 +11,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const { createRequestHandler, decodePath } = require('../src/request-handler');
+const { createRequestHandler, decodePath } = require('../src/platform/request/handler');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };
 
@@ -179,7 +179,7 @@ test('REL-03：写盘失败时不推进 savedStamp（保持脏），障碍清除
 // ---------- SEC-01：默认回环 + 管理会话/配对 + 权限矩阵 ----------
 
 test('SEC-01：resolveListenHost 默认回环、WW_LAN=1 才开放、WW_HOST 可覆盖', () => {
-  const { resolveListenHost } = require('../src/auth');
+  const { resolveListenHost } = require('../src/platform/security/auth');
   assert.strictEqual(resolveListenHost({}), '127.0.0.1', '整改前：server.listen(PORT) 不带 host → 默认绑 0.0.0.0 对整个局域网开放');
   assert.strictEqual(resolveListenHost({ WW_LAN: '1' }), '0.0.0.0');
   assert.strictEqual(resolveListenHost({ WW_LAN: '1', WW_HOST: '192.168.1.5' }), '192.168.1.5');
@@ -187,7 +187,7 @@ test('SEC-01：resolveListenHost 默认回环、WW_LAN=1 才开放、WW_HOST 可
 });
 
 test('SEC-01：AuthManager 配对码生命周期（过期/锁定/一次性/会话签发与吊销）', () => {
-  const { AuthManager } = require('../src/auth');
+  const { AuthManager } = require('../src/platform/security/auth');
   const am = new AuthManager({ logger: silentLogger });
   // 关闭态（本机模式）：一切放行，与旧版行为一致
   assert.strictEqual(am.isManagement({ socket: { remoteAddress: '192.168.1.5' } }), true, '本机模式必须全放行（兼容现有单机流程）');
@@ -1323,7 +1323,7 @@ test('分支收尾：keyBindingValid 无 Key 直通、resume 无 Key 400、view 
 // ---------- 二轮审核：绑定持久化与全部 LLM 出口 ----------
 
 test('二轮 P1：keyBinding 持久化进 config（DEFAULT_CONFIG 白名单），重启后绑定不丢', async () => {
-  const { createConfig } = require('../src/config');
+  const { createConfig } = require('../src/platform/config/config');
   const dataDir = makeDataDir('kb');
   const cfgFile = path.join(dataDir, 'config.json');
   const cfg = createConfig(cfgFile);

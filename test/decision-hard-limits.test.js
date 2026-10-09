@@ -6,7 +6,7 @@ const { LlmScheduler } = require('../src/ai/scheduler');
 const { Game } = require('../src/engine/game');
 const { Agent } = require('../src/ai/agent');
 const { askValidated } = require('../src/engine/flow')._internals;
-const { requestScope, wait } = require('../src/request-scope');
+const { requestScope, wait } = require('../src/platform/request/scope');
 const cfg = {baseUrl:'http://fake.invalid/v1',model:'deepseek-flash',apiKey:'test-key',reasoningEffort:'low',maxTokens:1000,retries:3,adaptiveConcurrency:false};
 const silent = {debug(){},info(){},warn(){},error(){}};
 const completion = text => new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:text}}]}),{headers:{'Content-Type':'application/json'}});

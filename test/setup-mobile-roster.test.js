@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), vm = require('node:vm');
 const { mobileNotes, impl } = require('./helpers-mobile-notes');
 const Cast = require('../web/ai-cast'), UI = require('../web/m/setup-roster-ui'), W = require('../web/shared/setup-wizard');
-const { ALL } = require('../src/names'), { PERSONALITIES } = require('../src/ai/personalities');
+const { ALL } = require('../src/ai/agent/names'), { PERSONALITIES } = require('../src/ai/personalities');
 function fixture({ locale = 'zh-CN', saved = [] } = {}) {
   const f = mobileNotes({ locale }), s = f.scope, nodes = new Map(), meta = { names: ALL, personas: PERSONALITIES, boards: {} };
   Object.assign(s.state, { meta, profileId: 'A', boardCounts: { wolf: 1, villager: 3 }, boardId: 'custom', rules: {}, profiles: [{ id: 'A', nickname: 'Alice' }, { id: 'B', nickname: 'Bob' }] });

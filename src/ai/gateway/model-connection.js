@@ -2,8 +2,8 @@
 'use strict';
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const { DEFAULT_CONFIG } = require('./config');
-const { tmpPathFor } = require('./tmp-files');
+const { DEFAULT_CONFIG } = require('../../platform/config/config');
+const { tmpPathFor } = require('../../platform/persistence/tmp-files');
 
 function fingerprint(config) {
   // Include advanced settings and credential order: a success only certifies this exact configuration.

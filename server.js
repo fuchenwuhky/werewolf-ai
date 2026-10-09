@@ -5,9 +5,9 @@
 'use strict';
 const http = require('http');
 const path = require('path');
-const { Logger, maskKey } = require('./src/log');
+const { Logger, maskKey } = require('./src/platform/observability/log');
 const { Api } = require('./src/api');
-const { DEFAULT_CONFIG, createConfig } = require('./src/config');
+const { DEFAULT_CONFIG, createConfig } = require('./src/platform/config/config');
 
 const ROOT = __dirname;
 // APP 内嵌时由 capacitor-nodejs 注入 DATADIR（应用私有持久目录），也可用 WW_DATA_DIR 覆盖
@@ -36,9 +36,9 @@ const { serveStatic } = require('./src/static');
 const serveWeb = (req, res, pathname) => serveStatic(req, res, pathname, { webDir: WEB_DIR });
 
 // 请求入口统一包装在 src/request-handler.js：畸形 URL 解码防护（REL-01）在真实请求级测试覆盖
-const { createRequestHandler } = require('./src/request-handler');
+const { createRequestHandler } = require('./src/platform/request/handler');
 // 监听地址策略（整改 SEC-01）：默认只听本机回环；WW_LAN=1 显式开放局域网并启用配对认证
-const { resolveListenHost, isLoopbackAddress } = require('./src/auth');
+const { resolveListenHost, isLoopbackAddress } = require('./src/platform/security/auth');
 const HOST = resolveListenHost(process.env);
 const LAN_MODE = !isLoopbackAddress(HOST); // 0.0.0.0 或具体网卡地址都视为对外暴露
 

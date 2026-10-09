@@ -11,7 +11,7 @@ const { rulesDigest } = require('../src/engine/ruleset');
 const { taskInstruction, buildPersonalPrompt, buildCommonPrompt } = require('../src/ai/prompts');
 const { privateLedger } = require('../src/ai/context');
 const { renderEvent } = require('../src/engine/render');
-const transfer = require('../src/profiles/transfer');
+const transfer = require('../src/profiles/transfer/transfer');
 const { makeDataDir, savesOf, terminateAfter } = require('./helpers-tmpdir');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 

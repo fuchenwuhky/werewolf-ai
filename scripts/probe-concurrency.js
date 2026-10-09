@@ -21,7 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { probeKeys } = require('../src/ai/probe');
-const { parseApiKeys } = require('../src/config');
+const { parseApiKeys } = require('../src/platform/config/config');
 
 const args = process.argv.slice(2);
 const DRY = args.includes('--dry');

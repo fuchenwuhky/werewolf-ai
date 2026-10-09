@@ -18,8 +18,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const events = require('node:events');
 
-const transfer = require('../src/profiles/transfer');
-const { MAX_AVATAR_BYTES, sha256Hex } = require('../src/profiles/avatar');
+const transfer = require('../src/profiles/transfer/transfer');
+const { MAX_AVATAR_BYTES, sha256Hex } = require('../src/profiles/avatar/avatar');
 const { makeDataDir, makeApiIn, savesOf, terminateAfter } = require('./helpers-tmpdir');
 const png = require('./helpers-png');
 

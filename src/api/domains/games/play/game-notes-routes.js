@@ -5,7 +5,7 @@
 'use strict';
 
 const NoteTranslation = require('../../../../annotations/note-translations');
-const { parseApiKeys } = require('../../../../config');
+const { parseApiKeys } = require('../../../../platform/config/config');
 const { accountingForDevice } = require('../../../../ai/device-ledger');
 const { checkRateAllow } = require('../../../transport/rate-limiter');
 const { denyManagement } = require('../../configuration/system-routes');

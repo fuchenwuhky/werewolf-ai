@@ -10,7 +10,7 @@ const { mergeRules, describeRules } = require('../src/engine/rules');
 const { runGame, validatePayload, secretVote, buildSpeechOrder, checkWinWithPending, _internals } = require('../src/engine/flow');
 const { extractJson } = require('../src/ai/agent');
 const { buildSystemPrompt, buildCommonPrompt, buildPersonalPrompt, taskInstruction } = require('../src/ai/prompts');
-const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../src/config');
+const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../src/platform/config/config');
 const { PERSONALITIES, resolvePersona, applyPersonalities } = require('../src/ai/personalities');
 const { makeMockAgentFactory, auditIsolation } = require('../scripts/mock-agent');
 
@@ -443,7 +443,7 @@ test('夜晚固定全步骤播报：公开、每晚齐全', async () => {
 });
 
 test('名字库：数量充足且无重复', () => {
-  const { ALL } = require('../src/names');
+  const { ALL } = require('../src/ai/agent/names');
   assert.ok(ALL.length >= 120, `名字库应不少于 120 个，实际 ${ALL.length}`);
   assert.strictEqual(new Set(ALL).size, ALL.length, '名字不应重复');
 });

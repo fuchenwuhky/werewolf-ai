@@ -1,10 +1,10 @@
 'use strict';
 const crypto = require('node:crypto');
-const { EVENT_VISIBILITY } = require('../engine/visibility');
-const { ROLES } = require('../engine/roles');
-const { renderEvent } = require('../engine/render');
-const Locale = require('../../web/shared/game-locale');
-const Content = require('../../web/shared/content-locale');
+const { EVENT_VISIBILITY } = require('../../engine/visibility');
+const { ROLES } = require('../../engine/roles');
+const { renderEvent } = require('../../engine/render');
+const Locale = require('../../../web/shared/game-locale');
+const Content = require('../../../web/shared/content-locale');
 
 const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1000000;
 const seat = value => Number.isInteger(value) && value >= 0 && value <= 128;

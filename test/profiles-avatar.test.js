@@ -20,8 +20,8 @@ const path = require('node:path');
 const events = require('node:events');
 const crypto = require('node:crypto');
 
-const { ProfileStore, avatarUrlOf } = require('../src/profiles/store');
-const { AVATAR_MIME, MAX_AVATAR_BYTES, sha256Hex } = require('../src/profiles/avatar');
+const { ProfileStore, avatarUrlOf } = require('../src/profiles/catalog/store');
+const { AVATAR_MIME, MAX_AVATAR_BYTES, sha256Hex } = require('../src/profiles/avatar/avatar');
 const { makeDataDir, makeApiIn, cleanupAfter, terminateAfter } = require('./helpers-tmpdir');
 const png = require('./helpers-png');
 

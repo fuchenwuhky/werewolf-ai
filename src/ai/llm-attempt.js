@@ -7,8 +7,8 @@
  */
 'use strict';
 
-const { LlmFatalError } = require('../errors');
-const { requestScope, abortReason, deadlineError } = require('../request-scope');
+const { LlmFatalError } = require('../platform/errors/errors');
+const { requestScope, abortReason, deadlineError } = require('../platform/request/scope');
 const { classifyFailure } = require('./llm-error');
 const {
   completionBody,

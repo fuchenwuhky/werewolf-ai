@@ -11,8 +11,8 @@
 'use strict';
 
 const { scheduler: defaultScheduler, PRIORITY } = require('./scheduler');
-const { parseApiKeys, perKeyChannels } = require('../config');
-const { requestScope, abortReason, deadlineError, wait } = require('../request-scope');
+const { parseApiKeys, perKeyChannels } = require('../platform/config/config');
+const { requestScope, abortReason, deadlineError, wait } = require('../platform/request/scope');
 const { ProviderCapabilities } = require('./provider-capabilities');
 const requestWindow = require('./request-budget');
 const {

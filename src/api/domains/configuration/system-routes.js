@@ -4,13 +4,13 @@
  */
 'use strict';
 
-const { isTrustedOrigin } = require('../../../auth');
+const { isTrustedOrigin } = require('../../../platform/security/auth');
 const { ROLES, BOARDS } = require('../../../engine/roles');
 const { DEFAULT_RULES, RULE_META } = require('../../../engine/rules');
-const { ALL: NAME_POOL } = require('../../../names');
+const { ALL: NAME_POOL } = require('../../../ai/agent/names');
 const { PERSONALITIES } = require('../../../ai/personalities');
 const { STRATEGY_TEMPLATES } = require('../../../ai/strategies');
-const { PACES } = require('../../../config');
+const { PACES } = require('../../../platform/config/config');
 const { roleArtMap } = require('../../constants');
 const { checkRateAllow } = require('../../transport/rate-limiter');
 const { productVersion } = require('../../../../release-version.json');

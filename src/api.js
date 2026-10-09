@@ -6,9 +6,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const transfer = require('./profiles/transfer');
-const { fingerprint: modelFingerprint } = require('./model-connection');
-const ModelOperation = require('./model-operation');
+const transfer = require('./profiles/transfer/transfer');
+const { fingerprint: modelFingerprint } = require('./ai/gateway/model-connection');
+const ModelOperation = require('./ai/gateway/model-operation');
 const { previewNoteTranslation } = require('./translations/note-preview');
 const { previewHistoryTranslation } = require('./translations/history-preview');
 const { previewReviewTranslation } = require('./translations/review-preview');
@@ -51,7 +51,7 @@ const { dispatchAuth, denyManagement } = require('./api/domains/configuration/sy
 const {
   dispatchSystemAndConfig, dispatchCreationAndSaves, dispatchProfileRoutes, dispatchGameRoutes,
 } = require('./api/routing/route-dispatcher');
-const { cleanupStaleTmp, STALE_TMP_MS } = require('./tmp-files');
+const { cleanupStaleTmp, STALE_TMP_MS } = require('./platform/persistence/tmp-files');
 
 const GHOST_TOKEN = Symbol('no-such-game');
 

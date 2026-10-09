@@ -7,7 +7,7 @@
 
 const path = require('path');
 const crypto = require('crypto');
-const { parseApiKeys } = require('../../../config');
+const { parseApiKeys } = require('../../../platform/config/config');
 const { humanSeatOf } = require('../../../engine/review');
 const { projectReview, snapshot: reviewSnapshot } = require('../../../reviews/display');
 const {

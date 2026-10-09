@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { makeDataDir, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
-const { createRequestHandler } = require('../src/request-handler');
+const { createRequestHandler } = require('../src/platform/request/handler');
 const C = require('../src/reviews/display-copy');
 const { previewReviewTranslation, MAX_TOKENS } = require('../src/translations/review-preview');
 const L = require('../web/shared/game-locale');

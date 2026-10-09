@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { abortReason, withSignal } = require('../request-scope');
+const { abortReason, withSignal } = require('../platform/request/scope');
 
 /**
  * 消费 SSE 流并实时产出内容与思考增量

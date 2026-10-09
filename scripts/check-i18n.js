@@ -8,7 +8,7 @@ const { RULE_META } = require('../src/engine/rules');
 const { STRATEGY_TEMPLATES } = require('../src/ai/strategies');
 const Reference = require('../web/rulebook');
 const Cast = require('../web/ai-cast');
-const { ALL: NAMES } = require('../src/names');
+const { ALL: NAMES } = require('../src/ai/agent/names');
 const { PERSONALITIES } = require('../src/ai/personalities');
 const ROOT = path.join(__dirname, '..');
 

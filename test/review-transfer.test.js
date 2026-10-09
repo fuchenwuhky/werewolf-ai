@@ -2,10 +2,10 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), crypto = require('node:crypto');
 const { makeDataDir, makeApiIn, terminateAfter } = require('./helpers-tmpdir');
-const { createRequestHandler } = require('../src/request-handler');
+const { createRequestHandler } = require('../src/platform/request/handler');
 const { completedReview } = require('../src/reviews/transfer');
 const { sourceHash } = require('../src/reviews/jobs');
-const transfer = require('../src/profiles/transfer'), llm = require('../src/ai/llm');
+const transfer = require('../src/profiles/transfer/transfer'), llm = require('../src/ai/llm');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const result = () => ({ status: 'done', mode: 'ai', text: 'Keep this exact review.\n\nEvidence before conclusions.', seat: 1,
   at: 1791034000000, contentLocale: 'en-US', ms: 1200, displayTexts: null });

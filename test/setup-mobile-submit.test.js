@@ -61,7 +61,7 @@ test('real mobile submit consumes frozen roles/rules/owner and writes the handle
 });
 
 test('actual mobile submit uses the edited roster in frozen match language and excludes only the fixed human seat', async () => {
-  const f = fixture({ locale: 'en-US', names: require('../src/names').ALL });
+  const f = fixture({ locale: 'en-US', names: require('../src/ai/agent/names').ALL });
   f.scope.$('#m-my-seat').value = '4';
   f.wizard.set({ mySeat: '4', aiRoster: [{ seat: 1, name: '私人昵称', nameEn: 'Moon Guest', personality: '原文风格', personalityEn: 'Verify evidence first.' },
     { seat: 2, name: 'Ember', personality: 'listener' }, { seat: 4, name: 'Hidden AI', personality: 'Keep this draft.' }] });
@@ -75,7 +75,7 @@ test('actual mobile submit uses the edited roster in frozen match language and e
 });
 
 test('back from actual mobile confirmation keeps the same names and never builds a match', async () => {
-  const f = fixture({ names: require('../src/names').ALL });
+  const f = fixture({ names: require('../src/ai/agent/names').ALL });
   f.scope.confirmMobileSetup = async () => false; await f.scope.startGame();
   const first = JSON.stringify(f.wizard.data.players); await f.scope.startGame();
   assert.equal(JSON.stringify(f.wizard.data.players), first); assert.deepEqual(f.calls, []);
@@ -101,13 +101,13 @@ test('a failed start preserves the created game and points to continue instead o
 });
 
 test('actual mobile new match picks English built-in AI names from the frozen content locale, not a changed UI locale', async () => {
-  const names = require('../src/names').ALL.slice();
+  const names = require('../src/ai/agent/names').ALL.slice();
   const f = fixture({ locale: 'en-US', names });
   I18N.setLang('zh-CN'); await f.scope.startGame();
   assert.equal(f.body().contentLocale, 'en-US');
   assert.equal(f.body().players.length, 4); assert.equal(new Set(f.body().players.map(p => p.name)).size, 4);
   for (const p of f.body().players) assert.equal(/\p{Script=Han}/u.test(p.name), false);
-  assert.deepEqual(names, require('../src/names').ALL);
+  assert.deepEqual(names, require('../src/ai/agent/names').ALL);
 });
 
 test('real setup page wiring starts one persistent wizard before submission and maps four steps', () => {

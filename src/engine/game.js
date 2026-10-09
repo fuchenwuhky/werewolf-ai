@@ -8,7 +8,7 @@
 const crypto = require('node:crypto');
 const { ROLES } = require('./roles');
 const { assertEventVisibility } = require('./visibility');
-const { GamePaused, ForceEnded } = require('../errors');
+const { GamePaused, ForceEnded } = require('../platform/errors/errors');
 const { initGameInstance, dealGameRoles } = require('./game-init');
 const {
   getMatesOf,

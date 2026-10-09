@@ -12,10 +12,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { STALE_TMP_MS, tmpPathFor, cleanupStaleTmp } = require('../tmp-files');
-const { normalizePrefs, DEFAULT_PREFS } = require('../../web/shared/locale-state');
-const DisplayText = require('./display-text');
-const { AVATAR_FILE } = require('./avatar');
+const { STALE_TMP_MS, tmpPathFor, cleanupStaleTmp } = require('../../platform/persistence/tmp-files');
+const { normalizePrefs, DEFAULT_PREFS } = require('../../../web/shared/locale-state');
+const DisplayText = require('../display/display-text');
+const { AVATAR_FILE } = require('../avatar/avatar');
 const {
   SCHEMA_VERSION, MAX_NICKNAME, MAX_BIO, AVATARS,
   ConflictError, ValidationError, NotFoundError,
@@ -23,7 +23,7 @@ const {
 } = require('./store-validation');
 const {
   checkProfileRevision, rollbackAvatarFile, saveCustomAvatar, clearCustomAvatar, readCustomAvatar,
-} = require('./store-avatar');
+} = require('../avatar/store-avatar');
 const {
   trashProfile, listTrashProfiles, restoreProfileDirectory, restoreProfileFromTrash, reconcileTrashDirectory,
 } = require('./store-trash');
