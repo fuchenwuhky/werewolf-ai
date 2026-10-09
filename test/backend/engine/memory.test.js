@@ -12,8 +12,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {
   splitDigest, toEntries, importanceOf, recencyOf, relevanceOf, rankEntries, selectMemory,
-} = require('../../../src/ai/memory');
-const { estimateTokens } = require('../../../src/ai/tokens');
+} = require('../../../src/ai/context/memory');
+const { estimateTokens } = require('../../../src/ai/accounting/tokens');
 
 test('记忆流：一天纪要按项目符号拆成原子条目，续行并入上一条', () => {
   const entries = splitDigest('- 3号跳预言家\n- 5号对跳\n  并给了警徽流\n- 9号沉默', 2);
@@ -82,7 +82,7 @@ test('记忆流：装得下必须全量、逐字等于旧行为（短局零变�
   assert.strictEqual(out.omitted, 0);
   assert.strictEqual(out.total, 2);
   // 与旧的 renderDigests 输出格式一致（逐字对照，防止"顺手改了格式"）
-  const { renderDigests } = require('../../../src/ai/context');
+  const { renderDigests } = require('../../../src/ai/context/context');
   assert.strictEqual(out.text, renderDigests(digests));
 });
 
@@ -147,7 +147,7 @@ test('记忆流：空记忆返回空串（不产生空标题）', () => {
 });
 
 test('记忆流：估算函数只有一个实现（tokens.js），避免预算口径分叉', () => {
-  const { estimateTokens: fromContext } = require('../../../src/ai/context');
+  const { estimateTokens: fromContext } = require('../../../src/ai/context/context');
   assert.strictEqual(fromContext, estimateTokens, 'context.js 必须复用 tokens.js 的实现，不允许各写一份');
   assert.strictEqual(estimateTokens('中文文本'), 4, '汉字 1 字 ≈ 1 token（旧算法 len/1.5 系统性低估 1.5 倍）');
   assert.strictEqual(estimateTokens('abcdefgh'), 2, 'ASCII 4 字符 ≈ 1 token');

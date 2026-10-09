@@ -5,11 +5,11 @@ const I18N = require('../web/i18n');
 const Content = require('../web/shared/content-locale');
 const { ROLES, BOARDS } = require('../src/engine/roles');
 const { RULE_META } = require('../src/engine/rules');
-const { STRATEGY_TEMPLATES } = require('../src/ai/strategies');
+const { STRATEGY_TEMPLATES } = require('../src/ai/agent/persona/strategies');
 const Reference = require('../web/rulebook');
 const Cast = require('../web/ai-cast');
-const { ALL: NAMES } = require('../src/ai/agent/names');
-const { PERSONALITIES } = require('../src/ai/personalities');
+const { ALL: NAMES } = require('../src/ai/agent/persona/names');
+const { PERSONALITIES } = require('../src/ai/agent/persona/personalities');
 const ROOT = path.join(__dirname, '..');
 
 function webSources(dir = path.join(ROOT, 'web')) {

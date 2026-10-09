@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
-const llm = require('../../../src/ai/llm');
+const { Agent } = require('../../../src/ai/agent/agent');
+const llm = require('../../../src/ai/gateway/llm/llm');
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
 const answer = { content: JSON.stringify({ summary: 'Seat 3 made an unverified claim. I have no additional check result.', suspicion: { 3: 50 } }), usage: { promptTokens: 10, completionTokens: 20 } };
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return { promise, resolve, reject }; }

@@ -7,7 +7,7 @@
 const { projectReview } = require('../../../../reviews/display');
 const { sourceHash: reviewSourceHash, fail: reviewFailure } = require('../../../../reviews/jobs');
 const ReviewDisplays = require('../../../../reviews/display-copy');
-const { ruleReview, ruleDisplayTexts } = require('../../../../ai/coach');
+const { ruleReview, ruleDisplayTexts } = require('../../../../ai/agent/persona/coach');
 
 /**
  * 读取并核验对局关联的点评作业

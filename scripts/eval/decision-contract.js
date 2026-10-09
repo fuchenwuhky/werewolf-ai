@@ -2,9 +2,9 @@
 /** Fixed-snapshot structural checks, not a claim about a real model's speech quality. No network. */
 'use strict';
 const { Game } = require('../../src/engine/game');
-const E = require('../../src/ai/decision-evidence');
-const context = require('../../src/ai/context');
-const { schemaFor } = require('../../src/ai/schemas');
+const E = require('../../src/ai/agent/decision/decision-evidence');
+const context = require('../../src/ai/context/context');
+const { schemaFor } = require('../../src/ai/agent/prompts/schemas');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 
 function cases() {

@@ -12,7 +12,7 @@ const {
   UUID: REVIEW_UUID,
   fail: reviewFailure,
 } = require('../../../../reviews/jobs');
-const { generateCoachReview } = require('../../../../ai/coach');
+const { generateCoachReview } = require('../../../../ai/agent/persona/coach');
 const {
   readReviewJob,
   withReviewDisplay,

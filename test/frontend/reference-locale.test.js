@@ -9,7 +9,7 @@ const Reference = require('../../web/rulebook');
 const I18N = require('../../web/i18n');
 const { ROLES } = require('../../src/engine/roles');
 const { RULE_META, DEFAULT_RULES } = require('../../src/engine/rules');
-const { STRATEGY_TEMPLATES } = require('../../src/ai/strategies');
+const { STRATEGY_TEMPLATES } = require('../../src/ai/agent/persona/strategies');
 const { validateContentLocale, validateReferenceLocale } = require('../../scripts/check-i18n');
 const clone = value => JSON.parse(JSON.stringify(value));
 const noHan = value => assert.doesNotMatch(String(value), /\p{Script=Han}/u);

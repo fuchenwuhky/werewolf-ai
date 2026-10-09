@@ -5,7 +5,7 @@ const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helper
 const { createRequestHandler } = require('../../../src/platform/request/handler');
 const { completedReview } = require('../../../src/reviews/transfer');
 const { sourceHash } = require('../../../src/reviews/jobs');
-const transfer = require('../../../src/profiles/transfer/transfer'), llm = require('../../../src/ai/llm');
+const transfer = require('../../../src/profiles/transfer/transfer'), llm = require('../../../src/ai/gateway/llm/llm');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 const result = () => ({ status: 'done', mode: 'ai', text: 'Keep this exact review.\n\nEvidence before conclusions.', seat: 1,
   at: 1791034000000, contentLocale: 'en-US', ms: 1200, displayTexts: null });

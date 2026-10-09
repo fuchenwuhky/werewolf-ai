@@ -6,11 +6,11 @@
 
 const { Game } = require('../../../../engine/game');
 const { makeGameLogger } = require('../../../../platform/observability/log');
-const { makeAgentFactory } = require('../../../../ai/agent');
+const { makeAgentFactory } = require('../../../../ai/agent/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
 const { tokenId } = require('../../../constants');
 const { canFanOut } = require('../../../../platform/config/config');
-const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/transport/model-connection');
 const { failure: creationFailure } = require('../../../../platform/persistence/game-creation');
 const { creationReceipt } = require('../creation/creation-helpers');
 

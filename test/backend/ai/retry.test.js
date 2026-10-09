@@ -10,9 +10,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
-const llm = require('../../../src/ai/llm');
+const llm = require('../../../src/ai/gateway/llm/llm');
 const { chatCompletion } = llm;
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 

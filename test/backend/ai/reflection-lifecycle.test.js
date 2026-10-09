@@ -2,10 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
+const { Agent } = require('../../../src/ai/agent/agent');
 const { _internals } = require('../../../src/engine/flow');
 const { DEFAULT_CONFIG } = require('../../../src/platform/config/config');
-const llm = require('../../../src/ai/llm');
+const llm = require('../../../src/ai/gateway/llm/llm');
 
 const logger = {debug() {}, info() {}, warn() {}, error() {}};
 const cfg = {...DEFAULT_CONFIG,baseUrl:'http://test.invalid/v1',apiKey:'fake-test-key',model:'test',digestMinEvents:0};

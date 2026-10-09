@@ -5,7 +5,7 @@ const fs = require('node:fs'), path = require('node:path'), http = require('node
 const { projectReview, snapshot } = require('../../../src/reviews/display');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 const { createRequestHandler } = require('../../../src/platform/request/handler');
-const llm = require('../../../src/ai/llm'), Display = require('../../../web/shared/game-locale');
+const llm = require('../../../src/ai/gateway/llm/llm'), Display = require('../../../web/shared/game-locale');
 function game() {
   return { id: 'saved-review', finished: true, contentLocale: 'en-US', started: true, day: 2, phase: 'over', winner: 'good',
     rules: {}, board: { witch: 1, wolf: 1, villager: 2 }, players: [

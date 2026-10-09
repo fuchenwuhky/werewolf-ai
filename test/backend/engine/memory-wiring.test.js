@@ -8,9 +8,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const context = require('../../../src/ai/context');
+const context = require('../../../src/ai/context/context');
 const { Game } = require('../../../src/engine/game');
-const { estimateTokens } = require('../../../src/ai/tokens');
+const { estimateTokens } = require('../../../src/ai/accounting/tokens');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 

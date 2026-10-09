@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const cast = require('../../../web/ai-cast');
-const { ALL } = require('../../../src/ai/agent/names');
-const { PERSONALITIES, applyPersonalities, resolvePersona } = require('../../../src/ai/personalities');
+const { ALL } = require('../../../src/ai/agent/persona/names');
+const { PERSONALITIES, applyPersonalities, resolvePersona } = require('../../../src/ai/agent/persona/personalities');
 
 test('AI cast: 24 unique portraits, 96 names, matching personas and small square PNG assets', () => {
   assert.equal(cast.PORTRAITS.length, 24);

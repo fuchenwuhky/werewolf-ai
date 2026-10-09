@@ -8,8 +8,8 @@ const http = require('node:http');
 const {
   DeviceLedgerStore,
   CATEGORIES,
-} = require('../../../src/ai/device-ledger');
-const { calculateCost, isOfficialDirectEndpoint } = require('../../../src/ai/pricing');
+} = require('../../../src/ai/accounting/device/device-ledger');
+const { calculateCost, isOfficialDirectEndpoint } = require('../../../src/ai/accounting/pricing');
 const { BatchTranslationManager } = require('../../../src/translations/batch-manager');
 const { makeDataDir, cleanupAfter, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 

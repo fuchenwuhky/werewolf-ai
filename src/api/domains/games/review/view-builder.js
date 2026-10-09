@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const PublicHistory = require('../../../../profiles/display/public-history');
 const PrivateDisplays = require('../../../../profiles/display/private-displays');
 const ReviewDisplays = require('../../../../reviews/display-copy');
-const { extractLiveText } = require('../../../../ai/stream');
-const { scheduler } = require('../../../../ai/scheduler');
+const { extractLiveText } = require('../../../../ai/gateway/transport/stream');
+const { scheduler } = require('../../../../ai/scheduling/scheduler');
 const { computeScores } = require('../../../../engine/score');
 const { projectReview } = require('../../../../reviews/display');
 

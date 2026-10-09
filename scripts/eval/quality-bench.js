@@ -22,8 +22,8 @@
  */
 'use strict';
 const { instantiateScenarios, SCENARIO_DEFS } = require('./quality-scenarios');
-const evidence = require('../../src/ai/decision-evidence');
-const Speech = require('../../src/ai/speech-guard');
+const evidence = require('../../src/ai/agent/decision/decision-evidence');
+const Speech = require('../../src/ai/agent/speech-guard');
 const { validatePayload } = require('../../src/engine/flow');
 
 // 空话/敷衍发言正则

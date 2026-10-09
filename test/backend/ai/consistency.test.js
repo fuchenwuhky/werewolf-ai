@@ -16,8 +16,8 @@ const { runGame } = require('../../../src/engine/flow');
 const { makeRng } = require('../../../src/engine/rng');
 const { reviewFacts } = require('../../../src/engine/review');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
-const { consistencyFacts } = require('../../../src/ai/consistency');
-const { factsBlock, ruleReview, buildCoachPrompt } = require('../../../src/ai/coach');
+const { consistencyFacts } = require('../../../src/ai/agent/reflection/consistency');
+const { factsBlock, ruleReview, buildCoachPrompt } = require('../../../src/ai/agent/persona/coach');
 
 // 照抄仓库既有测试的写法：任何真实出网请求都必须炸掉（审计与教练都必须是离线的）
 global.fetch = async (url) => {

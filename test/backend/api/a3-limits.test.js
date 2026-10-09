@@ -13,8 +13,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const context = require('../../../src/ai/context');
-const llm = require('../../../src/ai/llm');
+const context = require('../../../src/ai/context/context');
+const llm = require('../../../src/ai/gateway/llm/llm');
 const { DEFAULT_CONFIG } = require('../../../src/platform/config/config');
 const { Game } = require('../../../src/engine/game');
 const { _internals } = require('../../../src/engine/flow');

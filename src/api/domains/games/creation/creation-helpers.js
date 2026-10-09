@@ -8,14 +8,14 @@ const fs = require('fs');
 const path = require('path');
 const { BOARDS, validateBoard } = require('../../../../engine/roles');
 const { mergeRules } = require('../../../../engine/rules');
-const { applyPersonalities } = require('../../../../ai/personalities');
+const { applyPersonalities } = require('../../../../ai/agent/persona/personalities');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');
 const { Game } = require('../../../../engine/game');
 const { makeGameLogger } = require('../../../../platform/observability/log');
 const { canFanOut } = require('../../../../platform/config/config');
-const { makeAgentFactory } = require('../../../../ai/agent');
+const { makeAgentFactory } = require('../../../../ai/agent/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
-const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/transport/model-connection');
 const { failure: creationFailure } = require('../../../../platform/persistence/game-creation');
 
 /**

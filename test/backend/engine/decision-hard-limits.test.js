@@ -1,10 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { chatCompletion, resetStreamMode } = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { chatCompletion, resetStreamMode } = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
+const { Agent } = require('../../../src/ai/agent/agent');
 const { askValidated } = require('../../../src/engine/flow')._internals;
 const { requestScope, wait } = require('../../../src/platform/request/scope');
 const cfg = {baseUrl:'http://fake.invalid/v1',model:'deepseek-flash',apiKey:'test-key',reasoningEffort:'low',maxTokens:1000,retries:3,adaptiveConcurrency:false};

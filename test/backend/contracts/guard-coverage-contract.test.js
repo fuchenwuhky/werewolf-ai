@@ -5,7 +5,7 @@
  * 旧守卫把边界写在**旧精确路径**上，于是搬文件／改名后静默失效：
  *   · `api-no-sync-write` 的作用域写死 `src/api.js` 一个文件，而上一轮拆分后 API 实现已经散在
  *     `src/api/common/**` 与 `src/api/routes/**`（实测 35 个文件）——在那些文件里同步写完全不被拦；
- *   · `llm-must-go-through-scheduler` 用 `norm.endsWith('src/ai/llm.js')` 认"物理出口"，
+ *   · `llm-must-go-through-scheduler` 用 `norm.endsWith('src/ai/gateway/llm/llm.js')` 认"物理出口"，
  *     而真正发 HTTP 的是 `llm-attempt.js` 与 `probe.js`，`llm.js` 自己并不发；
  *   · 依赖方向规则拿 `require` 的**字面量**做正则（`/ai[\\/]/`），相对深度一变就认不出来。
  *
@@ -121,7 +121,7 @@ test('STEP-008 负例夹具：清单外 fetch 与清单外 Promise.all 必须被
     '清单外的 Promise.all 必须被抓');
 
   // 声明的出口文件里发 fetch 必须放行（否则边界变成"处处禁止"）
-  assert.deepStrictEqual(lintSource(stray, 'src/ai/llm-attempt.js').filter((v) => v.rule === 'llm-must-go-through-scheduler'), [],
+  assert.deepStrictEqual(lintSource(stray, 'src/ai/gateway/llm/llm-attempt.js').filter((v) => v.rule === 'llm-must-go-through-scheduler'), [],
     '声明的物理出口里发 fetch 不得被误报');
 });
 

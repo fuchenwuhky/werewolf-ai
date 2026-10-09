@@ -7,10 +7,10 @@
 const { isTrustedOrigin } = require('../../../platform/security/auth');
 const { maskKey } = require('../../../platform/observability/log');
 const { detectPace, parseApiKeys, resolveChannels } = require('../../../platform/config/config');
-const { testConnection } = require('../../../ai/llm');
-const { probeKeys } = require('../../../ai/probe');
-const { scheduler: defaultScheduler } = require('../../../ai/scheduler');
-const { accountingForDevice } = require('../../../ai/device-ledger');
+const { testConnection } = require('../../../ai/gateway/llm/llm');
+const { probeKeys } = require('../../../ai/gateway/transport/probe');
+const { scheduler: defaultScheduler } = require('../../../ai/scheduling/scheduler');
+const { accountingForDevice } = require('../../../ai/accounting/device/device-ledger');
 const { keyBindingOf, poolSnapshot } = require('../../constants');
 const { checkRateAllow } = require('../../transport/rate-limiter');
 const { denyManagement } = require('./system-routes');

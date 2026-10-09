@@ -9,10 +9,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { chatCompletion, currentStreamMode, resetStreamMode } = require('../../../src/ai/llm');
+const { chatCompletion, currentStreamMode, resetStreamMode } = require('../../../src/ai/gateway/llm/llm');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { Agent } = require('../../../src/ai/agent/agent');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };

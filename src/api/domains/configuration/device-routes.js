@@ -5,8 +5,8 @@
 'use strict';
 
 const { isTrustedOrigin } = require('../../../platform/security/auth');
-const { calculateCost: calculateModelCost } = require('../../../ai/pricing');
-const { CATEGORIES: DEVICE_LEDGER_CATEGORIES } = require('../../../ai/device-ledger');
+const { calculateCost: calculateModelCost } = require('../../../ai/accounting/pricing');
+const { CATEGORIES: DEVICE_LEDGER_CATEGORIES } = require('../../../ai/accounting/device/device-ledger');
 const { denyManagement } = require('./system-routes');
 
 /**

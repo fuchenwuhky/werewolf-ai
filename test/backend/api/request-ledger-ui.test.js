@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const I18N = require('../../../web/i18n');
-const { initial } = require('../../../src/ai/request-ledger');
+const { initial } = require('../../../src/ai/accounting/request-ledger');
 const app = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'app.js'), 'utf8');
 const render = /function renderGodStats\(\) \{[\s\S]*?\n}\r?\n/.exec(app)[0];
 function fixture(view) {

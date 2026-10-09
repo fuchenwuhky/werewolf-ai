@@ -15,15 +15,15 @@ const PrivateDisplays = require('../profiles/display/private-displays');
 const { HistoryCapabilities } = require('../profiles/display/history-capabilities');
 const { ProfileMigration, readLegacyExperienceOwner } = require('../profiles/migration/migration');
 const { AuthManager } = require('../platform/security/auth');
-const { ModelConnection } = require('../ai/gateway/model-connection');
+const { ModelConnection } = require('../ai/gateway/transport/model-connection');
 const { GameCreationStore } = require('../platform/persistence/game-creation');
-const { ExperienceStore } = require('../ai/experience');
-const { DeviceLedgerStore } = require('../ai/device-ledger');
-const { RequestLedgerStore } = require('../ai/request-ledger');
+const { ExperienceStore } = require('../ai/learning/experience');
+const { DeviceLedgerStore } = require('../ai/accounting/device/device-ledger');
+const { RequestLedgerStore } = require('../ai/accounting/request-ledger');
 const { BatchTranslationManager } = require('../translations/batch-manager');
 const { ReviewJobStore } = require('../reviews/jobs');
 const ReviewDisplays = require('../reviews/display-copy');
-const { DecisionJournal } = require('../ai/journal');
+const { DecisionJournal } = require('../ai/context/journal');
 const { keyBindingOf } = require('./constants');
 
 /**

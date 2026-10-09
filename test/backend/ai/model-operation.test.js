@@ -4,12 +4,12 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
-const Operation = require('../../../src/ai/gateway/model-operation');
+const Operation = require('../../../src/ai/gateway/transport/model-operation');
 const { createConfig } = require('../../../src/platform/config/config');
-const { ModelConnection } = require('../../../src/ai/gateway/model-connection');
-const { testConnection } = require('../../../src/ai/llm');
-const { LlmScheduler, scheduler } = require('../../../src/ai/scheduler');
-const { probeKeys, probeKey } = require('../../../src/ai/probe');
+const { ModelConnection } = require('../../../src/ai/gateway/transport/model-connection');
+const { testConnection } = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler, scheduler } = require('../../../src/ai/scheduling/scheduler');
+const { probeKeys, probeKey } = require('../../../src/ai/gateway/transport/probe');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function until(check) { const deadline = Date.now() + 3000; while (!check()) { assert.ok(Date.now() < deadline, 'Fixture did not reach expected state'); await tick(); } }

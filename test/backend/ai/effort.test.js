@@ -9,7 +9,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const effort = require('../../../src/ai/effort');
+const effort = require('../../../src/ai/scheduling/budgets/effort');
 const { Game } = require('../../../src/engine/game');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };

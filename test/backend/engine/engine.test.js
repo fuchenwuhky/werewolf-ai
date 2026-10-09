@@ -8,10 +8,10 @@ const { Game } = require('../../../src/engine/game');
 const { ROLES, BOARDS, validateBoard } = require('../../../src/engine/roles');
 const { mergeRules, describeRules } = require('../../../src/engine/rules');
 const { runGame, validatePayload, secretVote, buildSpeechOrder, checkWinWithPending, _internals } = require('../../../src/engine/flow');
-const { extractJson } = require('../../../src/ai/agent');
-const { buildSystemPrompt, buildCommonPrompt, buildPersonalPrompt, taskInstruction } = require('../../../src/ai/prompts');
+const { extractJson } = require('../../../src/ai/agent/agent');
+const { buildSystemPrompt, buildCommonPrompt, buildPersonalPrompt, taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
 const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../../../src/platform/config/config');
-const { PERSONALITIES, resolvePersona, applyPersonalities } = require('../../../src/ai/personalities');
+const { PERSONALITIES, resolvePersona, applyPersonalities } = require('../../../src/ai/agent/persona/personalities');
 const { makeMockAgentFactory, auditIsolation } = require('../../../scripts/mock-agent');
 
 // 测试必须完全离线：任何意外的真实网络调用立刻报错，而不是静默等 DNS/连接超时
@@ -443,7 +443,7 @@ test('夜晚固定全步骤播报：公开、每晚齐全', async () => {
 });
 
 test('名字库：数量充足且无重复', () => {
-  const { ALL } = require('../../../src/ai/agent/names');
+  const { ALL } = require('../../../src/ai/agent/persona/names');
   assert.ok(ALL.length >= 120, `名字库应不少于 120 个，实际 ${ALL.length}`);
   assert.strictEqual(new Set(ALL).size, ALL.length, '名字不应重复');
 });
@@ -629,7 +629,7 @@ test('公共前缀：全场 AI 的 system 公共段逐字节一致且位于最�
 
 // ---------- LLM 截断自愈链 ----------
 test('llm 截断链：先降档到 minimal，之后才回退到预算翻倍', async () => {
-  const { chatCompletion } = require('../../../src/ai/llm');
+  const { chatCompletion } = require('../../../src/ai/gateway/llm/llm');
   const seen = [];
   const efforts = [];
   const origFetch = global.fetch;
@@ -658,7 +658,7 @@ test('llm 截断链：先降档到 minimal，之后才回退到预算翻倍', as
 });
 
 test('llm 截断链：触顶后明确报错不再盲目重试', async () => {
-  const { chatCompletion } = require('../../../src/ai/llm');
+  const { chatCompletion } = require('../../../src/ai/gateway/llm/llm');
   const origFetch = global.fetch;
   let calls = 0;
   global.fetch = async () => {
@@ -745,7 +745,7 @@ test('悍跳引导：wolf_chat 首夜协同 + sheriff_run/speech 狼人感知', 
 
 // ---------- 职业策略模版库 ----------
 test('策略模版库：覆盖全部角色、字段完整、简短', () => {
-  const { STRATEGY_TEMPLATES, strategyBlockFor } = require('../../../src/ai/strategies');
+  const { STRATEGY_TEMPLATES, strategyBlockFor } = require('../../../src/ai/agent/persona/strategies');
   const roleIds = Object.keys(ROLES);
   for (const rid of roleIds) {
     const list = STRATEGY_TEMPLATES[rid];
@@ -861,8 +861,8 @@ test('daySkillCheck：无白天技能角色时静默通过', async () => {
 });
 
 // ---------- 上下文架构：局面快照 / 分层记忆 / 预算 ----------
-const context = require('../../../src/ai/context');
-const { Agent } = require('../../../src/ai/agent');
+const context = require('../../../src/ai/context/context');
+const { Agent } = require('../../../src/ai/agent/agent');
 
 /** 构造一个已到第 2 天、带第 1 夜/第 1 天事件的测试局 */
 function makeDay2Game() {
@@ -965,7 +965,7 @@ test('反思：LLM 失败降级为事实骨架', async () => {
 test('反思：LLM 正常时生成纪要并跨天缓存', async () => {
   const g = makeDay2Game();
   g.day = 3;
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   let called = 0;
   llm.chatCompletion = async (cfg, messages, opts) => {
@@ -990,7 +990,7 @@ test('反思：LLM 正常时生成纪要并跨天缓存', async () => {
 
 test('Agent.decide 集成：组装→单发调用→解析→游标推进', async () => {
   const g = makeDay2Game();
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   const calls = [];
   llm.chatCompletion = async (cfg, messages, opts) => {
@@ -1308,7 +1308,7 @@ test('女巫自救 noFirstNight：首夜不可自救，之后可自救', async (
 
 test('暗牌局：死因不公开（渲染与 AI 上下文均无死因）', async () => {
   const { renderEvent } = require('../../../src/engine/render');
-  const ctx = require('../../../src/ai/context');
+  const ctx = require('../../../src/ai/context/context');
   const g = makeGame({ rules: { revealOnDeath: false } });
   assignRoles(g, { 1: 'wolf', 2: 'guard', 3: 'seer', 4: 'witch', 5: 'hunter', 6: 'villager' });
   g.phase = 'night';
@@ -1341,7 +1341,7 @@ test('暗牌局：死因不公开（渲染与 AI 上下文均无死因）', asyn
 // ==================== 警徽策略（持徽打法 + 死后流转） ====================
 
 test('警徽策略库：覆盖全部角色，hold/pass 非空且简短', () => {
-  const { BADGE_STRATEGIES, badgeHoldFor, badgePassFor } = require('../../../src/ai/strategies');
+  const { BADGE_STRATEGIES, badgeHoldFor, badgePassFor } = require('../../../src/ai/agent/persona/strategies');
   for (const rid of Object.keys(ROLES)) {
     const s = BADGE_STRATEGIES[rid];
     assert.ok(s && s.hold && s.pass, `${rid} 应有持徽与流转策略`);
@@ -1419,7 +1419,7 @@ test('终止对局：AI 决策挂起时 terminate 立即优雅结算', async () 
 });
 
 test('llm：外部终止信号立即中断在途请求且不重试', async () => {
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const origFetch = global.fetch;
   let fetchCalls = 0;
   global.fetch = (url, opts) => new Promise((resolve, reject) => {
@@ -1537,9 +1537,9 @@ test('打断请求消费期目标失效：自爆降级不带人、决斗公告�
 // ==================== 借鉴头部项目的五项增强（经验池/怀疑度/独白/MVP/断点恢复） ====================
 
 test('怀疑度表：反思 JSON 解析更新 suspicion 并注入快照', async () => {
-  const llm = require('../../../src/ai/llm');
-  const ctx = require('../../../src/ai/context');
-  const { Agent } = require('../../../src/ai/agent');
+  const llm = require('../../../src/ai/gateway/llm/llm');
+  const ctx = require('../../../src/ai/context/context');
+  const { Agent } = require('../../../src/ai/agent/agent');
   const g = makeDay2Game();
   const orig = llm.chatCompletion;
   llm.chatCompletion = async () => ({
@@ -1566,7 +1566,7 @@ test('跨局经验池：入库去重/持久化/按角色检索 + 提示词注入
   const fs = require('fs');
   const path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exp-test-'));
-  const { ExperienceStore } = require('../../../src/ai/experience');
+  const { ExperienceStore } = require('../../../src/ai/learning/experience');
   const store = new ExperienceStore(dir);
   assert.strictEqual(store.add([
     { role: 'seer', text: '对跳时先看谁的上警路线与票型更自洽' },
@@ -1588,9 +1588,9 @@ test('跨局经验池：入库去重/持久化/按角色检索 + 提示词注入
 });
 
 test('内心独白：reasoning 提取 + god 事件 + 绝不进 AI 上下文', async () => {
-  const llm = require('../../../src/ai/llm');
-  const ctx = require('../../../src/ai/context');
-  const { Agent } = require('../../../src/ai/agent');
+  const llm = require('../../../src/ai/gateway/llm/llm');
+  const ctx = require('../../../src/ai/context/context');
+  const { Agent } = require('../../../src/ai/agent/agent');
   const g = makeDay2Game();
   const orig = llm.chatCompletion;
   llm.chatCompletion = async () => ({
@@ -1657,7 +1657,7 @@ test('断点恢复：锚点快照 + fromJSON 重建 + resume 继续运行', asyn
   const g2 = Game.fromJSON(captured, { agentFactory: makeMockAgentFactory(Math.random, {}), logger: silentLogger, stepPauseMs: 1 });
   assert.strictEqual(g2.day, captured.day);
   // 回填 AI 记忆
-  const { Agent } = require('../../../src/ai/agent');
+  const { Agent } = require('../../../src/ai/agent/agent');
   const agent = new Agent(g2.player(5), g2, { baseUrl: 'x', model: 'm', apiKey: 'k' }, silentLogger);
   g2._agents.set(5, agent);
   g2.restoreAgentState(5, { digests: [[1, '第1天纪要']], suspicion: { 3: 50 }, lastSeq: 7 });

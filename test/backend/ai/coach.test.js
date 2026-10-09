@@ -17,7 +17,7 @@ const { runGame } = require('../../../src/engine/flow');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { makeRng } = require('../../../src/engine/rng');
 const { reviewFacts, humanSeatOf } = require('../../../src/engine/review');
-const { buildCoachPrompt, ruleReview, factsBlock, transcriptOf, COACH_VERSION } = require('../../../src/ai/coach');
+const { buildCoachPrompt, ruleReview, factsBlock, transcriptOf, COACH_VERSION } = require('../../../src/ai/agent/persona/coach');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 
@@ -133,7 +133,7 @@ test('教练兜底：规则点评必须自带"未调用 AI"的明确标注（不
 });
 
 test('教练兜底：AI 失败时回退规则点评并**带上失败原因**（不许静默降级）', async () => {
-  const { generateCoachReview } = require('../../../src/ai/coach');
+  const { generateCoachReview } = require('../../../src/ai/agent/persona/coach');
   const g = await playGame(31);
   const facts = reviewFacts(g, 1);
   // 用一个必定失败的配置：baseUrl 指向不可达端口 + 0 重试

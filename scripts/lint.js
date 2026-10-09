@@ -123,13 +123,13 @@ function resolveRequireTarget(fromFile, spec) {
  *   ③ 清单规模 ≤3 且都在 `src/ai/**` 下（不允许把整个 src/ai 设成网络白名单）。
  */
 const LLM_TRANSPORT = new Map([
-  ['src/ai/llm-attempt.js', '物理 HTTP 出口：llm.js 的唯一底层尝试通道，入队与预算由 scheduler／requestScope 决定'],
-  ['src/ai/probe.js', '额度探测出口：按设计绕过调度器（探测并发本身即被测对象），只能由本机管理权限触发'],
+  ['src/ai/gateway/llm/llm-attempt.js', '物理 HTTP 出口：llm.js 的唯一底层尝试通道，入队与预算由 scheduler／requestScope 决定'],
+  ['src/ai/gateway/transport/probe.js', '额度探测出口：按设计绕过调度器（探测并发本身即被测对象），只能由本机管理权限触发'],
 ]);
 
 /** 允许在 `src/ai` 内自行并发扇出的模块（按职责声明，同样由契约用例核对） */
 const AI_CONCURRENCY_OWNERS = new Map([
-  ['src/ai/probe.js', '额度探测：并发即被测对象，需等待同档请求全部收尾以免遗留在途请求'],
+  ['src/ai/gateway/transport/probe.js', '额度探测：并发即被测对象，需等待同档请求全部收尾以免遗留在途请求'],
 ]);
 
 /**

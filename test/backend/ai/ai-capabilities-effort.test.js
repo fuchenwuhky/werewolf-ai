@@ -1,11 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const llm = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const llm = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { Game } = require('../../../src/engine/game');
 const { BOARDS } = require('../../../src/engine/roles');
-const context = require('../../../src/ai/context');
+const context = require('../../../src/ai/context/context');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 

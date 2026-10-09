@@ -3,7 +3,7 @@
 const { Game } = require('../engine/game');
 const { ROLES } = require('../engine/roles');
 const { reviewFacts } = require('../engine/review');
-const { ruleDisplayTexts } = require('../ai/coach');
+const { ruleDisplayTexts } = require('../ai/agent/persona/coach');
 const validText = value => typeof value === 'string' && value.length <= 32000;
 function snapshot(source, events) {
   if (source?.finished !== true || !Array.isArray(source.players) || !source.players.length || !Array.isArray(events)) return null;

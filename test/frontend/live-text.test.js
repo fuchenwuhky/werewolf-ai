@@ -18,7 +18,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { extractLiveText, unescapePartial } = require('../../src/ai/stream');
+const { extractLiveText, unescapePartial } = require('../../src/ai/gateway/transport/stream');
 
 const FINAL = '七号发言很短，但逻辑比八号清楚，我倾向出七号。';
 
@@ -87,7 +87,9 @@ test('接线：下发给前端的 live.text 必须经过提取（防止有人把
   const fs = require('node:fs');
   const path = require('node:path');
   const api = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'api.js'), 'utf8');
-  assert.match(api, /require\('\.\/ai\/stream'\)/, 'api.js 必须引入 ai/stream');
+  // 路径随源码搬家同步（`src/ai/stream.js` → `src/ai/gateway/transport/stream.js`）；
+  // 断言意图未变：api.js 必须从 AI 传输模块引入 live 文本提取器，否则 cleanLive 会被摘掉。
+  assert.match(api, /require\('\.\/ai\/gateway\/transport\/stream'\)/, 'api.js 必须引入 ai 传输层的 stream 模块');
   assert.match(api, /live: interactive \? this\.cleanLive\(game\.liveFor\(viewer\)\) : null/, '可交互视图必须走 cleanLive；终局/暂停不下发旧流');
   assert.match(api, /cleanLive\(live\) \{[\s\S]{0,400}extractLiveText\(live\.text\)/, 'cleanLive 必须用 extractLiveText 处理 text');
   // 上帝视角的 reasoning（内心独白）是自由文本，不该被当 JSON 处理

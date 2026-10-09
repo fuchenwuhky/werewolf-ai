@@ -23,11 +23,11 @@ const path = require('node:path');
 const http = require('node:http');
 
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
-const { DecisionJournal } = require('../../../src/ai/journal');
-const { RequestLedgerStore } = require('../../../src/ai/request-ledger');
+const { Agent } = require('../../../src/ai/agent/agent');
+const { DecisionJournal } = require('../../../src/ai/context/journal');
+const { RequestLedgerStore } = require('../../../src/ai/accounting/request-ledger');
 const { _internals } = require('../../../src/engine/flow');
-const llm = require('../../../src/ai/llm');
+const llm = require('../../../src/ai/gateway/llm/llm');
 const Session = require('../../../web/shared/session-model');
 const Sync = require('../../../web/shared/view-sync');
 const Draft = require('../../../web/shared/draft-store');

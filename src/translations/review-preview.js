@@ -1,6 +1,6 @@
 'use strict';
-const { chatCompletion } = require('../ai/llm');
-const { PRIORITY } = require('../ai/scheduler');
+const { chatCompletion } = require('../ai/gateway/llm/llm');
+const { PRIORITY } = require('../ai/scheduling/scheduler');
 const Copies = require('../reviews/display-copy');
 const BUDGET_MS = 20000, MAX_TOKENS = 8192;
 async function previewReviewTranslation(config, source, { signal, complete = chatCompletion, accounting = null } = {}) {

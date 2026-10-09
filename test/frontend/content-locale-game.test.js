@@ -6,19 +6,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { Game } = require('../../src/engine/game');
 const { Api } = require('../../src/api');
-const { Agent } = require('../../src/ai/agent');
-const { DecisionJournal, keyOf, contractOf } = require('../../src/ai/journal');
+const { Agent } = require('../../src/ai/agent/agent');
+const { DecisionJournal, keyOf, contractOf } = require('../../src/ai/context/journal');
 const transfer = require('../../src/profiles/transfer/transfer');
 const Wizard = require('../../web/shared/setup-wizard');
-const prompts = require('../../src/ai/prompts');
+const prompts = require('../../src/ai/agent/prompts/prompts');
 const { wordCount, englishError, outputError } = require('../../src/engine/output-language');
 const { claimScan } = require('../../src/engine/claims');
 const { validatePayload, _internals } = require('../../src/engine/flow');
 const { makeMockAgentFactory, auditIsolation } = require('../../scripts/mock-agent');
 const { runGame } = require('../../src/engine/flow');
-const context = require('../../src/ai/context');
-const llm = require('../../src/ai/llm');
-const { schemaFor } = require('../../src/ai/schemas');
+const context = require('../../src/ai/context/context');
+const llm = require('../../src/ai/gateway/llm/llm');
+const { schemaFor } = require('../../src/ai/agent/prompts/schemas');
 const { makeDataDir, savesOf, terminateAfter, cleanupAfter } = require('../helpers/helpers-tmpdir');
 const log = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {} };
 const board = { wolf: 1, seer: 1, villager: 2 };
@@ -161,7 +161,7 @@ test('journal 中文 key 与旧 p1 字节相同，英文隔离，不用清空旧
 });
 
 test('英文局恢复命中已封存的原语言 journal，不因界面切换重新调用模型', async t => {
-  t.mock.method(require('../../src/ai/llm'), 'chatCompletion', async () => assert.fail('sealed history must not reach a provider'));
+  t.mock.method(require('../../src/ai/gateway/llm/llm'), 'chatCompletion', async () => assert.fail('sealed history must not reach a provider'));
   const dir = makeDataDir('ww-content-journal'); cleanupAfter(t, dir);
   const g = game({ contentLocale: 'en-US' }); g.started = true; g.day = 1; g.phase = 'day';
   const journal = new DecisionJournal(path.join(dir, 'journal'));
@@ -248,7 +248,7 @@ test('英文提示词的关闭技能示例与现行严格 Schema 完全同字段
     const prompt = prompts.taskInstruction(g, g.player(1), req);
     const sample = JSON.parse(/Return (\{[^\n]+?\}) (?:unless|to decline)/.exec(prompt)[1]);
     const schema = schemaFor(task, req, { aliveSeats: g.aliveSeats(), seat: 1,
-      decisionEvidence: require('../../src/ai/decision-evidence').build(g, g.player(1), req) }).json_schema.schema;
+      decisionEvidence: require('../../src/ai/agent/decision/decision-evidence').build(g, g.player(1), req) }).json_schema.schema;
     assert.deepEqual(Object.keys(sample).sort(), schema.required.slice().sort(), task);
     for (const [key, value] of Object.entries(sample)) {
       const property = schema.properties[key];

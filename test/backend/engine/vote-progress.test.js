@@ -15,8 +15,8 @@ const { Game } = require('../../../src/engine/game');
 const { runGame } = require('../../../src/engine/flow');
 const { renderEvent } = require('../../../src/engine/render');
 const { makeMockAgentFactory, auditIsolation } = require('../../../scripts/mock-agent');
-const { NOISE_TYPES } = require('../../../src/ai/context');
-const { CHATTER_TYPES, collectFeatures } = require('../../../src/ai/effort');
+const { NOISE_TYPES } = require('../../../src/ai/context/context');
+const { CHATTER_TYPES, collectFeatures } = require('../../../src/ai/scheduling/budgets/effort');
 
 global.fetch = async (url) => {
   const err = new Error(`测试禁止真实网络请求：${url}`);

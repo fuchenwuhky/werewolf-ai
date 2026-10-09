@@ -13,8 +13,8 @@ const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helper
 const { LlmFatalError } = require('../../../src/platform/errors/errors');
 const { Game } = require('../../../src/engine/game');
 const { runGame } = require('../../../src/engine/flow');
-const { chatCompletion, classifyFailure } = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { chatCompletion, classifyFailure } = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };

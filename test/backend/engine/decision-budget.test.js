@@ -20,8 +20,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { Game } = require('../../../src/engine/game');
 const flow = require('../../../src/engine/flow');
-const { Agent } = require('../../../src/ai/agent');
-const llm = require('../../../src/ai/llm');
+const { Agent } = require('../../../src/ai/agent/agent');
+const llm = require('../../../src/ai/gateway/llm/llm');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const { askValidated } = flow._internals;

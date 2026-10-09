@@ -11,9 +11,9 @@
  * 用法：node scripts/memory-bench.js
  */
 'use strict';
-const { selectMemory } = require('../src/ai/memory');
-const { estimateTokens } = require('../src/ai/tokens');
-const { renderDigests } = require('../src/ai/context');
+const { selectMemory } = require('../src/ai/context/memory');
+const { estimateTokens } = require('../src/ai/accounting/tokens');
+const { renderDigests } = require('../src/ai/context/context');
 
 /** 造一份"像真对局"的长局记忆：每天几条，含高价值事实与寒暄噪声 */
 function syntheticDigests(days) {

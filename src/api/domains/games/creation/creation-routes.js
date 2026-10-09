@@ -6,10 +6,10 @@
 
 const { Game } = require('../../../../engine/game');
 const { makeRng } = require('../../../../engine/rng');
-const { makeAgentFactory } = require('../../../../ai/agent');
+const { makeAgentFactory } = require('../../../../ai/agent/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');
-const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/model-connection');
+const { fingerprint: modelFingerprint } = require('../../../../ai/gateway/transport/model-connection');
 const {
   identity: creationIdentity,
   specification: creationSpec,

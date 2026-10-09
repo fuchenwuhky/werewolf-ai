@@ -18,7 +18,7 @@ const { Game } = require('../../../src/engine/game');
 const { runGame } = require('../../../src/engine/flow');
 const { claimScan, mergeClaims, renderClaim } = require('../../../src/engine/claims');
 const { makeMockAgentFactory, auditIsolation } = require('../../../scripts/mock-agent');
-const context = require('../../../src/ai/context');
+const context = require('../../../src/ai/context/context');
 
 global.fetch = async (url) => {
   const err = new Error(`测试禁止真实网络请求：${url}`);

@@ -14,7 +14,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { LlmScheduler, PRIORITY } = require('../../../src/ai/scheduler');
+const { LlmScheduler, PRIORITY } = require('../../../src/ai/scheduling/scheduler');
 const { parseApiKeys, resolveChannels, perKeyChannels, canFanOut, DEFAULT_CONFIG } = require('../../../src/platform/config/config');
 const { Game } = require('../../../src/engine/game');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
@@ -139,7 +139,7 @@ test('resolveChannels：起始通道数只有一个来源（否则会出现"配�
 });
 
 test('探测并发额度：逐档加并发，撞限流立即停在上一档', async () => {
-  const { probeKey } = require('../../../src/ai/probe');
+  const { probeKey } = require('../../../src/ai/gateway/transport/probe');
   const seen = [];
   const oneCall = async ({ tag }) => {
     const n = Number(String(tag).split('-')[0].slice(1));
@@ -156,7 +156,7 @@ test('探测并发额度：逐档加并发，撞限流立即停在上一档', as
 });
 
 test('探测并发额度：全部档都成功时报"探到上限"，而不是谎称服务商只允许这么多', async () => {
-  const { probeKey } = require('../../../src/ai/probe');
+  const { probeKey } = require('../../../src/ai/gateway/transport/probe');
   const oneCall = async () => ({ ok: true, status: 200, ms: 8, body: '{}' });
   const r = await probeKey({ baseUrl: 'http://x', apiKey: 'k', model: 'm', max: 3, oneCall });
   assert.strictEqual(r.limit, 3);
@@ -165,7 +165,7 @@ test('探测并发额度：全部档都成功时报"探到上限"，而不是谎
 });
 
 test('探测并发额度：缺配置时不发请求就返回 1（避免无意义地打服务商）', async () => {
-  const { probeKey } = require('../../../src/ai/probe');
+  const { probeKey } = require('../../../src/ai/gateway/transport/probe');
   let called = 0;
   const r = await probeKey({ baseUrl: '', apiKey: '', model: '', oneCall: async () => { called++; return { ok: true }; } });
   assert.strictEqual(r.limit, 1);

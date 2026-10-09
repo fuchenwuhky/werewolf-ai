@@ -5,7 +5,7 @@ const { ReviewJobStore, sourceHash, reviewCopy } = require('../../../src/reviews
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 const { Game } = require('../../../src/engine/game');
 const { createRequestHandler } = require('../../../src/platform/request/handler');
-const llm = require('../../../src/ai/llm');
+const llm = require('../../../src/ai/gateway/llm/llm');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 function record(gameId = 'review-qa') {
   return { schemaVersion: 1, gameId, ownerProfileId: crypto.randomUUID(), requestId: crypto.randomUUID(), runtimeId: crypto.randomUUID(),

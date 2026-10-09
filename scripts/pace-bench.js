@@ -20,8 +20,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const effort = require('../src/ai/effort');
-const { FAST_TASKS } = require('../src/ai/context');
+const effort = require('../src/ai/scheduling/budgets/effort');
+const { FAST_TASKS } = require('../src/ai/context/context');
 const { PACES } = require('../src/platform/config/config');
 
 const ROOT = path.join(__dirname, '..');

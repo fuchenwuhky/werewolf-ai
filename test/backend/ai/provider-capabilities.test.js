@@ -2,9 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { ProviderCapabilities } = require('../../../src/ai/provider-capabilities');
-const llm = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { ProviderCapabilities } = require('../../../src/ai/gateway/transport/provider-capabilities');
+const llm = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 
 const config = (patch = {}) => ({ baseUrl: 'http://fixture.invalid/v1', model: 'main', apiKey: 'FAKE-KEY', retries: 0, ...patch });

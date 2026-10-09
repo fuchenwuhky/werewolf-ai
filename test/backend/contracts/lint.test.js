@@ -37,7 +37,7 @@ test('engine-rng：Math.random() 被拦截，默认参数写法 = Math.random �
   // 默认参数（无括号）是合法写法：调用方会传入 game.rnd
   assert.deepStrictEqual(rules('function shuffle(arr, rnd = Math.random) { return arr; }', 'src/engine/game.js'), []);
   // 引擎之外不受此规则约束（例如 AI 层重试抖动可以用随机）
-  assert.deepStrictEqual(rules('const a = Math.random();', 'src/ai/llm.js'), []);
+  assert.deepStrictEqual(rules('const a = Math.random();', 'src/ai/gateway/llm/llm.js'), []);
 });
 
 test('llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；引擎层允许扇出（它会排进 scheduler）', () => {
@@ -46,16 +46,16 @@ test('llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；�
   // "llm.js 是唯一允许发 HTTP 的地方"既不符合事实、也会在搬家后失效。
   const fetchCall = 'async function f(){ const r = await fetch(url, o); return r; }';
   assert.deepStrictEqual(rules(fetchCall, 'src/engine/flow.js'), ['llm-must-go-through-scheduler']);
-  assert.deepStrictEqual(rules(fetchCall, 'src/ai/agent.js'), ['llm-must-go-through-scheduler']);
-  assert.deepStrictEqual(rules(fetchCall, 'src/ai/llm.js'), ['llm-must-go-through-scheduler'],
+  assert.deepStrictEqual(rules(fetchCall, 'src/ai/agent/agent.js'), ['llm-must-go-through-scheduler']);
+  assert.deepStrictEqual(rules(fetchCall, 'src/ai/gateway/llm/llm.js'), ['llm-must-go-through-scheduler'],
     'llm.js 不是物理出口（它只编排），因此这里发 fetch 必须被拦');
   for (const exit of LLM_TRANSPORT.keys()) {
     assert.deepStrictEqual(rules(fetchCall, exit), [], `${exit} 是声明的物理出口，不得被误报`);
   }
   // AI 业务层不得自己开并发（并发扇出只由 scheduler 或声明的并发责任模块决定）
   const allCall = 'async function f(){ await Promise.all([a, b]); }';
-  assert.deepStrictEqual(rules(allCall, 'src/ai/agent.js'), ['llm-must-go-through-scheduler']);
-  assert.deepStrictEqual(rules(allCall, 'src/ai/scheduler.js'), ['llm-must-go-through-scheduler'],
+  assert.deepStrictEqual(rules(allCall, 'src/ai/agent/agent.js'), ['llm-must-go-through-scheduler']);
+  assert.deepStrictEqual(rules(allCall, 'src/ai/scheduling/scheduler.js'), ['llm-must-go-through-scheduler'],
     '调度器当前没有 Promise.all 用例，因此不在声明清单里；将来真要用必须显式登记（清单与实现必须一致）');
   for (const owner of AI_CONCURRENCY_OWNERS.keys()) {
     assert.deepStrictEqual(rules(allCall, owner), [], `${owner} 是声明的并发责任模块，不得被误报`);
@@ -98,8 +98,10 @@ test('no-console：豁免必须写明理由，且必须紧贴该行（防止随�
 
 test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解析后的路径判定，搬家后仍生效）', () => {
   assert.deepStrictEqual(rules("const a = require('../ai/agent');", 'src/engine/flow.js'), ['engine-no-ai']);
-  assert.deepStrictEqual(rules("const a = require('../api');", 'src/ai/agent.js'), ['ai-no-api']);
-  assert.deepStrictEqual(rules("const a = require('../../../engine/game');", 'src/ai/agent.js'), [], 'AI 依赖引擎是正确方向');
+  // 夹具内的"声明路径"随源码搬家同步（`src/ai/agent.js` → `src/ai/agent/agent.js`），
+  // 因此里面的相对说明符也要跟着调整，才能仍然解析到 `src/api`（断言意图未变：AI 反向依赖 API 必须被抓）
+  assert.deepStrictEqual(rules("const a = require('../../api');", 'src/ai/agent/agent.js'), ['ai-no-api']);
+  assert.deepStrictEqual(rules("const a = require('../../../engine/game');", 'src/ai/agent/agent.js'), [], 'AI 依赖引擎是正确方向');
   // 搬家后的更深相对路径同样要被抓（旧的"字面量正则"在这里会失效）
   assert.deepStrictEqual(rules("const a = require('../../../ai/agent');", 'src/engine/phases/night/x.js'), ['engine-no-ai']);
   assert.deepStrictEqual(rules("const a = require('../../api/routes/y');", 'src/ai/gateway/x.js'), ['ai-no-api']);
@@ -109,8 +111,8 @@ test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解
 
 test('注释/字符串剥离：不会把字符串里的关键字当代码', () => {
   assert.strictEqual(stripCommentsAndStrings("const s = 'Promise.all(';").includes('Promise.all('), false);
-  assert.deepStrictEqual(rules("const s = 'Promise.all(';", 'src/ai/agent.js'), []);
-  assert.deepStrictEqual(rules('/* Promise.all( */ const a = 1;', 'src/ai/agent.js'), []);
+  assert.deepStrictEqual(rules("const s = 'Promise.all(';", 'src/ai/agent/agent.js'), []);
+  assert.deepStrictEqual(rules('/* Promise.all( */ const a = 1;', 'src/ai/agent/agent.js'), []);
   assert.deepStrictEqual(rules('const s = `Math.random()`;', 'src/engine/game.js'), [], '模板字符串里的文本不是调用');
   // 剥离后必须保持行号不变（否则报错位置会飘）
   const stripped = stripCommentsAndStrings('const a = 1; // 注释\nconst b = 2;');

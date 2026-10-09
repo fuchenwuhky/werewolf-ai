@@ -17,8 +17,8 @@ const os = require('os');
 const path = require('path');
 const { Game } = require('../../../src/engine/game');
 const { runGame } = require('../../../src/engine/flow');
-const { Agent } = require('../../../src/ai/agent');
-const { DecisionJournal, keyOf, PROMPT_VERSION } = require('../../../src/ai/journal');
+const { Agent } = require('../../../src/ai/agent/agent');
+const { DecisionJournal, keyOf, PROMPT_VERSION } = require('../../../src/ai/context/journal');
 const { makeRng } = require('../../../src/engine/rng');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { cleanupAfter } = require('../../helpers/helpers-tmpdir');
@@ -162,7 +162,7 @@ function makeHarness(journal, seed, { reasoning = false } = {}) {
     real.decide = async (req) => { pending.set(player.seat, { req, mockAgent }); return orig(req); };
     return real;
   };
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const origFetch = llm.chatCompletion;
   llm.chatCompletion = async (cfg, messages, opts) => {
     const task = (opts.meta && opts.meta.task) || '?';

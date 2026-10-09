@@ -2,9 +2,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
-const llm = require('../../../src/ai/llm');
-const context = require('../../../src/ai/context');
+const { Agent } = require('../../../src/ai/agent/agent');
+const llm = require('../../../src/ai/gateway/llm/llm');
+const context = require('../../../src/ai/context/context');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 function fixture() {
   const g = new Game({ id: 'horizon-fixture', board: { wolf: 1, seer: 1, villager: 2 }, players: Array.from({ length: 4 }, (_, i) => ({ name: `P${i + 1}` })), logger: silent });

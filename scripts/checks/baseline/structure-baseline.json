@@ -18,543 +18,543 @@
   "violations": [
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/agent-json.js",
-      "detail": "第 14 行 Function 'extractJson' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-json.js\u0000第 N 行 Function 'extractJson' has a complexity of 16. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent-reflection.js",
-      "detail": "第 94 行 Function 'acceptReflection' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-reflection.js\u0000第 N 行 Function 'acceptReflection' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent-reflection.js",
-      "detail": "第 128 行 Function 'parseReflectionOutput' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-reflection.js\u0000第 N 行 Function 'parseReflectionOutput' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent-reflection.js",
-      "detail": "第 163 行 Async function 'reflectDay' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-reflection.js\u0000第 N 行 Async function 'reflectDay' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent-reflection.js",
-      "detail": "第 247 行 Async function 'ensureDigests' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-reflection.js\u0000第 N 行 Async function 'ensureDigests' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent-telemetry.js",
-      "detail": "第 21 行 Function 'recordDecisionTelemetry' has a complexity of 26. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent-telemetry.js\u0000第 N 行 Function 'recordDecisionTelemetry' has a complexity of 26. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent.js",
-      "detail": "第 55 行 Constructor has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent.js\u0000第 N 行 Constructor has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/agent.js",
-      "detail": "第 100 行 Async method 'decide' has a complexity of 42. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/agent.js\u0000第 N 行 Async method 'decide' has a complexity of 42. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach-en.js",
-      "detail": "第 61 行 Function 'factsBlock' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach-en.js\u0000第 N 行 Function 'factsBlock' has a complexity of 17. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach-en.js",
-      "detail": "第 86 行 Function 'ruleReview' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach-en.js\u0000第 N 行 Function 'ruleReview' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach.js",
-      "detail": "第 50 行 Function 'transcriptOf' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach.js\u0000第 N 行 Function 'transcriptOf' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach.js",
-      "detail": "第 88 行 Function 'factsBlock' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach.js\u0000第 N 行 Function 'factsBlock' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach.js",
-      "detail": "第 122 行 Function 'ruleReview' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach.js\u0000第 N 行 Function 'ruleReview' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/coach.js",
-      "detail": "第 173 行 Async function 'generateCoachReview' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/coach.js\u0000第 N 行 Async function 'generateCoachReview' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/consistency.js",
-      "detail": "第 75 行 Function 'contradictionReason' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/consistency.js\u0000第 N 行 Function 'contradictionReason' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/consistency.js",
-      "detail": "第 99 行 Function 'consistencyFacts' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/consistency.js\u0000第 N 行 Function 'consistencyFacts' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-facts.js",
-      "detail": "第 38 行 Function 'privateLedger' has a complexity of 86. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-facts.js\u0000第 N 行 Function 'privateLedger' has a complexity of 86. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-facts.js",
-      "detail": "第 166 行 Function 'daySpine' has a complexity of 39. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-facts.js\u0000第 N 行 Function 'daySpine' has a complexity of 39. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-facts.js",
-      "detail": "第 222 行 Arrow function has a complexity of 33. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-facts.js\u0000第 N 行 Arrow function has a complexity of 33. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 39 行 Arrow function has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-snapshot.js\u0000第 N 行 Arrow function has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 101 行 Function 'renderSnapshot' has a complexity of 52. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has a complexity of 52. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 231 行 Function 'memoryQuery' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-snapshot.js\u0000第 N 行 Function 'memoryQuery' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-transcript.js",
-      "detail": "第 21 行 Function 'renderTranscript' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-transcript.js\u0000第 N 行 Function 'renderTranscript' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context-transcript.js",
-      "detail": "第 45 行 Function 'trimTranscript' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context-transcript.js\u0000第 N 行 Function 'trimTranscript' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context.js",
-      "detail": "第 84 行 Function 'assembleParts' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context.js\u0000第 N 行 Function 'assembleParts' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/context.js",
-      "detail": "第 118 行 Function 'trimToBudget' has a complexity of 33. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/context.js\u0000第 N 行 Function 'trimToBudget' has a complexity of 33. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision-evidence.js",
-      "detail": "第 16 行 Function 'record' has a complexity of 21. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision-evidence.js\u0000第 N 行 Function 'record' has a complexity of 21. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision-evidence.js",
-      "detail": "第 34 行 Function 'build' has a complexity of 29. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision-evidence.js\u0000第 N 行 Function 'build' has a complexity of 29. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision-evidence.js",
-      "detail": "第 68 行 Function 'render' has a complexity of 30. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision-evidence.js\u0000第 N 行 Function 'render' has a complexity of 30. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision-evidence.js",
-      "detail": "第 107 行 Function 'validate' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision-evidence.js\u0000第 N 行 Function 'validate' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/budget-escalator.js",
-      "detail": "第 38 行 Function 'assessTensionLevel' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/budget-escalator.js\u0000第 N 行 Function 'assessTensionLevel' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/budget-escalator.js",
-      "detail": "第 123 行 Function 'recommendBudgetEscalation' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/budget-escalator.js\u0000第 N 行 Function 'recommendBudgetEscalation' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/candidate-selector.js",
-      "detail": "第 43 行 Function 'scoreCandidateByPreferences' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/candidate-selector.js\u0000第 N 行 Function 'scoreCandidateByPreferences' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/candidate-selector.js",
-      "detail": "第 96 行 Function 'selectLegalCandidate' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/candidate-selector.js\u0000第 N 行 Function 'selectLegalCandidate' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/evidence-ranker.js",
-      "detail": "第 42 行 Function 'calculateRelevanceScore' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/evidence-ranker.js\u0000第 N 行 Function 'calculateRelevanceScore' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/evidence-ranker.js",
-      "detail": "第 174 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/evidence-ranker.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/shadow-adapter.js",
-      "detail": "第 95 行 Async function 'evaluateShadowDecision' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/shadow-adapter.js\u0000第 N 行 Async function 'evaluateShadowDecision' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/decision/shadow-adapter.js",
-      "detail": "第 152 行 Function 'computeShadowMetrics' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/decision/shadow-adapter.js\u0000第 N 行 Function 'computeShadowMetrics' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger-state.js",
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
       "detail": "第 118 行 Function 'valid' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger-state.js\u0000第 N 行 Function 'valid' has a complexity of 16. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger-state.js\u0000第 N 行 Function 'valid' has a complexity of 16. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger-state.js",
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
       "detail": "第 143 行 Function 'accumulateTokens' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger-state.js\u0000第 N 行 Function 'accumulateTokens' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger-state.js\u0000第 N 行 Function 'accumulateTokens' has a complexity of 14. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger-state.js",
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
       "detail": "第 197 行 Function 'recoverPendingRequests' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger-state.js\u0000第 N 行 Function 'recoverPendingRequests' has a complexity of 11. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger-state.js\u0000第 N 行 Function 'recoverPendingRequests' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger-store.js",
+      "rel": "src/ai/accounting/device/device-ledger-store.js",
       "detail": "第 40 行 Method 'read' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger-store.js\u0000第 N 行 Method 'read' has a complexity of 11. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger-store.js\u0000第 N 行 Method 'read' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger.js",
+      "rel": "src/ai/accounting/device/device-ledger.js",
       "detail": "第 90 行 Method 'begin' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger.js\u0000第 N 行 Method 'begin' has a complexity of 16. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger.js\u0000第 N 行 Method 'begin' has a complexity of 16. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger.js",
+      "rel": "src/ai/accounting/device/device-ledger.js",
       "detail": "第 147 行 Method 'settle' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger.js\u0000第 N 行 Method 'settle' has a complexity of 12. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger.js\u0000第 N 行 Method 'settle' has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/device-ledger.js",
+      "rel": "src/ai/accounting/device/device-ledger.js",
       "detail": "第 181 行 Method 'recordExternalSettlement' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/device-ledger.js\u0000第 N 行 Method 'recordExternalSettlement' has a complexity of 15. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/device/device-ledger.js\u0000第 N 行 Method 'recordExternalSettlement' has a complexity of 15. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/effort.js",
-      "detail": "第 104 行 Function 'planTier' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/effort.js\u0000第 N 行 Function 'planTier' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/experience.js",
-      "detail": "第 44 行 Method 'add' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/experience.js\u0000第 N 行 Method 'add' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/gateway/model-connection.js",
-      "detail": "第 13 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/gateway/model-connection.js\u0000第 N 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/gateway/model-connection.js",
-      "detail": "第 48 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/gateway/model-connection.js\u0000第 N 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/journal.js",
-      "detail": "第 104 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/journal.js\u0000第 N 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/journal.js",
-      "detail": "第 178 行 Method 'accepted' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/journal.js\u0000第 N 行 Method 'accepted' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/journal.js",
-      "detail": "第 205 行 Method 'prune' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/journal.js\u0000第 N 行 Method 'prune' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 31 行 Async function 'performAttempt' has a complexity of 93. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-attempt.js\u0000第 N 行 Async function 'performAttempt' has a complexity of 93. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 49 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-attempt.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-error.js",
-      "detail": "第 29 行 Function 'parseBusinessError' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-error.js\u0000第 N 行 Function 'parseBusinessError' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-error.js",
-      "detail": "第 111 行 Function 'classifyFailure' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-error.js\u0000第 N 行 Function 'classifyFailure' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-payload.js",
-      "detail": "第 86 行 Function 'rejectedFeature' has a complexity of 28. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-payload.js\u0000第 N 行 Function 'rejectedFeature' has a complexity of 28. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-payload.js",
-      "detail": "第 113 行 Function 'handleProtocolDowngrade' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-payload.js\u0000第 N 行 Function 'handleProtocolDowngrade' has a complexity of 20. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-payload.js",
-      "detail": "第 160 行 Function 'normalizeUsage' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-payload.js\u0000第 N 行 Function 'normalizeUsage' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 20 行 Async function 'consumeSse' has a complexity of 32. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has a complexity of 32. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm.js",
-      "detail": "第 65 行 Async function 'chatCompletion' has a complexity of 27. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm.js\u0000第 N 行 Async function 'chatCompletion' has a complexity of 27. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm.js",
-      "detail": "第 129 行 Async arrow function has a complexity of 41. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm.js\u0000第 N 行 Async arrow function has a complexity of 41. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/llm.js",
-      "detail": "第 247 行 Async function 'testConnection' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/llm.js\u0000第 N 行 Async function 'testConnection' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/memory.js",
-      "detail": "第 46 行 Function 'englishSentences' has a complexity of 24. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/memory.js\u0000第 N 行 Function 'englishSentences' has a complexity of 24. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/memory.js",
-      "detail": "第 65 行 Function 'splitLong' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/memory.js\u0000第 N 行 Function 'splitLong' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/memory.js",
-      "detail": "第 88 行 Function 'splitDigest' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/memory.js\u0000第 N 行 Function 'splitDigest' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/memory.js",
-      "detail": "第 219 行 Function 'selectMemory' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/memory.js\u0000第 N 行 Function 'selectMemory' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/pricing.js",
+      "rel": "src/ai/accounting/pricing.js",
       "detail": "第 100 行 Function 'calculateCost' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/pricing.js\u0000第 N 行 Function 'calculateCost' has a complexity of 16. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/pricing.js\u0000第 N 行 Function 'calculateCost' has a complexity of 16. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/probe.js",
-      "detail": "第 20 行 Async function 'defaultOneCall' has a complexity of 22. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/probe.js\u0000第 N 行 Async function 'defaultOneCall' has a complexity of 22. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/probe.js",
-      "detail": "第 84 行 Async function 'probeKey' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/probe.js\u0000第 N 行 Async function 'probeKey' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/probe.js",
-      "detail": "第 131 行 Async function 'probeKeys' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/probe.js\u0000第 N 行 Async function 'probeKeys' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/prompts-en.js",
-      "detail": "第 17 行 Function 'task' has a complexity of 61. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/prompts-en.js\u0000第 N 行 Function 'task' has a complexity of 61. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/prompts.js",
-      "detail": "第 30 行 Function 'taskInstruction' has a complexity of 64. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/prompts.js\u0000第 N 行 Function 'taskInstruction' has a complexity of 64. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "detail": "第 27 行 Function 'valid' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/request-ledger.js\u0000第 N 行 Function 'valid' has a complexity of 17. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/request-ledger.js\u0000第 N 行 Function 'valid' has a complexity of 17. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "detail": "第 37 行 Arrow function has a complexity of 32. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/request-ledger.js\u0000第 N 行 Arrow function has a complexity of 32. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/request-ledger.js\u0000第 N 行 Arrow function has a complexity of 32. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "detail": "第 71 行 Method 'begin' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/request-ledger.js\u0000第 N 行 Method 'begin' has a complexity of 13. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/request-ledger.js\u0000第 N 行 Method 'begin' has a complexity of 13. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "detail": "第 87 行 Method 'settle' has a complexity of 30. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/request-ledger.js\u0000第 N 行 Method 'settle' has a complexity of 30. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/request-ledger.js\u0000第 N 行 Method 'settle' has a complexity of 30. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "detail": "第 121 行 Method 'read' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/request-ledger.js\u0000第 N 行 Method 'read' has a complexity of 11. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/request-ledger.js\u0000第 N 行 Method 'read' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/ai/scheduler-keys.js",
-      "detail": "第 114 行 Function 'applySuccess' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/scheduler-keys.js\u0000第 N 行 Function 'applySuccess' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/scheduler-keys.js",
-      "detail": "第 169 行 Function 'updateSchedulerPool' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/scheduler-keys.js\u0000第 N 行 Function 'updateSchedulerPool' has a complexity of 19. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/scheduler.js",
-      "detail": "第 48 行 Constructor has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/scheduler.js\u0000第 N 行 Constructor has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/speech-guard.js",
-      "detail": "第 45 行 Function 'ownChecks' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/speech-guard.js\u0000第 N 行 Function 'ownChecks' has a complexity of 17. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/speech-guard.js",
-      "detail": "第 82 行 Function 'reversedCause' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/speech-guard.js\u0000第 N 行 Function 'reversedCause' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/speech-guard.js",
-      "detail": "第 98 行 Function 'inspect' has a complexity of 25. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/speech-guard.js\u0000第 N 行 Function 'inspect' has a complexity of 25. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/stream.js",
-      "detail": "第 28 行 Function 'unescapePartial' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/stream.js\u0000第 N 行 Function 'unescapePartial' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/system-en.js",
-      "detail": "第 24 行 Function 'effectiveRules' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/system-en.js\u0000第 N 行 Function 'effectiveRules' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/system-en.js",
-      "detail": "第 72 行 Function 'personal' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/system-en.js\u0000第 N 行 Function 'personal' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/system-prompts.js",
-      "detail": "第 21 行 Function 'buildCommonPrompt' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/system-prompts.js\u0000第 N 行 Function 'buildCommonPrompt' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/system-prompts.js",
-      "detail": "第 88 行 Function 'buildPersonalPrompt' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/system-prompts.js\u0000第 N 行 Function 'buildPersonalPrompt' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/ai/tokens.js",
+      "rel": "src/ai/accounting/tokens.js",
       "detail": "第 22 行 Function 'isWide' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/ai/tokens.js\u0000第 N 行 Function 'isWide' has a complexity of 14. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/ai/accounting/tokens.js\u0000第 N 行 Function 'isWide' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 55 行 Constructor has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/agent.js\u0000第 N 行 Constructor has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 100 行 Async method 'decide' has a complexity of 42. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/agent.js\u0000第 N 行 Async method 'decide' has a complexity of 42. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/budget-escalator.js",
+      "detail": "第 38 行 Function 'assessTensionLevel' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/budget-escalator.js\u0000第 N 行 Function 'assessTensionLevel' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/budget-escalator.js",
+      "detail": "第 123 行 Function 'recommendBudgetEscalation' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/budget-escalator.js\u0000第 N 行 Function 'recommendBudgetEscalation' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/candidate-selector.js",
+      "detail": "第 43 行 Function 'scoreCandidateByPreferences' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/candidate-selector.js\u0000第 N 行 Function 'scoreCandidateByPreferences' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/candidate-selector.js",
+      "detail": "第 96 行 Function 'selectLegalCandidate' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/candidate-selector.js\u0000第 N 行 Function 'selectLegalCandidate' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "detail": "第 16 行 Function 'record' has a complexity of 21. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/decision-evidence.js\u0000第 N 行 Function 'record' has a complexity of 21. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "detail": "第 34 行 Function 'build' has a complexity of 29. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/decision-evidence.js\u0000第 N 行 Function 'build' has a complexity of 29. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "detail": "第 68 行 Function 'render' has a complexity of 30. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/decision-evidence.js\u0000第 N 行 Function 'render' has a complexity of 30. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "detail": "第 107 行 Function 'validate' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/decision-evidence.js\u0000第 N 行 Function 'validate' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/evidence-ranker.js",
+      "detail": "第 42 行 Function 'calculateRelevanceScore' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/evidence-ranker.js\u0000第 N 行 Function 'calculateRelevanceScore' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/evidence-ranker.js",
+      "detail": "第 174 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/evidence-ranker.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/shadow-adapter.js",
+      "detail": "第 95 行 Async function 'evaluateShadowDecision' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/shadow-adapter.js\u0000第 N 行 Async function 'evaluateShadowDecision' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/decision/shadow-adapter.js",
+      "detail": "第 152 行 Function 'computeShadowMetrics' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/decision/shadow-adapter.js\u0000第 N 行 Function 'computeShadowMetrics' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach-en.js",
+      "detail": "第 61 行 Function 'factsBlock' has a complexity of 17. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach-en.js\u0000第 N 行 Function 'factsBlock' has a complexity of 17. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach-en.js",
+      "detail": "第 86 行 Function 'ruleReview' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach-en.js\u0000第 N 行 Function 'ruleReview' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach.js",
+      "detail": "第 50 行 Function 'transcriptOf' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach.js\u0000第 N 行 Function 'transcriptOf' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach.js",
+      "detail": "第 88 行 Function 'factsBlock' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach.js\u0000第 N 行 Function 'factsBlock' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach.js",
+      "detail": "第 122 行 Function 'ruleReview' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach.js\u0000第 N 行 Function 'ruleReview' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/persona/coach.js",
+      "detail": "第 173 行 Async function 'generateCoachReview' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/persona/coach.js\u0000第 N 行 Async function 'generateCoachReview' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/prompts-en.js",
+      "detail": "第 17 行 Function 'task' has a complexity of 61. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/prompts-en.js\u0000第 N 行 Function 'task' has a complexity of 61. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/prompts.js",
+      "detail": "第 30 行 Function 'taskInstruction' has a complexity of 64. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/prompts.js\u0000第 N 行 Function 'taskInstruction' has a complexity of 64. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/system-en.js",
+      "detail": "第 24 行 Function 'effectiveRules' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/system-en.js\u0000第 N 行 Function 'effectiveRules' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/system-en.js",
+      "detail": "第 72 行 Function 'personal' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/system-en.js\u0000第 N 行 Function 'personal' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/system-prompts.js",
+      "detail": "第 21 行 Function 'buildCommonPrompt' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/system-prompts.js\u0000第 N 行 Function 'buildCommonPrompt' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/prompts/system-prompts.js",
+      "detail": "第 88 行 Function 'buildPersonalPrompt' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/prompts/system-prompts.js\u0000第 N 行 Function 'buildPersonalPrompt' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "detail": "第 94 行 Function 'acceptReflection' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Function 'acceptReflection' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "detail": "第 128 行 Function 'parseReflectionOutput' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Function 'parseReflectionOutput' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "detail": "第 163 行 Async function 'reflectDay' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Async function 'reflectDay' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "detail": "第 247 行 Async function 'ensureDigests' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Async function 'ensureDigests' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/consistency.js",
+      "detail": "第 75 行 Function 'contradictionReason' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/consistency.js\u0000第 N 行 Function 'contradictionReason' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/reflection/consistency.js",
+      "detail": "第 99 行 Function 'consistencyFacts' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/reflection/consistency.js\u0000第 N 行 Function 'consistencyFacts' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/runtime/agent-json.js",
+      "detail": "第 14 行 Function 'extractJson' has a complexity of 16. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/runtime/agent-json.js\u0000第 N 行 Function 'extractJson' has a complexity of 16. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/runtime/agent-telemetry.js",
+      "detail": "第 21 行 Function 'recordDecisionTelemetry' has a complexity of 26. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/runtime/agent-telemetry.js\u0000第 N 行 Function 'recordDecisionTelemetry' has a complexity of 26. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/speech-guard.js",
+      "detail": "第 45 行 Function 'ownChecks' has a complexity of 17. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/speech-guard.js\u0000第 N 行 Function 'ownChecks' has a complexity of 17. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/speech-guard.js",
+      "detail": "第 82 行 Function 'reversedCause' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/speech-guard.js\u0000第 N 行 Function 'reversedCause' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/agent/speech-guard.js",
+      "detail": "第 98 行 Function 'inspect' has a complexity of 25. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/agent/speech-guard.js\u0000第 N 行 Function 'inspect' has a complexity of 25. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-facts.js",
+      "detail": "第 38 行 Function 'privateLedger' has a complexity of 86. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-facts.js\u0000第 N 行 Function 'privateLedger' has a complexity of 86. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-facts.js",
+      "detail": "第 166 行 Function 'daySpine' has a complexity of 39. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-facts.js\u0000第 N 行 Function 'daySpine' has a complexity of 39. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-facts.js",
+      "detail": "第 222 行 Arrow function has a complexity of 33. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-facts.js\u0000第 N 行 Arrow function has a complexity of 33. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 39 行 Arrow function has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Arrow function has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 101 行 Function 'renderSnapshot' has a complexity of 52. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has a complexity of 52. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 231 行 Function 'memoryQuery' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Function 'memoryQuery' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-transcript.js",
+      "detail": "第 21 行 Function 'renderTranscript' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-transcript.js\u0000第 N 行 Function 'renderTranscript' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context-transcript.js",
+      "detail": "第 45 行 Function 'trimTranscript' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context-transcript.js\u0000第 N 行 Function 'trimTranscript' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context.js",
+      "detail": "第 84 行 Function 'assembleParts' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context.js\u0000第 N 行 Function 'assembleParts' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/context.js",
+      "detail": "第 118 行 Function 'trimToBudget' has a complexity of 33. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/context.js\u0000第 N 行 Function 'trimToBudget' has a complexity of 33. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/journal.js",
+      "detail": "第 104 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/journal.js\u0000第 N 行 Method 'lookup' has a complexity of 23. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/journal.js",
+      "detail": "第 178 行 Method 'accepted' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/journal.js\u0000第 N 行 Method 'accepted' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/journal.js",
+      "detail": "第 205 行 Method 'prune' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/journal.js\u0000第 N 行 Method 'prune' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/memory.js",
+      "detail": "第 46 行 Function 'englishSentences' has a complexity of 24. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/memory.js\u0000第 N 行 Function 'englishSentences' has a complexity of 24. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/memory.js",
+      "detail": "第 65 行 Function 'splitLong' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/memory.js\u0000第 N 行 Function 'splitLong' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/memory.js",
+      "detail": "第 88 行 Function 'splitDigest' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/memory.js\u0000第 N 行 Function 'splitDigest' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/context/memory.js",
+      "detail": "第 219 行 Function 'selectMemory' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/context/memory.js\u0000第 N 行 Function 'selectMemory' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 31 行 Async function 'performAttempt' has a complexity of 93. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Async function 'performAttempt' has a complexity of 93. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 49 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-error.js",
+      "detail": "第 29 行 Function 'parseBusinessError' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-error.js\u0000第 N 行 Function 'parseBusinessError' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-error.js",
+      "detail": "第 111 行 Function 'classifyFailure' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-error.js\u0000第 N 行 Function 'classifyFailure' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-payload.js",
+      "detail": "第 86 行 Function 'rejectedFeature' has a complexity of 28. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-payload.js\u0000第 N 行 Function 'rejectedFeature' has a complexity of 28. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-payload.js",
+      "detail": "第 113 行 Function 'handleProtocolDowngrade' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-payload.js\u0000第 N 行 Function 'handleProtocolDowngrade' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-payload.js",
+      "detail": "第 160 行 Function 'normalizeUsage' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-payload.js\u0000第 N 行 Function 'normalizeUsage' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 20 行 Async function 'consumeSse' has a complexity of 32. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has a complexity of 32. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 65 行 Async function 'chatCompletion' has a complexity of 27. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Async function 'chatCompletion' has a complexity of 27. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 129 行 Async arrow function has a complexity of 41. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Async arrow function has a complexity of 41. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 247 行 Async function 'testConnection' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Async function 'testConnection' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/model-connection.js",
+      "detail": "第 13 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/model-connection.js\u0000第 N 行 Function 'validRecord' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/model-connection.js",
+      "detail": "第 48 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/model-connection.js\u0000第 N 行 Method 'snapshot' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/probe.js",
+      "detail": "第 20 行 Async function 'defaultOneCall' has a complexity of 22. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/probe.js\u0000第 N 行 Async function 'defaultOneCall' has a complexity of 22. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/probe.js",
+      "detail": "第 84 行 Async function 'probeKey' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/probe.js\u0000第 N 行 Async function 'probeKey' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/probe.js",
+      "detail": "第 131 行 Async function 'probeKeys' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/probe.js\u0000第 N 行 Async function 'probeKeys' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/gateway/transport/stream.js",
+      "detail": "第 28 行 Function 'unescapePartial' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/gateway/transport/stream.js\u0000第 N 行 Function 'unescapePartial' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/learning/experience.js",
+      "detail": "第 44 行 Method 'add' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/learning/experience.js\u0000第 N 行 Method 'add' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/scheduling/budgets/effort.js",
+      "detail": "第 104 行 Function 'planTier' has a complexity of 20. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/scheduling/budgets/effort.js\u0000第 N 行 Function 'planTier' has a complexity of 20. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/scheduling/queue/scheduler-keys.js",
+      "detail": "第 114 行 Function 'applySuccess' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/scheduling/queue/scheduler-keys.js\u0000第 N 行 Function 'applySuccess' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/scheduling/queue/scheduler-keys.js",
+      "detail": "第 169 行 Function 'updateSchedulerPool' has a complexity of 19. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/scheduling/queue/scheduler-keys.js\u0000第 N 行 Function 'updateSchedulerPool' has a complexity of 19. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/ai/scheduling/scheduler.js",
+      "detail": "第 48 行 Constructor has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/ai/scheduling/scheduler.js\u0000第 N 行 Constructor has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
@@ -1434,225 +1434,225 @@
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/ai/agent-json.js",
-      "detail": "第 42 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/agent-json.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/agent-reflection.js",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
       "detail": "第 141 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/agent-reflection.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/ai/agent-reflection.js",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
       "detail": "第 144 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/agent-reflection.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/ai/context-facts.js",
-      "detail": "第 181 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/context-facts.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "rel": "src/ai/agent/runtime/agent-json.js",
+      "detail": "第 42 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/agent/runtime/agent-json.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 193 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/context-snapshot.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/journal.js",
-      "detail": "第 94 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/journal.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/journal.js",
-      "detail": "第 166 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/journal.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 111 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 131 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 132 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 133 行 Blocks are nested too deeply (6). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (6). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 147 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 170 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 187 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 188 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 214 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 222 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 44 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 45 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 47 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 48 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 50 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 51 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 53 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 55 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 60 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 61 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 66 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 67 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 70 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 71 行 Blocks are nested too deeply (6). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (6). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm.js",
-      "detail": "第 191 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm.js",
-      "detail": "第 215 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/llm.js",
-      "detail": "第 222 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/probe.js",
-      "detail": "第 107 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/probe.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/ai/speech-guard.js",
+      "rel": "src/ai/agent/speech-guard.js",
       "detail": "第 112 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/speech-guard.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/ai/agent/speech-guard.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/ai/speech-guard.js",
+      "rel": "src/ai/agent/speech-guard.js",
       "detail": "第 113 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/ai/speech-guard.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/ai/agent/speech-guard.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/context/context-facts.js",
+      "detail": "第 181 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/context/context-facts.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 193 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/context/journal.js",
+      "detail": "第 94 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/context/journal.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/context/journal.js",
+      "detail": "第 166 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/context/journal.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 111 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 131 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 132 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 133 行 Blocks are nested too deeply (6). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (6). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 147 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 170 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 187 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 188 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 214 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 222 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 44 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 45 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 47 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 48 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 50 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 51 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 53 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 55 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 60 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 61 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 66 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 67 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 70 行 Blocks are nested too deeply (5). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (5). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 71 行 Blocks are nested too deeply (6). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Blocks are nested too deeply (6). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 191 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 215 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 222 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/ai/gateway/transport/probe.js",
+      "detail": "第 107 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/ai/gateway/transport/probe.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
@@ -1914,63 +1914,63 @@
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/agent.js",
-      "detail": "第 100 行 Async method 'decide' has too many lines (132). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/agent.js\u0000第 N 行 Async method 'decide' has too many lines (132). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/context-facts.js",
-      "detail": "第 38 行 Function 'privateLedger' has too many lines (103). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context-facts.js\u0000第 N 行 Function 'privateLedger' has too many lines (103). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 101 行 Function 'renderSnapshot' has too many lines (103). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has too many lines (103). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/context.js",
-      "detail": "第 118 行 Function 'trimToBudget' has too many lines (93). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context.js\u0000第 N 行 Function 'trimToBudget' has too many lines (93). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/llm-attempt.js",
-      "detail": "第 31 行 Async function 'performAttempt' has too many lines (237). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/llm-attempt.js\u0000第 N 行 Async function 'performAttempt' has too many lines (237). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 20 行 Async function 'consumeSse' has too many lines (63). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has too many lines (63). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/llm.js",
-      "detail": "第 65 行 Async function 'chatCompletion' has too many lines (159). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/llm.js\u0000第 N 行 Async function 'chatCompletion' has too many lines (159). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/llm.js",
-      "detail": "第 129 行 Async arrow function has too many lines (91). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/llm.js\u0000第 N 行 Async arrow function has too many lines (91). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/pricing.js",
+      "rel": "src/ai/accounting/pricing.js",
       "detail": "第 100 行 Function 'calculateCost' has too many lines (78). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/pricing.js\u0000第 N 行 Function 'calculateCost' has too many lines (78). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/accounting/pricing.js\u0000第 N 行 Function 'calculateCost' has too many lines (78). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/ai/prompts.js",
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 100 行 Async method 'decide' has too many lines (132). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/agent/agent.js\u0000第 N 行 Async method 'decide' has too many lines (132). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/agent/prompts/prompts.js",
       "detail": "第 30 行 Function 'taskInstruction' has too many lines (118). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/ai/prompts.js\u0000第 N 行 Function 'taskInstruction' has too many lines (118). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/agent/prompts/prompts.js\u0000第 N 行 Function 'taskInstruction' has too many lines (118). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/context/context-facts.js",
+      "detail": "第 38 行 Function 'privateLedger' has too many lines (103). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context/context-facts.js\u0000第 N 行 Function 'privateLedger' has too many lines (103). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 101 行 Function 'renderSnapshot' has too many lines (103). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has too many lines (103). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/context/context.js",
+      "detail": "第 118 行 Function 'trimToBudget' has too many lines (93). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/context/context.js\u0000第 N 行 Function 'trimToBudget' has too many lines (93). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "detail": "第 31 行 Async function 'performAttempt' has too many lines (237). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/gateway/llm/llm-attempt.js\u0000第 N 行 Async function 'performAttempt' has too many lines (237). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 20 行 Async function 'consumeSse' has too many lines (63). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has too many lines (63). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 65 行 Async function 'chatCompletion' has too many lines (159). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Async function 'chatCompletion' has too many lines (159). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "detail": "第 129 行 Async arrow function has too many lines (91). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/ai/gateway/llm/llm.js\u0000第 N 行 Async arrow function has too many lines (91). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
@@ -2118,87 +2118,87 @@
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/agent-reflection.js",
-      "detail": "第 74 行 Function 'journalWrite' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/agent-reflection.js\u0000第 N 行 Function 'journalWrite' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/agent-telemetry.js",
-      "detail": "第 21 行 Function 'recordDecisionTelemetry' has too many parameters (6). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/agent-telemetry.js\u0000第 N 行 Function 'recordDecisionTelemetry' has too many parameters (6). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/agent.js",
-      "detail": "第 55 行 Constructor has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/agent.js\u0000第 N 行 Constructor has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/agent.js",
-      "detail": "第 92 行 Method '_jwrite' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/agent.js\u0000第 N 行 Method '_jwrite' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/agent.js",
-      "detail": "第 253 行 Function 'makeAgentFactory' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/agent.js\u0000第 N 行 Function 'makeAgentFactory' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 101 行 Function 'renderSnapshot' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has too many parameters (7). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/context-snapshot.js",
-      "detail": "第 231 行 Function 'memoryQuery' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/context-snapshot.js\u0000第 N 行 Function 'memoryQuery' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/context.js",
-      "detail": "第 118 行 Function 'trimToBudget' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/context.js\u0000第 N 行 Function 'trimToBudget' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "ast:max-params",
-      "rel": "src/ai/device-ledger-state.js",
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
       "detail": "第 248 行 Function 'createSettledRecord' has too many parameters (8). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/device-ledger-state.js\u0000第 N 行 Function 'createSettledRecord' has too many parameters (8). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/ai/accounting/device/device-ledger-state.js\u0000第 N 行 Function 'createSettledRecord' has too many parameters (8). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/llm-stream.js",
-      "detail": "第 20 行 Async function 'consumeSse' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has too many parameters (5). Maximum allowed is 4."
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 55 行 Constructor has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/agent/agent.js\u0000第 N 行 Constructor has too many parameters (7). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/prompts-en.js",
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 92 行 Method '_jwrite' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/agent/agent.js\u0000第 N 行 Method '_jwrite' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/agent/agent.js",
+      "detail": "第 253 行 Function 'makeAgentFactory' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/agent/agent.js\u0000第 N 行 Function 'makeAgentFactory' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/agent/prompts/prompts-en.js",
       "detail": "第 58 行 Function 'reflection' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/prompts-en.js\u0000第 N 行 Function 'reflection' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/ai/agent/prompts/prompts-en.js\u0000第 N 行 Function 'reflection' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/prompts.js",
+      "rel": "src/ai/agent/prompts/prompts.js",
       "detail": "第 183 行 Function 'reflectionInstruction' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/prompts.js\u0000第 N 行 Function 'reflectionInstruction' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/ai/agent/prompts/prompts.js\u0000第 N 行 Function 'reflectionInstruction' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/scheduler-queue.js",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "detail": "第 74 行 Function 'journalWrite' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/agent/reflection/agent-reflection.js\u0000第 N 行 Function 'journalWrite' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/agent/runtime/agent-telemetry.js",
+      "detail": "第 21 行 Function 'recordDecisionTelemetry' has too many parameters (6). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/agent/runtime/agent-telemetry.js\u0000第 N 行 Function 'recordDecisionTelemetry' has too many parameters (6). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 101 行 Function 'renderSnapshot' has too many parameters (7). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Function 'renderSnapshot' has too many parameters (7). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/context/context-snapshot.js",
+      "detail": "第 231 行 Function 'memoryQuery' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/context/context-snapshot.js\u0000第 N 行 Function 'memoryQuery' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/context/context.js",
+      "detail": "第 118 行 Function 'trimToBudget' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/context/context.js\u0000第 N 行 Function 'trimToBudget' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "detail": "第 20 行 Async function 'consumeSse' has too many parameters (5). Maximum allowed is 4.",
+      "fingerprint": "ast:max-params\u0000src/ai/gateway/llm/llm-stream.js\u0000第 N 行 Async function 'consumeSse' has too many parameters (5). Maximum allowed is 4."
+    },
+    {
+      "rule": "ast:max-params",
+      "rel": "src/ai/scheduling/queue/scheduler-queue.js",
       "detail": "第 66 行 Function 'recordTaskSettlement' has too many parameters (7). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/scheduler-queue.js\u0000第 N 行 Function 'recordTaskSettlement' has too many parameters (7). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/ai/scheduling/queue/scheduler-queue.js\u0000第 N 行 Function 'recordTaskSettlement' has too many parameters (7). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/ai/scheduler.js",
+      "rel": "src/ai/scheduling/scheduler.js",
       "detail": "第 248 行 Method '_settle' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/ai/scheduler.js\u0000第 N 行 Method '_settle' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/ai/scheduling/scheduler.js\u0000第 N 行 Method '_settle' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
@@ -2544,12 +2544,6 @@
     },
     {
       "rule": "density",
-      "rel": "src/ai",
-      "detail": "非叶目录直接代码文件 44 > 3",
-      "fingerprint": "density\u0000src/ai\u0000非叶目录直接代码文件 N > N"
-    },
-    {
-      "rule": "density",
       "rel": "src/engine",
       "detail": "叶目录直接代码文件 29 > 8",
       "fingerprint": "density\u0000src/engine\u0000叶目录直接代码文件 N > N"
@@ -2599,218 +2593,218 @@
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/agent-lessons.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/agent-reflection.js",
-      "count": 9
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/agent.js",
-      "count": 18
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/coach-en.js",
-      "count": 36
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/coach.js",
-      "count": 14
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/context-facts.js",
-      "count": 16
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/context-snapshot.js",
-      "count": 22
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/context-transcript.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/context.js",
-      "count": 9
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/decision-evidence.js",
-      "count": 30
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/decision/budget-escalator.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/decision/candidate-selector.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/decision/evidence-ranker.js",
-      "count": 6
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/decision/shadow-adapter.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/device-ledger-state.js",
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
       "count": 2
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/device-ledger-store.js",
+      "rel": "src/ai/accounting/device/device-ledger-store.js",
       "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/device-ledger.js",
+      "rel": "src/ai/accounting/device/device-ledger.js",
       "count": 5
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/effort.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/experience.js",
+      "rel": "src/ai/accounting/pricing.js",
       "count": 4
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/gateway/model-connection.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/gateway/model-operation.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/journal.js",
-      "count": 21
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/llm-attempt.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/llm-stream.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/llm.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/memory.js",
-      "count": 13
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/personalities.js",
-      "count": 2
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/pricing.js",
-      "count": 4
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/probe.js",
-      "count": 10
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/prompts-en.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/prompts.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/provider-capabilities.js",
-      "count": 6
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/request-budget.js",
-      "count": 7
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/request-ledger.js",
+      "rel": "src/ai/accounting/request-ledger.js",
       "count": 34
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/scheduler-keys.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/scheduler-queue.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/scheduler.js",
-      "count": 15
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/schemas.js",
-      "count": 21
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/ai/speech-guard.js",
+      "rel": "src/ai/agent/agent.js",
       "count": 18
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/spotlight.js",
-      "count": 4
+      "rel": "src/ai/agent/decision/budget-escalator.js",
+      "count": 1
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/strategies.js",
+      "rel": "src/ai/agent/decision/candidate-selector.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/system-en.js",
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "count": 30
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/decision/evidence-ranker.js",
+      "count": 6
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/decision/shadow-adapter.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/persona/coach-en.js",
+      "count": 36
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/persona/coach.js",
+      "count": 14
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/persona/personalities.js",
+      "count": 2
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/persona/spotlight.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/persona/strategies.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/prompts/prompts-en.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/prompts/prompts.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/prompts/schemas.js",
+      "count": 21
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/prompts/system-en.js",
       "count": 19
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/ai/system-prompts.js",
+      "rel": "src/ai/agent/prompts/system-prompts.js",
       "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "count": 9
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/agent/speech-guard.js",
+      "count": 18
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/context-facts.js",
+      "count": 16
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/context-snapshot.js",
+      "count": 22
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/context-transcript.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/context.js",
+      "count": 9
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/journal.js",
+      "count": 21
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/context/memory.js",
+      "count": 13
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/llm/llm.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/transport/model-connection.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/transport/model-operation.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/transport/probe.js",
+      "count": 10
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/gateway/transport/provider-capabilities.js",
+      "count": 6
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/learning/agent-lessons.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/learning/experience.js",
+      "count": 4
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/scheduling/budgets/effort.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/scheduling/budgets/request-budget.js",
+      "count": 7
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/scheduling/queue/scheduler-keys.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/scheduling/queue/scheduler-queue.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/ai/scheduling/scheduler.js",
+      "count": 15
     },
     {
       "rule": "ast:local/function-comment",

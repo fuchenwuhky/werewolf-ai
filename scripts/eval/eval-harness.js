@@ -132,7 +132,7 @@ async function main() {
       const rng = makeRng(seed);
       let agentFactory;
       if (mode === 'live') {
-        const { makeAgentFactory } = require('../../src/ai/agent');
+        const { makeAgentFactory } = require('../../src/ai/agent/agent');
         agentFactory = makeAgentFactory({ ...llmCfg, ...(conf.llm || {}), journal: false }, silent, null, null);
       } else {
         agentFactory = makeMockAgentFactory(rng, { explodeRate: conf.rules && conf.rules.allowSelfExplode === false ? 0 : 0.02 });

@@ -14,9 +14,9 @@ const { runGame } = require('../../../src/engine/flow');
 const { BOARDS } = require('../../../src/engine/roles');
 const { makeRng } = require('../../../src/engine/rng');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
-const { buildSystemPrompt, buildCommonPrompt } = require('../../../src/ai/prompts');
-const context = require('../../../src/ai/context');
-const { nonceFor, escapeInside, spotlight, spotlightEvent, sanitizeInline, OPEN, CLOSE } = require('../../../src/ai/spotlight');
+const { buildSystemPrompt, buildCommonPrompt } = require('../../../src/ai/agent/prompts/prompts');
+const context = require('../../../src/ai/context/context');
+const { nonceFor, escapeInside, spotlight, spotlightEvent, sanitizeInline, OPEN, CLOSE } = require('../../../src/ai/agent/persona/spotlight');
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 

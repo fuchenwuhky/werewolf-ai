@@ -9,12 +9,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { schemaFor, seatProp } = require('../../../src/ai/schemas');
+const { schemaFor, seatProp } = require('../../../src/ai/agent/prompts/schemas');
 const { validatePayload } = require('../../../src/engine/flow');
 const { Game } = require('../../../src/engine/game');
-const { chatCompletion, currentStructuredMode, resetStructuredMode } = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
-const { Agent } = require('../../../src/ai/agent');
+const { chatCompletion, currentStructuredMode, resetStructuredMode } = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
+const { Agent } = require('../../../src/ai/agent/agent');
 const { runGame } = require('../../../src/engine/flow');
 const { ROLES } = require('../../../src/engine/roles');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');

@@ -100,8 +100,8 @@ const UNGUARDED_PINS = [
   // 前端离线提示
   ['web/pwa.js', '⚠ 已断网：', 'PWA 离线提示'],
   // 进 AI 提示词的字形
-  ['src/ai/context.js', "'👑警长'", 'AI 上下文：警长标记'],
-  ['src/ai/prompts.js', '⚠️ ${req._retryNote}', 'AI 重试提示'],
+  ['src/ai/context/context.js', "'👑警长'", 'AI 上下文：警长标记'],
+  ['src/ai/agent/prompts/prompts.js', '⚠️ ${req._retryNote}', 'AI 重试提示'],
   // CSS 阶段字形（::before 的 content）
   ['web/style.css', "content: '☀'", 'CSS 阶段字形：白天'],
   ['web/style.css', "content: '⚖'", 'CSS 阶段字形：投票'],
@@ -132,8 +132,8 @@ const countEmoji = (text) => {
 const UNGUARDED_FLOORS = [
   ['src/engine/flow.js', 5],
   ['web/pwa.js', 1],
-  ['src/ai/context.js', 1],
-  ['src/ai/prompts.js', 1],
+  ['src/ai/context/context.js', 1],
+  ['src/ai/agent/prompts/prompts.js', 1],
   // 首次标定：实测 9 ⇒ 地板取 8（1 点容差）。此文件是新建的，此前无任何 pin，
   // 所以这里是"按实测标定"，不是"下调已有 pin 来变绿"（与 test/icons.test.js:53 的禁令不冲突）。
   ['web/style.css', 8],

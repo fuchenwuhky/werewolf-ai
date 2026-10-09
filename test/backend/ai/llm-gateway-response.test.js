@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { chatCompletion, testConnection, resetStreamMode, currentStreamMode } = require('../../../src/ai/llm');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { chatCompletion, testConnection, resetStreamMode, currentStreamMode } = require('../../../src/ai/gateway/llm/llm');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { LlmFatalError } = require('../../../src/platform/errors/errors');
 
 const cfg = { baseUrl: 'http://gateway.invalid/api/v1', apiKey: 'test-only-key', model: 'cline-pass/test-model', retries: 0, maxTokens: 2048 };

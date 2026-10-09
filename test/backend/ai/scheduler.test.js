@@ -8,8 +8,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { LlmScheduler, PRIORITY } = require('../../../src/ai/scheduler');
-const { chatCompletion } = require('../../../src/ai/llm');
+const { LlmScheduler, PRIORITY } = require('../../../src/ai/scheduling/scheduler');
+const { chatCompletion } = require('../../../src/ai/gateway/llm/llm');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -7,12 +7,12 @@
 const fs = require('fs');
 const path = require('path');
 const transfer = require('./profiles/transfer/transfer');
-const { fingerprint: modelFingerprint } = require('./ai/gateway/model-connection');
-const ModelOperation = require('./ai/gateway/model-operation');
+const { fingerprint: modelFingerprint } = require('./ai/gateway/transport/model-connection');
+const ModelOperation = require('./ai/gateway/transport/model-operation');
 const { previewNoteTranslation } = require('./translations/note-preview');
 const { previewHistoryTranslation } = require('./translations/history-preview');
 const { previewReviewTranslation } = require('./translations/review-preview');
-const { extractLiveText } = require('./ai/stream');
+const { extractLiveText } = require('./ai/gateway/transport/stream');
 const { SAVE_DIR, keyBindingOf, STREAM_TICK_MS } = require('./api/constants');
 const { statusOf, json, readBody: readHttpJsonBody, isRateAllowed } = require('./api/transport/http-utils');
 const { setReview, persistReview } = require('./api/domains/games/review/review-persistence');

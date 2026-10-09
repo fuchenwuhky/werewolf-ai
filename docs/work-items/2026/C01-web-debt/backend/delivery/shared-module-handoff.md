@@ -34,22 +34,23 @@
 一行只描述一个**真实消费者**（不写「src 全部」）。`消费者交接路径` 一列由 **BE-X02** 随每次消费者迁移
 回填：目前是 STEP-011（`src/api` 分层）后的真实路径，其余未迁移的消费者仍等于迁移前路径。
 
+| 模块（旧路径） | 消费者（迁移前路径） | 消费者交接路径（BE-X02 已回填） | 使用的导出 |
 |---|---|---|---|
-| `web/ai-cast.js` | `src/names.js` | `src/ai/agent/names.js` | `NAMES` |
-| `web/ai-cast.js` | `src/ai/personalities.js` | `src/ai/personalities.js` | `profileForName` |
-| `web/ai-cast.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
+| `web/ai-cast.js` | `src/ai/agent/names.js` | `src/ai/agent/persona/names.js` | `NAMES` |
+| `web/ai-cast.js` | `src/ai/personalities.js` | `src/ai/agent/persona/personalities.js` | `profileForName` |
+| `web/ai-cast.js` | `src/ai/system-en.js` | `src/ai/agent/prompts/system-en.js` | `整模块` |
 | `web/ai-cast.js` | `src/api/routes/system-routes.js` | `src/api/domains/configuration/system-routes.js` | `displayName` |
-| `web/shared/content-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
-| `web/shared/content-locale.js` | `src/ai/context-facts.js` | `src/ai/context-facts.js` | `整模块` |
-| `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | `src/ai/context-snapshot.js` | `整模块` |
-| `web/shared/content-locale.js` | `src/ai/system-en.js` | `src/ai/system-en.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/coach-en.js` | `src/ai/agent/persona/coach-en.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/system-en.js` | `src/ai/agent/prompts/system-en.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/context-facts.js` | `src/ai/context/context-facts.js` | `整模块` |
+| `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | `src/ai/context/context-snapshot.js` | `整模块` |
 | `web/shared/content-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
-| `web/shared/game-locale.js` | `src/ai/coach-en.js` | `src/ai/coach-en.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/ai/coach-en.js` | `src/ai/agent/persona/coach-en.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/engine/render.js` | `src/engine/render.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/private-displays.js` | `src/profiles/display/private-displays.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/private-history.js` | `src/profiles/display/private-history.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
-| `web/shared/locale-state.js` | `src/ai/journal.js` | `src/ai/journal.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/ai/journal.js` | `src/ai/context/journal.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/creation-helpers.js` | `src/api/domains/games/creation/creation-helpers.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/creation-routes.js` | `src/api/domains/games/creation/creation-routes.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/game-crud-routes.js` | `src/api/domains/games/play/game-crud-routes.js` | `normalizeLocale` |

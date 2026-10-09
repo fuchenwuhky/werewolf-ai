@@ -1,6 +1,6 @@
 'use strict';
-const { chatCompletion } = require('../ai/llm');
-const { PRIORITY } = require('../ai/scheduler');
+const { chatCompletion } = require('../ai/gateway/llm/llm');
+const { PRIORITY } = require('../ai/scheduling/scheduler');
 const Displays = require('../profiles/display/history-displays');
 const BUDGET_MS = 20000, MAX_TOKENS = 1600, MAX_SOURCE = 8000;
 async function previewHistoryTranslation(config, source, { signal, complete = chatCompletion, privateScope = null, accounting = null } = {}) {

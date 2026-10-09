@@ -2,8 +2,8 @@
 /** Hand-labelled explicit assertions. Offline guard regression, NOT a model-quality score. */
 'use strict';
 const { Game } = require('../../src/engine/game');
-const E = require('../../src/ai/decision-evidence');
-const Speech = require('../../src/ai/speech-guard');
+const E = require('../../src/ai/agent/decision/decision-evidence');
+const Speech = require('../../src/ai/agent/speech-guard');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 
 // name, fixture, expected finding, Chinese, English. Paired cases test the same boundary.

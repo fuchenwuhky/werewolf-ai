@@ -1,6 +1,6 @@
 /** Sealed, validated actions are history; model candidates remain versioned caches. */
 'use strict';
-const Journal = require('./ai/journal');
+const Journal = require('./ai/context/journal');
 const { GamePaused } = require('./platform/errors/errors');
 const { assertEventVisibility } = require('./engine/visibility');
 const TRACE_TYPES = new Set(['ai_thinking', 'ai_reasoning', 'llm_error', 'ai_status']);

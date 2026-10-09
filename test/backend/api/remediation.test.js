@@ -389,7 +389,7 @@ test('LOGIC-01：链狼暗恋者在狼胜局的评分行 team=wolf 且拿「阵�
 
 test('LOGIC-01：复盘归属（teamOf）与经验总结提示词用最终阵营', () => {
   const review = require('../../../src/engine/review');
-  const { lessonInstruction } = require('../../../src/ai/prompts');
+  const { lessonInstruction } = require('../../../src/ai/agent/prompts/prompts');
   const g = makeGameWithAdmirer();
   g.crush[1] = 2; // 链狼
   g.winner = 'wolf';

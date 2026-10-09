@@ -8,7 +8,7 @@ async function boot() {
   if (!path.basename(dataDir).startsWith('ww-review-process-')) throw Error('QA_DATA_SCOPE');
   const { api } = makeApiIn(dataDir); await api._profileMigrationReady; api.keyBindingValid = () => true;
   let calls = 0;
-  require('../../src/ai/llm').chatCompletion = () => { calls++; return mode === 'complete-recovery' ? Promise.resolve({ content: 'A completed durable result from the first process.' }) : new Promise(() => {}); };
+  require('../../src/ai/gateway/llm/llm').chatCompletion = () => { calls++; return mode === 'complete-recovery' ? Promise.resolve({ content: 'A completed durable result from the first process.' }) : new Promise(() => {}); };
   if (mode === 'dispatch' || mode === 'complete-recovery') {
     const game = new Game({ id: 'process-review', contentLocale: 'en-US', board: { wolf: 1, villager: 3 },
       players: [{ name: 'QA Player', isHuman: true }, { name: 'Two' }, { name: 'Three' }, { name: 'Four' }] });

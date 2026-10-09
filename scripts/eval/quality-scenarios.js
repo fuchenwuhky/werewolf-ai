@@ -18,7 +18,7 @@
  */
 'use strict';
 const { Game } = require('../../src/engine/game');
-const evidence = require('../../src/ai/decision-evidence');
+const evidence = require('../../src/ai/agent/decision/decision-evidence');
 
 const silentLog = { debug() {}, info() {}, warn() {}, error() {} };
 

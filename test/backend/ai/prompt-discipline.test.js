@@ -14,9 +14,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { PERSONALITIES } = require('../../../src/ai/personalities');
-const { BADGE_STRATEGIES } = require('../../../src/ai/strategies');
-const { taskInstruction } = require('../../../src/ai/prompts');
+const { PERSONALITIES } = require('../../../src/ai/agent/persona/personalities');
+const { BADGE_STRATEGIES } = require('../../../src/ai/agent/persona/strategies');
+const { taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
 
 const game = { rules: { sheriffVoteWeight: 1.5 }, day: 2, aliveSeats: () => [1, 2, 3, 4] };
 const mkPlayer = (role, extra) => Object.assign({ seat: 1, role, isHuman: false, isSheriff: false }, extra);

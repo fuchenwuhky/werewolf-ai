@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
-const { ModelConnection } = require('../../../src/ai/gateway/model-connection');
+const { ModelConnection } = require('../../../src/ai/gateway/transport/model-connection');
 const { createConfig } = require('../../../src/platform/config/config');
 const { makeDataDir, cleanupAfter, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 const settings = () => ({ baseUrl: 'http://127.0.0.1:1/v1', model: 'fixture-model', apiKey: 'FAKE-DEVICE-KEY', journal: false });

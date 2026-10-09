@@ -12,8 +12,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Game } = require('../../../src/engine/game');
-const { Agent } = require('../../../src/ai/agent');
-const { LlmScheduler } = require('../../../src/ai/scheduler');
+const { Agent } = require('../../../src/ai/agent/agent');
+const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const CFG = { baseUrl: 'http://x', model: 'm', apiKey: 'k', fastEffort: 'low', scheduler: new LlmScheduler() };
@@ -39,7 +39,7 @@ function makeGame(days = {}) {
 
 /** 拦截 LLM，返回一个反思 JSON；记录调用 */
 function stubLlm(calls, summaryFor = (opts) => '纪要内容：8号可疑（置信度中）。') {
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   llm.chatCompletion = async (cfg, messages, opts) => {
     calls.push({ task: opts.meta && opts.meta.task, priority: opts.priority, content: messages[0].content });
@@ -181,7 +181,7 @@ test('验收：反思已在边界完成后，新一天的首个决策只发 1 �
   const g = makeGame({ 1: 8 });
   g.day = 2;
   const calls = [];
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   llm.chatCompletion = async (cfg, messages, opts) => {
     const task = opts.meta && opts.meta.task;
@@ -208,7 +208,7 @@ test('验收：边界任务尚未跑完时，决策只等它、不重复发起�
   const g = makeGame({ 1: 8 });
   g.day = 2;
   const calls = [];
-  const llm = require('../../../src/ai/llm');
+  const llm = require('../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   llm.chatCompletion = async (cfg, messages, opts) => {
     const task = opts.meta && opts.meta.task;

@@ -11,14 +11,14 @@ const {
   calculateRelevanceScore,
   formatEvidenceItem,
   rankEvidence,
-} = require('../../../src/ai/decision/evidence-ranker');
+} = require('../../../src/ai/agent/decision/evidence-ranker');
 
 const {
   validateCandidateLegal,
   scoreCandidateByPreferences,
   filterAndRankCandidates,
   selectLegalCandidate,
-} = require('../../../src/ai/decision/candidate-selector');
+} = require('../../../src/ai/agent/decision/candidate-selector');
 
 const {
   assessTensionLevel,
@@ -26,16 +26,16 @@ const {
   calculateRecommendedEffort,
   recommendBudgetEscalation,
   EFFORT_TOKEN_BASELINES,
-} = require('../../../src/ai/decision/budget-escalator');
+} = require('../../../src/ai/agent/decision/budget-escalator');
 
 const {
   createShadowSession,
   evaluateShadowDecision,
   computeShadowMetrics,
   formatShadowReport,
-} = require('../../../src/ai/decision/shadow-adapter');
+} = require('../../../src/ai/agent/decision/shadow-adapter');
 
-const decisionIndex = require('../../../src/ai/decision/index');
+const decisionIndex = require('../../../src/ai/agent/decision/index');
 
 test('EXP01 index: 正确暴露子模块与所有核心方法', () => {
   assert.equal(typeof decisionIndex.rankEvidence, 'function');
