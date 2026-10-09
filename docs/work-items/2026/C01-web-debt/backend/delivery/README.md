@@ -20,5 +20,6 @@
 
 ## 状态
 
-- 交付：施工中（BE-B0 完成）。
-- ACC：未开始。
+- 交付：施工方 DEL v1.0 已交；原件保留，不能视为已验收。
+- ACC：[首次独立验收 FAIL](review-r1/ACC-20261008-002-backend-r1-v1.0.md)（2026-10-09，dd5b2a9）；[证据索引](review-r1/EVD-20261008-002-backend-r1-v1.0.md)。
+- 返工：[RWK R1](../planning/rework-r1/RWK-20261008-002-backend-r1-v1.0.md)待用户批准；前端接入继续等待。

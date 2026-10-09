@@ -1,0 +1,151 @@
+{
+  "source": "dd5b2a9fce9a641c59239dc6d6780932efd6e12d",
+  "runtime": "v24.14.0",
+  "timestamp": "2026-10-09T15:09:49.681Z",
+  "cycle": {
+    "expectedCycles": 1,
+    "actualCycles": 0,
+    "graph": [
+      [
+        "src/a.js",
+        [
+          "src/b"
+        ]
+      ],
+      [
+        "src/b.js",
+        [
+          "src/a"
+        ]
+      ]
+    ]
+  },
+  "coverage": {
+    "successControl": {
+      "childStatus": 0,
+      "childSignal": null,
+      "childError": null,
+      "reportPresent": true,
+      "exitCode": 0,
+      "claimedPass": true
+    },
+    "nonzeroExit": {
+      "childStatus": 7,
+      "childSignal": null,
+      "childError": null,
+      "reportPresent": true,
+      "exitCode": 0,
+      "claimedPass": true
+    },
+    "signal": {
+      "childStatus": null,
+      "childSignal": "SIGTERM",
+      "childError": null,
+      "reportPresent": true,
+      "exitCode": 0,
+      "claimedPass": true
+    },
+    "error": {
+      "childStatus": null,
+      "childSignal": null,
+      "childError": "ENOBUFS",
+      "reportPresent": true,
+      "exitCode": 0,
+      "claimedPass": true
+    },
+    "missingReportControl": {
+      "childStatus": 0,
+      "childSignal": null,
+      "childError": null,
+      "reportPresent": false,
+      "exitCode": 1,
+      "claimedPass": false
+    }
+  },
+  "cleanData": [
+    {
+      "name": "① src 下每个纯字面量 __dirname 路径都必须解析到真实存在的目标",
+      "passed": false,
+      "actual": [
+        "src/api/constants.js:50  ../../saves  → saves（不存在）"
+      ],
+      "expected": []
+    },
+    {
+      "name": "② 允许列表必须写明理由，且不得登记已经不再出现的例外（防过期）",
+      "passed": true
+    },
+    {
+      "name": "③ 已知的两个真实回归点保持正确（本用例的由来）",
+      "passed": true
+    }
+  ],
+  "recovery": {
+    "expectedGet": 500,
+    "actualGet": 500,
+    "getBody": {
+      "error": "无法读取保存目录中的导入恢复记录：fixture permission denied"
+    },
+    "expectedRetry": 500,
+    "actualRetry": 200,
+    "retryBody": {
+      "cleaned": 0,
+      "remaining": 0,
+      "kept": []
+    }
+  },
+  "structure": {
+    "files": 400,
+    "counts": {
+      "density": 6,
+      "ast:local/function-comment": 1273,
+      "ast:complexity": 236,
+      "ast:max-params": 71,
+      "ast:max-lines-per-function": 34,
+      "ast:max-depth": 80
+    },
+    "densities": [
+      {
+        "rule": "density",
+        "rel": "test/backend/ai",
+        "detail": "叶目录直接代码文件 32 > 8"
+      },
+      {
+        "rule": "density",
+        "rel": "test/backend/api",
+        "detail": "叶目录直接代码文件 35 > 8"
+      },
+      {
+        "rule": "density",
+        "rel": "test/backend/contracts",
+        "detail": "叶目录直接代码文件 17 > 8"
+      },
+      {
+        "rule": "density",
+        "rel": "test/backend/data",
+        "detail": "叶目录直接代码文件 25 > 8"
+      },
+      {
+        "rule": "density",
+        "rel": "test/backend/engine",
+        "detail": "叶目录直接代码文件 47 > 8"
+      },
+      {
+        "rule": "density",
+        "rel": "test/frontend",
+        "detail": "叶目录直接代码文件 78 > 8"
+      }
+    ],
+    "effectiveLines": {
+      "expected": 502,
+      "actual": 1
+    },
+    "growthFingerprintUnchanged": true,
+    "excluded": [
+      "scripts/lint.js",
+      "scripts/coverage-gate.js",
+      "scripts/check-guards.js",
+      "scripts/eval/quality-bench.js"
+    ]
+  }
+}

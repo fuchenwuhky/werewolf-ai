@@ -1,0 +1,83 @@
+{
+  "task": "TASK-20261008-002",
+  "review": "ACC-R1",
+  "date": "2026-10-09",
+  "timezone": "Asia/Shanghai",
+  "source": "dd5b2a9fce9a641c59239dc6d6780932efd6e12d",
+  "branch": "codex/c01-backend-debt",
+  "runtime": "Node v24.14.0; Windows; PowerShell",
+  "initialWorktree": "clean",
+  "commandResults": [
+    {
+      "command": "npm run gate",
+      "exitCode": 0,
+      "sourceUnchanged": true,
+      "tests": 2424,
+      "fail": 0,
+      "lintFiles": 530,
+      "eslintErrors": 0,
+      "eslintWarnings": 7,
+      "coverage": {
+        "global": {
+          "line": 92.49,
+          "branch": 88.73,
+          "functions": 91.09
+        },
+        "api": {
+          "line": 94.29,
+          "branch": 89.14
+        }
+      },
+      "e2e": "PASS",
+      "tmpResidue": 0,
+      "evidenceLimit": "Independent execution observed through tool output. Full terminal output was truncated; this file is an observed summary, not a raw full log. Contractor B6/d7c7dba/gate-full.log is separate evidence, not substituted for this run."
+    },
+    {
+      "command": "node scripts/checks/backend/structure-gate.js",
+      "exitCode": 0,
+      "files": 400,
+      "violations": 1701,
+      "historical": 1700,
+      "fresh": 0,
+      "advisory": 1
+    },
+    {
+      "command": "node scripts/checks/backend/test-discovery.js",
+      "exitCode": 0,
+      "files": 243,
+      "staticCases": 2303,
+      "helpers": 6,
+      "issues": 0
+    },
+    {
+      "command": "node --test test/backend/contracts/shared-module-handoff-contract.test.js",
+      "exitCode": 0,
+      "pass": 4,
+      "fail": 0
+    },
+    {
+      "command": "node artifacts/acceptance/C01/backend/ACC-R1/dd5b2a9/probes.cjs",
+      "exitCode": 0,
+      "result": "Counterexamples reproduced; see results.json. Runner exit 0 is not acceptance PASS."
+    },
+    {
+      "command": "git diff --name-only ea1e5f1 HEAD -- web app desktop release-version.json package.json",
+      "output": ""
+    },
+    {
+      "command": "git diff --stat d7c7dba dd5b2a9",
+      "output": "Only artifacts/acceptance/C01/backend/B6/d7c7dba/gate-contract.json; no executable source changes"
+    }
+  ],
+  "boundaries": {
+    "businessEdits": false,
+    "dependenciesChanged": false,
+    "packaging": false,
+    "paidCalls": 0,
+    "push": false,
+    "merge": false,
+    "physicalDevice": "NOT RUN",
+    "browserVisual": "NOT RUN",
+    "liveModelQuality": "NOT RUN"
+  }
+}
