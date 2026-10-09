@@ -2556,9 +2556,39 @@
     },
     {
       "rule": "density",
-      "rel": "test",
-      "detail": "叶目录直接代码文件 241 > 8",
-      "fingerprint": "density\u0000test\u0000叶目录直接代码文件 N > N"
+      "rel": "test/backend/ai",
+      "detail": "叶目录直接代码文件 32 > 8",
+      "fingerprint": "density\u0000test/backend/ai\u0000叶目录直接代码文件 N > N"
+    },
+    {
+      "rule": "density",
+      "rel": "test/backend/api",
+      "detail": "叶目录直接代码文件 35 > 8",
+      "fingerprint": "density\u0000test/backend/api\u0000叶目录直接代码文件 N > N"
+    },
+    {
+      "rule": "density",
+      "rel": "test/backend/contracts",
+      "detail": "叶目录直接代码文件 16 > 8",
+      "fingerprint": "density\u0000test/backend/contracts\u0000叶目录直接代码文件 N > N"
+    },
+    {
+      "rule": "density",
+      "rel": "test/backend/data",
+      "detail": "叶目录直接代码文件 25 > 8",
+      "fingerprint": "density\u0000test/backend/data\u0000叶目录直接代码文件 N > N"
+    },
+    {
+      "rule": "density",
+      "rel": "test/backend/engine",
+      "detail": "叶目录直接代码文件 47 > 8",
+      "fingerprint": "density\u0000test/backend/engine\u0000叶目录直接代码文件 N > N"
+    },
+    {
+      "rule": "density",
+      "rel": "test/frontend",
+      "detail": "叶目录直接代码文件 78 > 8",
+      "fingerprint": "density\u0000test/frontend\u0000叶目录直接代码文件 N > N"
     }
   ],
   "counts": [

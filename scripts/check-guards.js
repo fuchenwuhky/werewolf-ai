@@ -77,22 +77,22 @@ const ALLOW_TAG = 'GUARD-ALLOW';
  */
 const PIN_TESTS = [
   {
-    file: 'test/remediation.test.js',
+    file: 'test/backend/api/remediation.test.js',
     why: 'CSP：web/index.html 内联守卫脚本的 sha256 必须在 src/static.js 的白名单里',
     markers: [/sha256-/, /static\.js/],
   },
   {
-    file: 'test/brand-v2.test.js',
+    file: 'test/frontend/brand-v2.test.js',
     why: 'brand v2 manifest：sourceSha256 + 23 个导出资产的 sha256/bytes',
     markers: [/sourceSha256/, /manifest\.files/],
   },
   {
-    file: 'test/sw-shell.test.js',
+    file: 'test/frontend/sw-shell.test.js',
     why: 'SHELL_LEDGER：web/sw.js 的 SHELL 清单指纹台账（改清单必须升 VERSION 并登记新指纹）',
     markers: [/SHELL_LEDGER/, /fingerprint\(list\)/],
   },
   {
-    file: 'test/card-frame-skin.test.js',
+    file: 'test/frontend/card-frame-skin.test.js',
     why: 'SKIN-00/01/02：卡框素材 17 件的 SHA-256 与字节数（scripts/card-skin-assets.json 台账 + 源/生产双向复核），'
       + '外加 web/sw.js 的 SHELL_LEDGER/VERSION 登记 —— 改素材或改 sw.js 清单都会让它红',
     markers: [/card-skin-manifest/, /SHELL_LEDGER/],
@@ -106,11 +106,11 @@ const PIN_TESTS = [
  */
 const CRLF_SENSITIVE_TESTS = [
   {
-    file: 'test/remediation.test.js',
+    file: 'test/backend/api/remediation.test.js',
     name: 'CSP：index.html 的内联脚本哈希与 static.js 白名单一致',
   },
   {
-    file: 'test/brand-v2.test.js',
+    file: 'test/frontend/brand-v2.test.js',
     name: 'brand v2: manifest pins source and every raster/icon export by SHA-256',
   },
 ];

@@ -36,12 +36,12 @@ const TEST_DIR = 'test';
  * 值必须写清"它是什么、为什么不该有用例"。新增此类文件必须在此登记，否则检查判红。
  */
 const HELPERS = Object.freeze({
-  'test/helpers-tmpdir.js': '测试夹具：独占 dataDir 的建/删与 Api 构造，零副作用、可重复加载（不注册用例）',
-  'test/helpers-desktop-notes.js': '测试夹具：桌面端笔记场景的共享构造代码',
-  'test/helpers-mobile-notes.js': '测试夹具：手机端笔记场景的共享构造代码',
-  'test/helpers-png.js': '测试夹具：PNG 字节构造与解析辅助',
-  'test/helpers-review-worker.js': '测试夹具：点评 worker 的子进程入口，由用例 spawn，不自己注册用例',
-  'test/helpers-sw-module.js': '测试夹具：Service Worker 模块在 Node 下的加载包装',
+  'test/helpers/helpers-tmpdir.js': '测试夹具：独占 dataDir 的建/删与 Api 构造，零副作用、可重复加载（不注册用例）',
+  'test/helpers/helpers-desktop-notes.js': '测试夹具：桌面端笔记场景的共享构造代码',
+  'test/helpers/helpers-mobile-notes.js': '测试夹具：手机端笔记场景的共享构造代码',
+  'test/helpers/helpers-png.js': '测试夹具：PNG 字节构造与解析辅助',
+  'test/helpers/helpers-review-worker.js': '测试夹具：点评 worker 的子进程入口，由用例 spawn，不自己注册用例',
+  'test/helpers/helpers-sw-module.js': '测试夹具：Service Worker 模块在 Node 下的加载包装',
 });
 
 /** 递归列出目录下所有 .js（跳过 node_modules/.git），返回绝对路径 */

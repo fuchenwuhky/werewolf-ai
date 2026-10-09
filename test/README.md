@@ -1,60 +1,44 @@
-# Automated Test Suite (`test`)
+# 测试总入口（`test/`）
 
-## 1. 概述 (Overview)
-`test` 目录包含 Werewolf AI 的全套自动化单元测试、集成测试、契约测试与回归测试套件。整个测试集包含 226 个测试文件、超过 2335 个测试用例，完全基于 Node.js 原生测试运行器（`node --test`）与断言库（`node:assert`），零引入外部测试框架依赖。
+## 本节点负责什么
 
----
+按**归属**分层：后端测试在 `backend/`，前端测试在 `frontend/`，工具链测试在 `tooling/`，跨前后端复用的夹具在 `helpers/`。
 
-## 2. 测试分类体系 (Test Classification)
+## 本节点不负责什么
 
-### 2.1 引擎与规则测试 (Engine & Rules)
-- **状态流转与阶段控制**：`engine.test.js`、`engine-flow-*.test.js`、`game-lifecycle.test.js`、`ruleset-version.test.js`。
-- **角色专属机制**：`engine-content-gargoyle-gravedigger.test.js`、`roles-*.test.js`、`witch-*.test.js`、`sheriff-*.test.js`。
-- **伤害与死亡结算**：`damage-*.test.js`、`death-*.test.js`、`save-replay.test.js`。
-- **确定性随机与复现**：`rng.test.js`、`seed-repro.test.js`。
+不存放生产代码；不放运行数据（`saves/`、`profiles/` 在仓库根且被 gitignore 锚定）。
 
-### 2.2 AI 智能体与决策测试 (AI Reasoning & Decisions)
-- **提示词组装与防注入**：`spotlight.test.js`、`prompts.test.js`、`persona-*.test.js`。
-- **上下文裁剪与预算控制**：`context-budget.test.js`、`decision-budget.test.js`、`effort-replay.test.js`。
-- **决策日志与游标恢复**：`journal.test.js`、`journal-replay.test.js`、`scheduler.test.js`。
-- **流式思考与内心独白**：`live-text.test.js`、`stream.test.js`、`reasoning-*.test.js`。
+## 直接子节点与文件
 
-### 2.3 HTTP API 与协议测试 (HTTP API & Network)
-- **路由分发与 REST 接口**：`api.test.js`、`api-*.test.js`、`http-*.test.js`。
-- **实时事件推送 (SSE)**：`sse.test.js`、`sse-reconnect.test.js`。
-- **挂起任务与中断闸门**：`pending-id.test.js`、`r01-pendingid.test.js`、`interrupts.test.js`。
+| 节点 | 职责 |
+|---|---|
+| `backend/` | 后端测试：api／ai／engine／data／contracts |
+| `frontend/` | 前端测试（内部结构由前端 PLN 整理） |
+| `tooling/` | 工具链测试：离线质量评测等 |
+| `helpers/` | 跨前后端复用的测试夹具（不注册用例） |
 
-### 2.4 用户档案与批处理测试 (Profiles & Batch Jobs)
-- **档案管理与导入导出**：`profiles-*.test.js`、`profile-*.test.js`。
-- **局后复盘与教练系统**：`coach.test.js`、`coach-locale.test.js`、`review-*.test.js`。
-- **批量翻译管道**：`translations-*.test.js`、`translations-batch.test.js`。
+## 数据归属、错误与生命周期
 
-### 2.5 国际化与前端显示合约 (i18n & Display Contracts)
-- **中英双语展示一致性**：`i18n.test.js`、`locale-*.test.js`、`game-locale-display.test.js`。
-- **前端状态机与无头契约**：`web-*.test.js`、`mobile-*.test.js`、`card-*.test.js`。
+`node --test`（不带路径）会加载 `test/` 下**每一个** `.js` —— 2026-10-08 探针实测。因此非用例文件必须在 `scripts/checks/backend/test-discovery.js` 的 `HELPERS` 里登记理由，否则发现契约判红。
 
----
+## 对应测试与运行命令
 
-## 3. 测试执行指南 (Execution Guide)
+- `npm test`（=`node --test`）；`npm run coverage`；`node scripts/checks/backend/test-discovery.js`
+- 全量：`npm run gate`（含 `npm run coverage`）
 
-### 3.1 运行全部测试
-```bash
-npm test
-```
+## 新文件放在哪里
 
-### 3.2 运行特定单文件或子模块测试
-```bash
-node --test test/engine.test.js
-node --test test/api.test.js
-node --test test/coach.test.js
-```
+按上表职责放进对应子节点；新节点必须补本文件。非用例文件（夹具）必须在
+`scripts/checks/backend/test-discovery.js` 的 `HELPERS` 里登记理由。
 
-### 3.3 运行覆盖率检查
-```bash
-npm run coverage
-```
-门禁硬性要求：
-- 全项目行覆盖率（Line） $\ge 92\%$
-- 全项目分支覆盖率（Branch） $\ge 84\%$
-- 全项目函数覆盖率（Function） $\ge 86\%$
-- `src/api.js` 单文件行覆盖率 $\ge 85\%$、分支覆盖率 $\ge 75\%$
+## 已知债务与维护责任
+
+- 本节点是 BE-B3（STEP-013）测试树重组的产物：文件为**等价移动**，用例判定口径未改。
+- `test/backend/{api,ai,engine,data,contracts}` 与 `test/frontend/` 仍是**叶目录超 8 个直接文件**的存量：
+  平铺只是下移了一层。PLN §4 的目标树到此为止，更深细分需要后续裁决（`test/frontend` 由前端 PLN 整理）；
+  该存量登记在 `scripts/checks/baseline/structure-baseline.json`（**基线 ≠ 合规**）。
+
+## 相关
+
+- [上级节点](README.md)
+- [后端计划 PLN v1.1 §4 目标结构](./docs/work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)
