@@ -36,13 +36,21 @@ const HISTORY_PAGE_MAX = 200;
 /** 应用数据主目录 */
 const APP_DATA_DIR = process.env.WW_DATA_DIR || process.env.DATADIR;
 
-/** 存档存储目录 */
+/**
+ * 存档存储目录。
+ *
+ * 上溯层数必须与**本文件当前位置**一致：本文件在 `src/api/` 下，到仓库根是 2 层。
+ * 它曾是 `src/api/common/constants.js`（3 层），STEP-011 搬到 `src/api/` 时这一处
+ * `__dirname` 路径没有跟着改，于是默认存档目录指到了仓库的**父目录**，
+ * 而这里的失败会被上层"目录不存在就跳过"吞掉 —— 只有跑到真实功能（e2e 的 roleArt）才暴露。
+ * 搬家后请用"解析后目标必须存在"的扫描复核（见 B6 STEP-019 证据 §回归）。
+ */
 const SAVE_DIR = APP_DATA_DIR
   ? path.join(APP_DATA_DIR, 'saves')
-  : path.join(__dirname, '..', '..', '..', 'saves');
+  : path.join(__dirname, '..', '..', 'saves');
 
-/** 角色卡片原画素材目录 */
-const ROLE_ASSETS_DIR = path.join(__dirname, '..', '..', '..', 'web', 'assets', 'roles');
+/** 角色卡片原画素材目录（上溯层数同上：本文件在 `src/api/` 下，2 层到仓库根） */
+const ROLE_ASSETS_DIR = path.join(__dirname, '..', '..', 'web', 'assets', 'roles');
 
 /**
  * 扫描已存在的角色卡图片（.png/.webp/.svg），png 优先级最高
