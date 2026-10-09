@@ -123,7 +123,7 @@ test('real setup page wiring starts one persistent wizard before submission and 
 });
 
 test('both actual rule editors retain numeric enum types after JSON metadata transport', () => {
-  const { DEFAULT_RULES, RULE_META, mergeRules } = require('../../src/engine/rules');
+  const { DEFAULT_RULES, RULE_META, mergeRules } = require('../../src/engine/rules/rules');
   const meta = JSON.parse(JSON.stringify({ defaultRules: DEFAULT_RULES, ruleMeta: RULE_META.filter(m => m.key === 'sheriffVoteWeight') }));
   for (const [file, fn] of [['web/m/m.js', 'renderRulesList'], ['web/app.js', 'renderRulesEditor']]) {
     const text = fs.readFileSync(require('node:path').join(__dirname, '..', '..', '.', file), 'utf8');

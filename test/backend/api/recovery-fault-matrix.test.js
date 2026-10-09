@@ -22,11 +22,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { Agent } = require('../../../src/ai/agent/agent');
 const { DecisionJournal } = require('../../../src/ai/context/journal');
 const { RequestLedgerStore } = require('../../../src/ai/accounting/request-ledger');
-const { _internals } = require('../../../src/engine/flow');
+const { _internals } = require('../../../src/engine/phases/flow');
 const llm = require('../../../src/ai/gateway/llm/llm');
 const Session = require('../../../web/shared/session-model');
 const Sync = require('../../../web/shared/view-sync');

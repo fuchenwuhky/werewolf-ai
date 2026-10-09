@@ -1,9 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { Agent } = require('../../../src/ai/agent/agent');
-const { _internals } = require('../../../src/engine/flow');
+const { _internals } = require('../../../src/engine/phases/flow');
 const { DEFAULT_CONFIG } = require('../../../src/platform/config/config');
 const llm = require('../../../src/ai/gateway/llm/llm');
 
@@ -180,7 +180,7 @@ test('恢复后死者纪要和怀疑度不丢，仍不日常整理，赛后复�
 });
 
 test('真实整局日切通知时每个被通知的座位都仍存活', async () => {
-  const {runGame}=require('../../../src/engine/flow');
+  const {runGame}=require('../../../src/engine/phases/flow');
   const {makeMockAgentFactory}=require('../../../scripts/mock-agent');
   const g=game({sheriff:false}), notified=[];
   const mock=makeMockAgentFactory(g.rnd,{});

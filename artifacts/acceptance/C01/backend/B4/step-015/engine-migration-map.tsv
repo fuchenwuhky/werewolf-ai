@@ -1,0 +1,31 @@
+# STEP-015 src/engine 迁移映射（旧路径 -> 新路径）
+
+src/engine/game.js	src/engine/game/game.js
+src/engine/game-init.js	src/engine/game/game-init.js
+src/engine/game-live.js	src/engine/game/game-live.js
+src/engine/game-memory.js	src/engine/game/game-memory.js
+src/engine/game-queries.js	src/engine/game/game-queries.js
+src/engine/game-serialization.js	src/engine/game/game-serialization.js
+src/engine/rng.js	src/engine/game/rng.js
+src/engine/flow.js	src/engine/phases/flow.js
+src/engine/flow-ask.js	src/engine/phases/flow-ask.js
+src/engine/flow-validate.js	src/engine/phases/flow-validate.js
+src/engine/flow-night.js	src/engine/phases/flow-night.js
+src/engine/flow-night-wolf.js	src/engine/phases/flow-night-wolf.js
+src/engine/flow-sheriff.js	src/engine/phases/flow-sheriff.js
+src/engine/flow-day.js	src/engine/phases/flow-day.js
+src/engine/flow-vote.js	src/engine/phases/flow-vote.js
+src/engine/flow-death.js	src/engine/resolution/flow-death.js
+src/engine/damage.js	src/engine/resolution/damage.js
+src/engine/claims.js	src/engine/resolution/claims.js
+src/engine/score.js	src/engine/resolution/score.js
+src/engine/review.js	src/engine/resolution/review.js
+src/engine/review-assessment.js	src/engine/resolution/review-assessment.js
+src/engine/roles.js	src/engine/rules/roles.js
+src/engine/boards.js	src/engine/rules/boards.js
+src/engine/rules.js	src/engine/rules/rules.js
+src/engine/ruleset.js	src/engine/rules/ruleset.js
+src/engine/visibility.js	src/engine/rules/visibility.js
+src/engine/render.js	src/engine/render/render.js
+src/engine/text.js	src/engine/render/text.js
+src/engine/output-language.js	src/engine/render/output-language.js

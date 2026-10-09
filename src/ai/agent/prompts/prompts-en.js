@@ -1,6 +1,6 @@
 /** English task contract. Source records can be bilingual; output and evidence rules cannot drift. */
 'use strict';
-const { ROLES } = require('../../../engine/roles');
+const { ROLES } = require('../../../engine/rules/roles');
 const { schemaFor } = require('./schemas');
 const evidence = require('../decision/decision-evidence');
 function inactivePayload(game, player, req) {

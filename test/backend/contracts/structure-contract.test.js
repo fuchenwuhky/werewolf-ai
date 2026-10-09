@@ -162,7 +162,7 @@ test('STEP-009 有效行计数：跳过空行与注释，保留代码行', () =>
 });
 
 test('STEP-009 require 解析：与 lint.js 同语义（搬家后仍能判领域）', () => {
-  assert.strictEqual(resolveRequire('src/engine/flow.js', '../ai/llm'), 'src/ai/llm');
+  assert.strictEqual(resolveRequire('src/engine/phases/flow.js', '../../ai/llm'), 'src/ai/llm');
   assert.strictEqual(resolveRequire('src/engine/phases/night/deep.js', '../../../ai/llm'), 'src/ai/llm');
   assert.strictEqual(resolveRequire('src/ai/x.js', 'node:fs'), null, '裸模块名不参与依赖图');
   assert.strictEqual(resolveRequire('src/ai/x.js', '../../../outside/y'), null, '越出仓库根不参与依赖图');

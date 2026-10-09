@@ -46,7 +46,7 @@
 | `web/shared/content-locale.js` | `src/ai/context-snapshot.js` | `src/ai/context/context-snapshot.js` | `整模块` |
 | `web/shared/content-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/ai/coach-en.js` | `src/ai/agent/persona/coach-en.js` | `整模块` |
-| `web/shared/game-locale.js` | `src/engine/render.js` | `src/engine/render.js` | `整模块` |
+| `web/shared/game-locale.js` | `src/engine/render.js` | `src/engine/render/render.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/private-displays.js` | `src/profiles/display/private-displays.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/private-history.js` | `src/profiles/display/private-history.js` | `整模块` |
 | `web/shared/game-locale.js` | `src/profiles/public-history.js` | `src/profiles/display/public-history.js` | `整模块` |
@@ -58,11 +58,11 @@
 | `web/shared/locale-state.js` | `src/api/routes/profile-stats-routes.js` | `src/api/domains/profiles/profile-stats-routes.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/routes/profile-transfer-routes.js` | `src/api/domains/profiles/profile-transfer-routes.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/api/common/game-route-dispatcher.js` | `src/api/routing/game-route-dispatcher.js` | `normalizeLocale` |
-| `web/shared/locale-state.js` | `src/engine/game-init.js` | `src/engine/game-init.js` | `normalizeLocale` |
+| `web/shared/locale-state.js` | `src/engine/game-init.js` | `src/engine/game/game-init.js` | `normalizeLocale` |
 | `web/shared/locale-state.js` | `src/profiles/store.js` | `src/profiles/catalog/store.js` | `normalizePrefs／DEFAULT_PREFS` |
 | `web/shared/locale-state.js` | `src/profiles/transfer.js` | `src/profiles/transfer/transfer.js` | `normalizeLocale` |
 | `web/shared/stats-bucket.js` | `src/api/routes/profile-stats-routes.js` | `src/api/domains/profiles/profile-stats-routes.js` | `bucketOf／isTerminated` |
-| `web/shared/stats-bucket.js` | `src/engine/game-serialization.js` | `src/engine/game-serialization.js` | `isTerminated` |
+| `web/shared/stats-bucket.js` | `src/engine/game-serialization.js` | `src/engine/game/game-serialization.js` | `isTerminated` |
 
 > 该表**由机器核对**：`test/shared-module-handoff-contract.test.js` 逐行验证「交接路径的文件存在、
 > 该行的 require 目标确实等于该行的模块路径」，并核对表格行数等于全仓真实引用数——表一旦过期就判红，

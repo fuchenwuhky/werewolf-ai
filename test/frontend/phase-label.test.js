@@ -110,7 +110,7 @@ test('阶段表：两端取到的是同一个对象（同一引用，不是各�
 });
 
 /**
- * 服务端那一份：`src/engine/render.js` 的 `PHASE_LABEL`（AI 上下文与前端兜底渲染共用）。
+ * 服务端那一份：`src/engine/render/render.js` 的 `PHASE_LABEL`（AI 上下文与前端兜底渲染共用）。
  *
  * 为什么还要钉这一对：上面三条只关掉了"桌面 ↔ 手机"的单边漂移；浏览器↔服务端这一对
  * 仍然是敞开的 —— 服务端加一个阶段（或改一个名字）时，客户端会静默退化成
@@ -122,7 +122,7 @@ test('阶段表：两端取到的是同一个对象（同一引用，不是各�
  * 与浏览器那份展示文案同源，所以没有"只钉键不钉文案"的理由。
  */
 test('阶段表：服务端表（src/engine/render.js）与共享表的键集合、文案完全一致', () => {
-  const server = require('../../src/engine/render.js').PHASE_LABEL;
+  const server = require('../../src/engine/render/render.js').PHASE_LABEL;
   const client = browserEnv().WWPhaseLabel.PHASE_LABEL;
   assert.ok(server && typeof server === 'object',
     'src/engine/render.js 没有导出 PHASE_LABEL（导出被改名/删掉了？）');

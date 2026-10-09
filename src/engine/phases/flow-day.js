@@ -6,9 +6,9 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { emitSpeech, askValidated, fb, randomOf } = require('./flow-ask');
-const { settleDeath, processShots, checkEnd } = require('./flow-death');
+const { settleDeath, processShots, checkEnd } = require('../resolution/flow-death');
 
 /**
  * 从 anchor 下家开始沿指定方向环绕存活座位构建发言顺序

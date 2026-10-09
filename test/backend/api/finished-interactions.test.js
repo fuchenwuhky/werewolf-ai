@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { createRequestHandler } = require('../../../src/platform/request/handler');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 

@@ -17,8 +17,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { runGame, _internals } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { runGame, _internals } = require('../../../src/engine/phases/flow');
 
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 

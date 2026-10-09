@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Game } = require('../../../../engine/game');
+const { Game } = require('../../../../engine/game/game');
 const { canFanOut } = require('../../../../platform/config/config');
 
 /**

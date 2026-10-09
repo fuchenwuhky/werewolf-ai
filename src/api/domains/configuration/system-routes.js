@@ -5,8 +5,8 @@
 'use strict';
 
 const { isTrustedOrigin } = require('../../../platform/security/auth');
-const { ROLES, BOARDS } = require('../../../engine/roles');
-const { DEFAULT_RULES, RULE_META } = require('../../../engine/rules');
+const { ROLES, BOARDS } = require('../../../engine/rules/roles');
+const { DEFAULT_RULES, RULE_META } = require('../../../engine/rules/rules');
 const { ALL: NAME_POOL } = require('../../../ai/agent/persona/names');
 const { PERSONALITIES } = require('../../../ai/agent/persona/personalities');
 const { STRATEGY_TEMPLATES } = require('../../../ai/agent/persona/strategies');

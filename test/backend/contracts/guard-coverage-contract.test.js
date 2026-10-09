@@ -77,7 +77,7 @@ test('STEP-008 api-no-sync-write 覆盖整个 API 领域，而不是只盯门面
   assert.ok(scope('src/api/routes/stream-routes.js'), '实现模块必须在作用域内');
   assert.ok(scope('src/api/common/game-persistence.js'), 'common 实现必须在作用域内');
   assert.ok(scope('src\\api\\routes\\x.js'), 'Windows 反斜杠形态也必须在作用域内');
-  assert.ok(!scope('src/engine/flow.js'), '引擎不得被卷进 API 域');
+  assert.ok(!scope('src/engine/phases/flow.js'), '引擎不得被卷进 API 域');
   assert.ok(!scope('src/api-old/x.js'), '近邻前缀 src/api-old 不属于 API 域');
   const inDomain = listFiles().map(toRel).filter(isApiDomain);
   assert.ok(inDomain.length >= 30, `API 域文件数过少（${inDomain.length}）：作用域可能失效，检查会"空集通过"`);
@@ -147,7 +147,7 @@ test('STEP-008 负例夹具：依赖方向规则按解析后的路径判定，�
     'AI 反向依赖 API 必须被抓（含搬家后更深的相对路径）');
 
   // 解析器本身：相对深度变化不影响目标路径
-  assert.strictEqual(resolveRequireTarget('src/engine/flow.js', '../ai/llm'), 'src/ai/llm');
+  assert.strictEqual(resolveRequireTarget('src/engine/phases/flow.js', '../../ai/llm'), 'src/ai/llm');
   assert.strictEqual(resolveRequireTarget('src/engine/phases/night/deep.js', '../../../ai/llm'), 'src/ai/llm');
   assert.strictEqual(resolveRequireTarget('src/ai/gateway/x.js', '../../api/routes/y'), 'src/api/routes/y');
   assert.strictEqual(resolveRequireTarget('src/ai/gateway/attempt/deep.js', '../../../api/routes/y'), 'src/api/routes/y');

@@ -2,7 +2,7 @@
 'use strict';
 const catalog = require('../content/rules/catalog.json');
 const sources = require('../content/rules/sources.json');
-const { ROLES, BOARDS } = require('../src/engine/roles');
+const { ROLES, BOARDS } = require('../src/engine/rules/roles');
 
 const ROLE_STATUS = new Set(['catalogued', 'implemented_partial', 'additional_identity', 'announced', 'event_variant', 'preview_only']);
 const BOARD_STATUS = new Set(['verified_composition', 'pending_composition']);

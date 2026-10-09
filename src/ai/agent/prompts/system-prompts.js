@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const { ROLES } = require('../../../engine/roles');
-const { describeRules } = require('../../../engine/rules');
+const { ROLES } = require('../../../engine/rules/roles');
+const { describeRules } = require('../../../engine/rules/rules');
 const { strategyBlockFor } = require('../persona/strategies');
 const { spotlightLessons, nonceFor } = require('../persona/spotlight');
 const EnglishSystem = require('./system-en');

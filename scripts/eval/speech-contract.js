@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Hand-labelled explicit assertions. Offline guard regression, NOT a model-quality score. */
 'use strict';
-const { Game } = require('../../src/engine/game');
+const { Game } = require('../../src/engine/game/game');
 const E = require('../../src/ai/agent/decision/decision-evidence');
 const Speech = require('../../src/ai/agent/speech-guard');
 const log = { debug() {}, info() {}, warn() {}, error() {} };

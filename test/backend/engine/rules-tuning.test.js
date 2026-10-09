@@ -9,7 +9,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { _internals } = require('../../../src/engine/flow');
+const { _internals } = require('../../../src/engine/phases/flow');
 
 const { tallyWolfKill, advanceStaleDays, STALE_DAYS } = _internals;
 
@@ -85,7 +85,7 @@ test('平局：引擎接受 winner=draw，并通过 winReason 传出去', () => 
 });
 
 test('平局：game_over 文案渲染为"平局"，不再显示成狼人/好人获胜', () => {
-  const { renderEvent } = require('../../../src/engine/render');
+  const { renderEvent } = require('../../../src/engine/render/render');
   const line = renderEvent({ players: [] }, { type: 'game_over', data: { winner: 'draw', reason: '连续 3 天无人出局，判定平局（僵局护栏）。' } });
   assert.match(line, /平局/, `实际渲染：${line}`);
   assert.ok(!/狼人阵营获胜|好人阵营获胜/.test(line), `平局不该渲染成某方获胜：${line}`);
@@ -94,8 +94,8 @@ test('平局：game_over 文案渲染为"平局"，不再显示成狼人/好人�
 test('对局层僵局护栏（整局级）：全场无人出局时判平局，而不是无限打下去', async () => {
   // 为什么需要这条：纯函数测试测不到"接线"——在主循环哪个位置比较存活人数、结算分支有没有真的 break。
   // 护栏失效的表现形式恰好是"对局卡死"，所以必须有一条真正跑完 runGame 的测试守住它。
-  const { Game } = require('../../../src/engine/game');
-  const { runGame } = require('../../../src/engine/flow');
+  const { Game } = require('../../../src/engine/game/game');
+  const { runGame } = require('../../../src/engine/phases/flow');
   const silent = { debug() {}, info() {}, warn() {}, error() {} };
   global.fetch = async (url) => { throw new Error(`测试禁止真实网络请求：${url}`); };
 

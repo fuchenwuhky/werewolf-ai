@@ -10,7 +10,7 @@ const PrivateDisplays = require('../../../../profiles/display/private-displays')
 const ReviewDisplays = require('../../../../reviews/display-copy');
 const { extractLiveText } = require('../../../../ai/gateway/transport/stream');
 const { scheduler } = require('../../../../ai/scheduling/scheduler');
-const { computeScores } = require('../../../../engine/score');
+const { computeScores } = require('../../../../engine/resolution/score');
 const { projectReview } = require('../../../../reviews/display');
 
 /**

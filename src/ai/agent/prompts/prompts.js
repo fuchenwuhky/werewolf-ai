@@ -4,7 +4,7 @@
  * 动态信息（新事件、当前任务）只出现在追加的最后一条 user 消息里。
  */
 'use strict';
-const { ROLES } = require('../../../engine/roles');
+const { ROLES } = require('../../../engine/rules/roles');
 const { badgeHoldFor, badgePassFor } = require('../persona/strategies');
 const English = require('./prompts-en');
 const evidence = require('../decision/decision-evidence');

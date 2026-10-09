@@ -11,14 +11,14 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { ROLES } = require('../../../src/engine/roles');
-const { DEFAULT_RULES } = require('../../../src/engine/rules');
-const { _internals } = require('../../../src/engine/flow');
-const { validatePayload } = require('../../../src/engine/flow');
+const { ROLES } = require('../../../src/engine/rules/roles');
+const { DEFAULT_RULES } = require('../../../src/engine/rules/rules');
+const { _internals } = require('../../../src/engine/phases/flow');
+const { validatePayload } = require('../../../src/engine/phases/flow');
 const {
   DAMAGE_RULES, prioOf, triggersCharm, isNightDamage, collectNightDamage, applyDreamEffects, dedupeDamage, resolveNightDamage,
-} = require('../../../src/engine/damage');
-const { Game } = require('../../../src/engine/game');
+} = require('../../../src/engine/resolution/damage');
+const { Game } = require('../../../src/engine/game/game');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const NIGHT_STEPS = _internals.NIGHT_STEPS;
@@ -84,7 +84,7 @@ test('能力注册表：旧版不接刀时隐狼不算行动者，新版只剩�
 // ---------- 任务校验器注册表 ----------
 
 test('任务注册表：flow.js 里发起的每个 task 都必须登记校验器（否则玩家输入会被判"未知任务"）', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'engine', 'flow.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'engine', 'phases', 'flow.js'), 'utf8');
   const tasks = new Set();
   for (const m of src.matchAll(/task:\s*'([a-z_]+)'/g)) tasks.add(m[1]);
   assert.ok(tasks.size >= 15, `flow.js 里应至少出现 15 种 task，实际 ${tasks.size}`);
@@ -115,7 +115,8 @@ test('任务注册表：共用语义必须真的共用同一个校验器（避�
 
 test('伤害规则表：代码里出现的每个死因都必须登记（新增伤害源不能悄悄绕过规则表）', () => {
   // 结算发生在 flow.js，规则与采集在 damage.js —— 两处都要扫
-  const files = ['flow.js', 'damage.js'].map((f) => path.join(__dirname, '..', '..', '..', 'src', 'engine', f));
+  const files = [['phases', 'flow.js'], ['resolution', 'damage.js']]
+    .map(([dir, f]) => path.join(__dirname, '..', '..', '..', 'src', 'engine', dir, f));
   const causes = new Set();
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8');

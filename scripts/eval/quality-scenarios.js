@@ -17,7 +17,7 @@
  * 严格区分：允许的战术欺骗（狼人假跳/假查验、好人挡刀） vs 引擎事实/时序错误（时序矛盾、泄密、逆向因果）。
  */
 'use strict';
-const { Game } = require('../../src/engine/game');
+const { Game } = require('../../src/engine/game/game');
 const evidence = require('../../src/ai/agent/decision/decision-evidence');
 
 const silentLog = { debug() {}, info() {}, warn() {}, error() {} };

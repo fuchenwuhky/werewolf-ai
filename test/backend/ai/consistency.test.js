@@ -10,11 +10,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { BOARDS } = require('../../../src/engine/roles');
-const { runGame } = require('../../../src/engine/flow');
-const { makeRng } = require('../../../src/engine/rng');
-const { reviewFacts } = require('../../../src/engine/review');
+const { Game } = require('../../../src/engine/game/game');
+const { BOARDS } = require('../../../src/engine/rules/roles');
+const { runGame } = require('../../../src/engine/phases/flow');
+const { makeRng } = require('../../../src/engine/game/rng');
+const { reviewFacts } = require('../../../src/engine/resolution/review');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { consistencyFacts } = require('../../../src/ai/agent/reflection/consistency');
 const { factsBlock, ruleReview, buildCoachPrompt } = require('../../../src/ai/agent/persona/coach');

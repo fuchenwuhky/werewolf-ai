@@ -10,8 +10,8 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
-const { describeRules } = require('./rules');
+const { ROLES } = require('../rules/roles');
+const { describeRules } = require('../rules/rules');
 
 /**
  * 将 Game 实例序列化为可落盘与网络传输的数据对象
@@ -164,7 +164,7 @@ function deserializeGame(GameClass, data, opts = {}) {
   g.paused = data.paused || null;
   g.winner = data.winner != null ? data.winner : null;
   g.winReason = data.winReason || null;
-  g.terminated = require('../../web/shared/stats-bucket').isTerminated(data);
+  g.terminated = require('../../../web/shared/stats-bucket').isTerminated(data);
   g.terminationReason = data.terminationReason || (g.terminated ? 'legacy' : null);
   g.pendingDeaths = data.pendingDeaths || [];
   g.lastNightDeaths = data.lastNightDeaths || [];

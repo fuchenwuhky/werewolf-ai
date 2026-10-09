@@ -22,7 +22,7 @@ const path = require('path');
 const events = require('events');
 
 const { Api } = require('../../../src/api');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { makeDataDir, savesOf, terminateAfter } = require('../../helpers/helpers-tmpdir');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {}, query() { return []; } };

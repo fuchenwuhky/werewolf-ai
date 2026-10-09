@@ -219,7 +219,7 @@ test('roleAttr：把角色 id 与阵营带到外层 div 上，且只放行安全
 });
 
 test('徽记按阵营换：狼爪 / 神星 / 民麦 / 第三方心，且阵营表与 roles.js 一致', () => {
-  const roles = require('../../src/engine/roles.js');
+  const roles = require('../../src/engine/rules/roles.js');
   const table = roles.ROLES || roles;
   const list = Object.values(table);
   const ids = list.map((r) => r.id).filter(Boolean);
@@ -263,7 +263,7 @@ test('徽记按阵营换：狼爪 / 神星 / 民麦 / 第三方心，且阵营�
 test('阵营配色表：狼=血腥红 / 神=神圣金 / 民=绿 / 第三方=紫，且染色层用 color 混合', () => {
   const css = read('style.css');
   // 引擎里的角色清单：从源码里读，避免测试自己维护一份会漂移的名单
-  const roles = require(path.join(__dirname, '..', '..', 'src', 'engine', 'roles.js')).ROLES;
+  const roles = require(path.join(__dirname, '..', '..', 'src', 'engine', 'rules', 'roles.js')).ROLES;
   const ids = Object.keys(roles);
   assert.ok(ids.length >= 15, `角色数异常（${ids.length}）`);
   // 配色按**阵营**给（一条规则管一个阵营），角色只负责自己的强调色

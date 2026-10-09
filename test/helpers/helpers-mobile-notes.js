@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const Model = require('../../web/shared/annotations-model');
 const Content = require('../../web/shared/content-locale');
 const GameLocale = require('../../web/shared/game-locale');
-const { ROLES } = require('../../src/engine/roles');
+const { ROLES } = require('../../src/engine/rules/roles');
 const source = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'm', 'm.js'), 'utf8');
 const impl = name => new RegExp(`(?:async )?function ${name}\\([^\\n]*\\) \\{[^\\n]*}\\r?\\n`).exec(source)?.[0]
   || new RegExp(`(?:async )?function ${name}\\([^\\n]*\\) \\{[\\s\\S]*?\\n}\\n`).exec(source)?.[0]

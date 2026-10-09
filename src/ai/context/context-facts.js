@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const { renderEvent } = require('../../engine/render');
+const { renderEvent } = require('../../engine/render/render');
 const { spotlightEvent } = require('../agent/persona/spotlight');
 
 const NOISE_TYPES = new Set(['await_input', 'ai_thinking', 'llm_error', 'ai_reasoning', 'vote_progress', 'ai_status']);
@@ -21,10 +21,10 @@ const NOISE_TYPES = new Set(['await_input', 'ai_thinking', 'llm_error', 'ai_reas
 function roleName(rid, locale) {
   if (locale && String(locale).startsWith('en')) {
     const Content = require('../../../web/shared/content-locale');
-    const { ROLES } = require('../../engine/roles');
+    const { ROLES } = require('../../engine/rules/roles');
     return Content.roleName(rid, ROLES[rid], 'en-US');
   }
-  const { ROLES } = require('../../engine/roles');
+  const { ROLES } = require('../../engine/rules/roles');
   return (ROLES[rid] && ROLES[rid].name) || rid;
 }
 

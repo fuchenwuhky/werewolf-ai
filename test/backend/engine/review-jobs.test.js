@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), http = require('node:http');
 const { ReviewJobStore, sourceHash, reviewCopy } = require('../../../src/reviews/jobs');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { createRequestHandler } = require('../../../src/platform/request/handler');
 const llm = require('../../../src/ai/gateway/llm/llm');
 const silent = { debug() {}, info() {}, warn() {}, error() {} };

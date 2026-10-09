@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { Game } = require('../../../../engine/game');
+const { Game } = require('../../../../engine/game/game');
 const { makeGameLogger } = require('../../../../platform/observability/log');
 const { makeAgentFactory } = require('../../../../ai/agent/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');

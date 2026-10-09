@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { triggersCharm } = require('./damage');
-const { emitSpeech, askValidated, fb } = require('./flow-ask');
+const { emitSpeech, askValidated, fb } = require('../phases/flow-ask');
 
 /** 僵局护栏阈值：连续这么多天（昼+夜）无人出局即判定平局结算 */
 const STALE_DAYS = 3;

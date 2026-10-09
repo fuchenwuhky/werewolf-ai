@@ -6,10 +6,10 @@
  */
 'use strict';
 
-const { ForceEnded, GamePaused } = require('../platform/errors/errors');
-const decisionHistory = require('../decision-history');
-const { requestScope } = require('../platform/request/scope');
-const { claimScan, mergeClaims } = require('./claims');
+const { ForceEnded, GamePaused } = require('../../platform/errors/errors');
+const decisionHistory = require('../../decision-history');
+const { requestScope } = require('../../platform/request/scope');
+const { claimScan, mergeClaims } = require('../resolution/claims');
 const { validatePayload, DECISION_TOTAL_MS, PUBLIC_AI_TASKS } = require('./flow-validate');
 
 /**

@@ -34,7 +34,7 @@ const path = require('node:path');
 const http = require('node:http');
 
 const { makeDataDir, makeApiIn, savesOf, terminateAfter } = require('../../helpers/helpers-tmpdir');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 

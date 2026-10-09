@@ -18,8 +18,8 @@
  * 纯函数、确定性、无 IO、不修改 game：复盘工具最怕"每次跑出来不一样"。
  */
 'use strict';
-const { ROLES } = require('../../../engine/roles');
-const { renderClaim } = require('../../../engine/claims');
+const { ROLES } = require('../../../engine/rules/roles');
+const { renderClaim } = require('../../../engine/resolution/claims');
 
 /** 神职 kind：好人假跳只有这几个才算矛盾（自称村民/other 都不是"假跳神职"） */
 const GOD_KINDS = new Set(['seer', 'witch', 'guard', 'hunter']);

@@ -9,7 +9,7 @@ const { schemaFor } = require('../../../src/ai/agent/prompts/schemas');
 const context = require('../../../src/ai/context/context');
 const requestWindow = require('../../../src/ai/scheduling/budgets/request-budget');
 const { buildSystemPrompt, taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
-const { _internals, validatePayload } = require('../../../src/engine/flow');
+const { _internals, validatePayload } = require('../../../src/engine/phases/flow');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const first = locale => fixtures.cases().find(f => f.name === `campaign-position2/${locale || 'zh-CN'}`);
 const output = (evidenceIds = [], intent = 'question') => ({ text: 'Seat 3, explain your claim. I have not verified your role.', intent, evidenceIds });

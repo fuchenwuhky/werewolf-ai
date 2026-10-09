@@ -31,7 +31,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { makeDataDir, makeApiIn, savesOf, terminateApi } = require('../../helpers/helpers-tmpdir');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 
 const silentLogger = {
   debug() {}, info() {}, warn() {}, error() {},

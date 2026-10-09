@@ -10,8 +10,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../src/engine/game');
-const { runGame, validatePayload, _internals } = require('../../src/engine/flow');
+const { Game } = require('../../src/engine/game/game');
+const { runGame, validatePayload, _internals } = require('../../src/engine/phases/flow');
 const { askValidated } = _internals;
 const { makeMockAgentFactory } = require('../../scripts/mock-agent');
 const { schemaFor } = require('../../src/ai/agent/prompts/schemas');

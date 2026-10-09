@@ -1,8 +1,8 @@
 'use strict';
 // Read-only projection. An old rule review can be reformatted from its saved facts, never replayed or overwritten.
-const { Game } = require('../engine/game');
-const { ROLES } = require('../engine/roles');
-const { reviewFacts } = require('../engine/review');
+const { Game } = require('../engine/game/game');
+const { ROLES } = require('../engine/rules/roles');
+const { reviewFacts } = require('../engine/resolution/review');
 const { ruleDisplayTexts } = require('../ai/agent/persona/coach');
 const validText = value => typeof value === 'string' && value.length <= 32000;
 function snapshot(source, events) {

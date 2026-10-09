@@ -91,7 +91,7 @@ test('归属与路径安全：非法 profileId/gameId 拒绝拼接', (t) => {
 
 test('AI 不可见（静态审计）：标注实现不得被引擎/AI 模块引用', () => {
   const root = path.join(__dirname, '..', '..', '..', '.');
-  for (const f of ['src/engine/game.js', 'src/engine/flow.js', 'src/ai/agent/agent.js', 'src/ai/agent/prompts/prompts.js']) {
+  for (const f of ['src/engine/game/game.js', 'src/engine/phases/flow.js', 'src/ai/agent/agent.js', 'src/ai/agent/prompts/prompts.js']) {
     const src = fs.readFileSync(path.join(root, f), 'utf8');
     assert.ok(!src.includes('annotations'), `${f} 不得引用私人标注模块`);
     assert.ok(!src.includes('AnnotationStore'), `${f} 不得引用标注存储`);

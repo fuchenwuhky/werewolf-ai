@@ -5,7 +5,7 @@
  * 维度：胜负 / 存活 / 发言参与 / 放逐投票准确率 / 技能价值。
  */
 'use strict';
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 
 /**
  * 初始化所有玩家的初始得分记录行

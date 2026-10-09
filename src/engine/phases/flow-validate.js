@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { outputError } = require('./output-language');
+const { outputError } = require('../render/output-language');
 
 /** 发言正文上限（字）。超长截断并留痕 */
 const SPEECH_MAX_CHARS = 600;

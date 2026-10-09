@@ -9,7 +9,7 @@
  *   ② 几何：52/62/112/113/132/210/230/320px 的固定尺寸与 2:3 比例（误差 ≤1 CSS px），
  *      以及 **112 及以下走 R2 小框、113 以上走大卡材质** 的切换阈值。
  *   ③ 主题与名称：15 个角色 → wolf/oracle/village/fate；未知/非法 id → neutral；
- *      `revealed` 非 true → 一律 neutral；名称表与 `src/engine/roles.js` 逐条一致（防漂移）。
+ *      `revealed` 非 true → 一律 neutral；名称表与 `src/engine/rules/roles.js` 逐条一致（防漂移）。
  *   ④ 隐藏身份与降级链：**同一个未知视图对不同的秘密角色，必须产出完全相同的 DOM/URL/ARIA**
  *      （只归一化无语义的自增 clipPath id，theme/role/src 字段一律**照原样参与比较**）；
  *      并且小卡路径上**根本不存在** 1.94MiB 的金属 PNG 节点（不是"存在但被 CSS 藏起来"）。
@@ -32,7 +32,7 @@ const WEB = path.join(ROOT, 'web');
 const read = (p) => fs.readFileSync(path.join(WEB, p), 'utf8');
 
 const manifest = require('../../scripts/card-skin-manifest.js');
-const { ROLES } = require('../../src/engine/roles.js');
+const { ROLES } = require('../../src/engine/rules/roles.js');
 
 // ---------------------------------------------------------------- 极简 DOM shim
 

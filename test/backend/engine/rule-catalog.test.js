@@ -6,7 +6,7 @@ const path = require('node:path');
 const { validateCatalog } = require('../../../scripts/check-rule-catalog');
 const catalog = require('../../../content/rules/catalog.json');
 const sources = require('../../../content/rules/sources.json');
-const { BOARDS, ROLES } = require('../../../src/engine/roles');
+const { BOARDS, ROLES } = require('../../../src/engine/rules/roles');
 const Rulebook = require('../../../web/rulebook');
 const clone = data => JSON.parse(JSON.stringify(data));
 

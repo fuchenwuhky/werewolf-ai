@@ -11,9 +11,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { runGame } = require('../../../src/engine/flow');
-const { renderEvent } = require('../../../src/engine/render');
+const { Game } = require('../../../src/engine/game/game');
+const { runGame } = require('../../../src/engine/phases/flow');
+const { renderEvent } = require('../../../src/engine/render/render');
 const { makeMockAgentFactory, auditIsolation } = require('../../../scripts/mock-agent');
 const { NOISE_TYPES } = require('../../../src/ai/context/context');
 const { CHATTER_TYPES, collectFeatures } = require('../../../src/ai/scheduling/budgets/effort');

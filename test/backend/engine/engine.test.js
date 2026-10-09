@@ -4,10 +4,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { ROLES, BOARDS, validateBoard } = require('../../../src/engine/roles');
-const { mergeRules, describeRules } = require('../../../src/engine/rules');
-const { runGame, validatePayload, secretVote, buildSpeechOrder, checkWinWithPending, _internals } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { ROLES, BOARDS, validateBoard } = require('../../../src/engine/rules/roles');
+const { mergeRules, describeRules } = require('../../../src/engine/rules/rules');
+const { runGame, validatePayload, secretVote, buildSpeechOrder, checkWinWithPending, _internals } = require('../../../src/engine/phases/flow');
 const { extractJson } = require('../../../src/ai/agent/agent');
 const { buildSystemPrompt, buildCommonPrompt, buildPersonalPrompt, taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
 const { DEFAULT_CONFIG, migrateConfig, createConfig } = require('../../../src/platform/config/config');
@@ -699,7 +699,7 @@ test('validatePayload：explode_check', () => {
 });
 
 test('随时自爆：consumeExplodeRequest 生效与拒绝', async () => {
-  const { _internals } = require('../../../src/engine/flow');
+  const { _internals } = require('../../../src/engine/phases/flow');
   const game = makeGame({ humanSeat: 1 });
   assignRoles(game, { 2: 'wolf', 3: 'villager' });
   game.day = 1;
@@ -718,7 +718,7 @@ test('随时自爆：consumeExplodeRequest 生效与拒绝', async () => {
 });
 
 test('随时自爆：speechPhase 中打断发言', async () => {
-  const { _internals } = require('../../../src/engine/flow');
+  const { _internals } = require('../../../src/engine/phases/flow');
   const game = makeGame({ humanSeat: null });
   assignRoles(game, { 2: 'wolf' });
   game.day = 1;
@@ -815,7 +815,7 @@ test('validatePayload：duel_check', () => {
 });
 
 test('骑士决斗：决中狼入夜 / 决错好人自殉白天继续', async () => {
-  const { _internals } = require('../../../src/engine/flow');
+  const { _internals } = require('../../../src/engine/phases/flow');
   const game = makeGame({ humanSeat: null });
   assignRoles(game, { 2: 'knight', 3: 'wolf', 4: 'villager' });
   game.day = 1;
@@ -835,7 +835,7 @@ test('骑士决斗：决中狼入夜 / 决错好人自殉白天继续', async ()
 });
 
 test('随时决斗：consumeDuelRequest 校验身份', async () => {
-  const { _internals } = require('../../../src/engine/flow');
+  const { _internals } = require('../../../src/engine/phases/flow');
   const game = makeGame({ humanSeat: null });
   assignRoles(game, { 2: 'knight', 3: 'villager', 4: 'wolf' });
   game.day = 1;
@@ -852,7 +852,7 @@ test('随时决斗：consumeDuelRequest 校验身份', async () => {
 });
 
 test('daySkillCheck：无白天技能角色时静默通过', async () => {
-  const { _internals } = require('../../../src/engine/flow');
+  const { _internals } = require('../../../src/engine/phases/flow');
   const game = makeGame({ humanSeat: null });
   assignRoles(game, { 2: 'knight' });
   game.day = 1;
@@ -1307,7 +1307,7 @@ test('女巫自救 noFirstNight：首夜不可自救，之后可自救', async (
 });
 
 test('暗牌局：死因不公开（渲染与 AI 上下文均无死因）', async () => {
-  const { renderEvent } = require('../../../src/engine/render');
+  const { renderEvent } = require('../../../src/engine/render/render');
   const ctx = require('../../../src/ai/context/context');
   const g = makeGame({ rules: { revealOnDeath: false } });
   assignRoles(g, { 1: 'wolf', 2: 'guard', 3: 'seer', 4: 'witch', 5: 'hunter', 6: 'villager' });
@@ -1615,7 +1615,7 @@ test('内心独白：reasoning 提取 + god 事件 + 绝不进 AI 上下文', as
 });
 
 test('MVP 评分：胜负/投票准确率/技能价值量化', () => {
-  const { computeScores } = require('../../../src/engine/score');
+  const { computeScores } = require('../../../src/engine/resolution/score');
   const g = makeGame({});
   assignRoles(g, { 1: 'wolf', 2: 'wolf', 3: 'seer', 4: 'villager', 5: 'witch', 6: 'hunter' });
   g.phase = 'over'; g.finished = true; g.winner = 'good'; g.winReason = '测试';

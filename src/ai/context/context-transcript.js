@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { renderEvent } = require('../../engine/render');
+const { renderEvent } = require('../../engine/render/render');
 const { spotlightEvent } = require('../agent/persona/spotlight');
 const { estimateTokens } = require('../accounting/tokens');
 const { NOISE_TYPES } = require('./context-facts');

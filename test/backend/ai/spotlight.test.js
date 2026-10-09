@@ -9,10 +9,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { runGame } = require('../../../src/engine/flow');
-const { BOARDS } = require('../../../src/engine/roles');
-const { makeRng } = require('../../../src/engine/rng');
+const { Game } = require('../../../src/engine/game/game');
+const { runGame } = require('../../../src/engine/phases/flow');
+const { BOARDS } = require('../../../src/engine/rules/roles');
+const { makeRng } = require('../../../src/engine/game/rng');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { buildSystemPrompt, buildCommonPrompt } = require('../../../src/ai/agent/prompts/prompts');
 const context = require('../../../src/ai/context/context');

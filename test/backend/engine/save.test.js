@@ -11,7 +11,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { Api } = require('../../../src/api');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {}, openGameLog() {}, closeGameLog() {} };
 // NEW-17：存档目录必须落在**本用例独占**的 dataDir 下，绝不能用仓库的 <repo>/saves ——

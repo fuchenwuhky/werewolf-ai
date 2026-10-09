@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { runGame } = require('../../../../engine/flow');
+const { runGame } = require('../../../../engine/phases/flow');
 const { loadSaveDocHelper, rebuildFromAnchorHelper } = require('./game-anchor');
 
 /**

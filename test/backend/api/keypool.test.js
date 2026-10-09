@@ -16,9 +16,9 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { LlmScheduler, PRIORITY } = require('../../../src/ai/scheduling/scheduler');
 const { parseApiKeys, resolveChannels, perKeyChannels, canFanOut, DEFAULT_CONFIG } = require('../../../src/platform/config/config');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
-const { _internals } = require('../../../src/engine/flow');
+const { _internals } = require('../../../src/engine/phases/flow');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

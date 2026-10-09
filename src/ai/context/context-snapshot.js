@@ -6,11 +6,11 @@
  */
 'use strict';
 
-const { renderEvent, PHASE_LABEL } = require('../../engine/render');
+const { renderEvent, PHASE_LABEL } = require('../../engine/render/render');
 const { spotlightEvent } = require('../agent/persona/spotlight');
 const { estimateTokens } = require('../accounting/tokens');
 const { MEMORY_HEADER } = require('./memory');
-const { renderClaim } = require('../../engine/claims');
+const { renderClaim } = require('../../engine/resolution/claims');
 const {
   NOISE_TYPES,
   roleName,

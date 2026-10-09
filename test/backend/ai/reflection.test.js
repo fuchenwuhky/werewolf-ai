@@ -11,7 +11,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { Agent } = require('../../../src/ai/agent/agent');
 const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 
@@ -231,7 +231,7 @@ test('验收：边界任务尚未跑完时，决策只等它、不重复发起�
 
 // ---------- 接线：flow 真的在日切边界通知了 ----------
 test('接线：flow 在进入新一天时通知已创建的 AI 整理上一天（不是只在单测里成立）', async () => {
-  const { runGame } = require('../../../src/engine/flow');
+  const { runGame } = require('../../../src/engine/phases/flow');
   const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
   const board = { wolf: 3, wolfking: 1, seer: 1, witch: 1, hunter: 1, guard: 1, villager: 4 };
   const players = Array.from({ length: 12 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));

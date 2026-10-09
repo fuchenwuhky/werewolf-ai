@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const memory=require('../../../src/ai/context/memory'),context=require('../../../src/ai/context/context');
-const {Game}=require('../../../src/engine/game'),{Agent}=require('../../../src/ai/agent/agent'),llm=require('../../../src/ai/gateway/llm/llm');
+const {Game}=require('../../../src/engine/game/game'),{Agent}=require('../../../src/ai/agent/agent'),llm=require('../../../src/ai/gateway/llm/llm');
 const {estimateTokens}=require('../../../src/ai/accounting/tokens');
 const silent={debug(){},info(){},warn(){},error(){}};
 function game(){

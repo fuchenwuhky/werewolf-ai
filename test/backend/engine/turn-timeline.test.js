@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
 const context = require('../../../src/ai/context/context');
 const { Agent } = require('../../../src/ai/agent/agent');

@@ -1,12 +1,12 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict');
 const http = require('node:http'), path = require('node:path');
-const { Game } = require('../../src/engine/game');
-const { BOARDS } = require('../../src/engine/roles');
-const { runGame } = require('../../src/engine/flow');
-const { reviewFacts } = require('../../src/engine/review');
+const { Game } = require('../../src/engine/game/game');
+const { BOARDS } = require('../../src/engine/rules/roles');
+const { runGame } = require('../../src/engine/phases/flow');
+const { reviewFacts } = require('../../src/engine/resolution/review');
 const { makeMockAgentFactory } = require('../../scripts/mock-agent');
-const { makeRng } = require('../../src/engine/rng');
+const { makeRng } = require('../../src/engine/game/rng');
 const Coach = require('../../src/ai/agent/persona/coach'), English = require('../../src/ai/agent/persona/coach-en');
 const Display = require('../../web/shared/game-locale');
 const llm = require('../../src/ai/gateway/llm/llm');

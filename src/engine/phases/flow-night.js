@@ -6,8 +6,8 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
-const { resolveNightDamage } = require('./damage');
+const { ROLES } = require('../rules/roles');
+const { resolveNightDamage } = require('../resolution/damage');
 const { askValidated, fb, sleep } = require('./flow-ask');
 const {
   wolfVis,

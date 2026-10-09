@@ -24,7 +24,7 @@
 const { instantiateScenarios, SCENARIO_DEFS } = require('./quality-scenarios');
 const evidence = require('../../src/ai/agent/decision/decision-evidence');
 const Speech = require('../../src/ai/agent/speech-guard');
-const { validatePayload } = require('../../src/engine/flow');
+const { validatePayload } = require('../../src/engine/phases/flow');
 
 // 空话/敷衍发言正则
 const PLATITUDE_PATTERNS = [

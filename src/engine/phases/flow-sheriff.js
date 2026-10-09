@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { emitSpeech, askValidated, fb } = require('./flow-ask');
 const { handleExplode } = require('./flow-day');
 const { secretVote } = require('./flow-vote');

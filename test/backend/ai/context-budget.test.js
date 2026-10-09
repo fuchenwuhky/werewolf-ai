@@ -13,7 +13,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const context = require('../../../src/ai/context/context');
 const { estimateTokens } = require('../../../src/ai/accounting/tokens');
 const { selectMemory, MEMORY_HEADER } = require('../../../src/ai/context/memory');

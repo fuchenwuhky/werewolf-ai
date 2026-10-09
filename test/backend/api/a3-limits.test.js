@@ -16,8 +16,8 @@ const assert = require('node:assert');
 const context = require('../../../src/ai/context/context');
 const llm = require('../../../src/ai/gateway/llm/llm');
 const { DEFAULT_CONFIG } = require('../../../src/platform/config/config');
-const { Game } = require('../../../src/engine/game');
-const { _internals } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { _internals } = require('../../../src/engine/phases/flow');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 
 global.fetch = async (url) => {

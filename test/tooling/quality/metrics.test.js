@@ -8,7 +8,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const metrics = require('../../../scripts/eval/metrics');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { runOneGame, seedFor, parseArgs, CONFIGS } = require('../../../scripts/eval/eval-harness');
@@ -229,7 +229,7 @@ test('harness 端到端：同种子两次运行指标必须完全一致（回归
   const run = async () => {
     const { game, audit } = await runOneGame({
       id: 'e2e-det', seed: 4242, board: 'adv12',
-      agentFactory: makeMockAgentFactory(require('../../../src/engine/rng').makeRng(4242), { explodeRate: 0.02 }),
+      agentFactory: makeMockAgentFactory(require('../../../src/engine/game/rng').makeRng(4242), { explodeRate: 0.02 }),
     });
     return { m: metrics.extractGameMetrics(game, { seed: 4242, board: 'adv12', config: 'base', audit }), audit };
   };
@@ -247,7 +247,7 @@ test('harness 端到端：同种子两次运行指标必须完全一致（回归
 test('harness 端到端：跑完整局后指标自洽（胜率/天数/事件/死因都不是空值）', async () => {
   const { game, audit } = await runOneGame({
     id: 'e2e-sane', seed: 777, board: 'adv12',
-    agentFactory: makeMockAgentFactory(require('../../../src/engine/rng').makeRng(777), { explodeRate: 0.02 }),
+    agentFactory: makeMockAgentFactory(require('../../../src/engine/game/rng').makeRng(777), { explodeRate: 0.02 }),
   });
   assert.ok(game.finished, '对局应正常结束');
   assert.ok(['good', 'wolf'].includes(game.winner));

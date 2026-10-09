@@ -1,6 +1,6 @@
 /** English stable system layer. Engine facts and shared content copies remain authoritative. */
 'use strict';
-const {ROLES}=require('../../../engine/roles');
+const {ROLES}=require('../../../engine/rules/roles');
 const Content=require('../../../../web/shared/content-locale');
 const Cast=require('../../../../web/ai-cast');
 const {PERSONALITIES}=require('../persona/personalities');

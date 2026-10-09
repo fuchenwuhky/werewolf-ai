@@ -32,10 +32,10 @@ test('no-runtime-deps：第三方依赖被拦截，Node 内建与相对路径放
 });
 
 test('engine-rng：Math.random() 被拦截，默认参数写法 = Math.random 放行', () => {
-  assert.deepStrictEqual(rules('const a = Math.random();', 'src/engine/flow.js'), ['engine-rng']);
-  assert.deepStrictEqual(rules('const a = arr[Math.floor(Math.random() * n)];', 'src/engine/game.js'), ['engine-rng']);
+  assert.deepStrictEqual(rules('const a = Math.random();', 'src/engine/phases/flow.js'), ['engine-rng']);
+  assert.deepStrictEqual(rules('const a = arr[Math.floor(Math.random() * n)];', 'src/engine/game/game.js'), ['engine-rng']);
   // 默认参数（无括号）是合法写法：调用方会传入 game.rnd
-  assert.deepStrictEqual(rules('function shuffle(arr, rnd = Math.random) { return arr; }', 'src/engine/game.js'), []);
+  assert.deepStrictEqual(rules('function shuffle(arr, rnd = Math.random) { return arr; }', 'src/engine/game/game.js'), []);
   // 引擎之外不受此规则约束（例如 AI 层重试抖动可以用随机）
   assert.deepStrictEqual(rules('const a = Math.random();', 'src/ai/gateway/llm/llm.js'), []);
 });
@@ -45,7 +45,7 @@ test('llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；�
   // 真正发 HTTP 的是 llm-attempt.js 与 probe.js（llm.js 自己并不发），所以旧断言
   // "llm.js 是唯一允许发 HTTP 的地方"既不符合事实、也会在搬家后失效。
   const fetchCall = 'async function f(){ const r = await fetch(url, o); return r; }';
-  assert.deepStrictEqual(rules(fetchCall, 'src/engine/flow.js'), ['llm-must-go-through-scheduler']);
+  assert.deepStrictEqual(rules(fetchCall, 'src/engine/phases/flow.js'), ['llm-must-go-through-scheduler']);
   assert.deepStrictEqual(rules(fetchCall, 'src/ai/agent/agent.js'), ['llm-must-go-through-scheduler']);
   assert.deepStrictEqual(rules(fetchCall, 'src/ai/gateway/llm/llm.js'), ['llm-must-go-through-scheduler'],
     'llm.js 不是物理出口（它只编排），因此这里发 fetch 必须被拦');
@@ -61,9 +61,9 @@ test('llm-must-go-through-scheduler：HTTP 只能在声明的物理出口发；�
     assert.deepStrictEqual(rules(allCall, owner), [], `${owner} 是声明的并发责任模块，不得被误报`);
   }
   // 引擎层允许扇出：每条分支最终都会经物理出口排进 scheduler —— 这正是多 Key 并行需要的写法
-  assert.deepStrictEqual(rules(allCall, 'src/engine/flow.js'), []);
+  assert.deepStrictEqual(rules(allCall, 'src/engine/phases/flow.js'), []);
   // 测试里的网络禁令（global.fetch = ...）不算违规
-  assert.deepStrictEqual(rules('global.fetch = async (u) => { throw new Error(u); };', 'src/engine/flow.js'), []);
+  assert.deepStrictEqual(rules('global.fetch = async (u) => { throw new Error(u); };', 'src/engine/phases/flow.js'), []);
 });
 
 test('api-no-sync-write：同步写被拦截——注释里出现同名词不应误报', () => {
@@ -97,7 +97,7 @@ test('no-console：豁免必须写明理由，且必须紧贴该行（防止随�
 });
 
 test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解析后的路径判定，搬家后仍生效）', () => {
-  assert.deepStrictEqual(rules("const a = require('../ai/agent');", 'src/engine/flow.js'), ['engine-no-ai']);
+  assert.deepStrictEqual(rules("const a = require('../../ai/agent');", 'src/engine/phases/flow.js'), ['engine-no-ai']);
   // 夹具内的"声明路径"随源码搬家同步（`src/ai/agent.js` → `src/ai/agent/agent.js`），
   // 因此里面的相对说明符也要跟着调整，才能仍然解析到 `src/api`（断言意图未变：AI 反向依赖 API 必须被抓）
   assert.deepStrictEqual(rules("const a = require('../../api');", 'src/ai/agent/agent.js'), ['ai-no-api']);
@@ -106,14 +106,14 @@ test('分层规则：engine 不得依赖 ai，ai 不得反向依赖 api（按解
   assert.deepStrictEqual(rules("const a = require('../../../ai/agent');", 'src/engine/phases/night/x.js'), ['engine-no-ai']);
   assert.deepStrictEqual(rules("const a = require('../../api/routes/y');", 'src/ai/gateway/x.js'), ['ai-no-api']);
   // 近邻前缀不得误报
-  assert.deepStrictEqual(rules("const a = require('../../../apis/agent');", 'src/engine/flow.js'), []);
+  assert.deepStrictEqual(rules("const a = require('../../../apis/agent');", 'src/engine/phases/flow.js'), []);
 });
 
 test('注释/字符串剥离：不会把字符串里的关键字当代码', () => {
   assert.strictEqual(stripCommentsAndStrings("const s = 'Promise.all(';").includes('Promise.all('), false);
   assert.deepStrictEqual(rules("const s = 'Promise.all(';", 'src/ai/agent/agent.js'), []);
   assert.deepStrictEqual(rules('/* Promise.all( */ const a = 1;', 'src/ai/agent/agent.js'), []);
-  assert.deepStrictEqual(rules('const s = `Math.random()`;', 'src/engine/game.js'), [], '模板字符串里的文本不是调用');
+  assert.deepStrictEqual(rules('const s = `Math.random()`;', 'src/engine/game/game.js'), [], '模板字符串里的文本不是调用');
   // 剥离后必须保持行号不变（否则报错位置会飘）
   const stripped = stripCommentsAndStrings('const a = 1; // 注释\nconst b = 2;');
   assert.strictEqual(stripped.split('\n').length, 2);

@@ -1,8 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {Game}=require('../../../src/engine/game');
-const {ROLES,BOARDS}=require('../../../src/engine/roles');
+const {Game}=require('../../../src/engine/game/game');
+const {ROLES,BOARDS}=require('../../../src/engine/rules/roles');
 const prompts=require('../../../src/ai/agent/prompts/prompts');
 const {PERSONALITIES,applyPersonalities}=require('../../../src/ai/agent/persona/personalities');
 const Cast=require('../../../web/ai-cast');

@@ -11,7 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { BOARDS } = require('../../../src/engine/roles');
+const { BOARDS } = require('../../../src/engine/rules/roles');
 
 test('板子模板：名字里的人数与 roles 实际人数一致', () => {
   const checked = [];

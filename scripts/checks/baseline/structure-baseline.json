@@ -960,201 +960,201 @@
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/claims.js",
-      "detail": "第 61 行 Function 'claimScan' has a complexity of 24. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/claims.js\u0000第 N 行 Function 'claimScan' has a complexity of 24. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/claims.js",
-      "detail": "第 108 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/claims.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/claims.js",
-      "detail": "第 130 行 Function 'renderClaim' has a complexity of 25. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/claims.js\u0000第 N 行 Function 'renderClaim' has a complexity of 25. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/damage.js",
-      "detail": "第 65 行 Function 'collectNightDamage' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/damage.js\u0000第 N 行 Function 'collectNightDamage' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-ask.js",
-      "detail": "第 43 行 Async function 'askValidated' has a complexity of 40. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-ask.js\u0000第 N 行 Async function 'askValidated' has a complexity of 40. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-day.js",
-      "detail": "第 79 行 Async function 'consumeExplodeRequest' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-day.js\u0000第 N 行 Async function 'consumeExplodeRequest' has a complexity of 12. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-day.js",
-      "detail": "第 190 行 Async function 'speechPhase' has a complexity of 28. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-day.js\u0000第 N 行 Async function 'speechPhase' has a complexity of 28. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-death.js",
-      "detail": "第 104 行 Async function 'settleDeath' has a complexity of 26. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-death.js\u0000第 N 行 Async function 'settleDeath' has a complexity of 26. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-night-wolf.js",
-      "detail": "第 47 行 Async function 'conductWolfDiscussion' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfDiscussion' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-night-wolf.js",
-      "detail": "第 104 行 Async function 'conductWolfKillVoting' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfKillVoting' has a complexity of 15. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-sheriff.js",
-      "detail": "第 131 行 Async function 'electionPhase' has a complexity of 16. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-sheriff.js\u0000第 N 行 Async function 'electionPhase' has a complexity of 16. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-validate.js",
-      "detail": "第 140 行 Method 'witch' has a complexity of 14. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-validate.js\u0000第 N 行 Method 'witch' has a complexity of 14. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-vote.js",
-      "detail": "第 88 行 Function 'tallyBallots' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-vote.js\u0000第 N 行 Function 'tallyBallots' has a complexity of 13. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow-vote.js",
-      "detail": "第 144 行 Async function 'votePhase' has a complexity of 17. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow-vote.js\u0000第 N 行 Async function 'votePhase' has a complexity of 17. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/flow.js",
-      "detail": "第 94 行 Async function 'runGameInner' has a complexity of 23. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/flow.js\u0000第 N 行 Async function 'runGameInner' has a complexity of 23. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/game-init.js",
+      "rel": "src/engine/game/game-init.js",
       "detail": "第 21 行 Function 'initGameInstance' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/game-init.js\u0000第 N 行 Function 'initGameInstance' has a complexity of 11. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/game/game-init.js\u0000第 N 行 Function 'initGameInstance' has a complexity of 11. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/game-serialization.js",
+      "rel": "src/engine/game/game-serialization.js",
       "detail": "第 127 行 Function 'deserializeGame' has a complexity of 43. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/game-serialization.js\u0000第 N 行 Function 'deserializeGame' has a complexity of 43. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/game/game-serialization.js\u0000第 N 行 Function 'deserializeGame' has a complexity of 43. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/game.js",
+      "rel": "src/engine/game/game.js",
       "detail": "第 136 行 Async method 'ask' has a complexity of 20. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/game.js\u0000第 N 行 Async method 'ask' has a complexity of 20. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/game/game.js\u0000第 N 行 Async method 'ask' has a complexity of 20. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/render.js",
+      "rel": "src/engine/phases/flow-ask.js",
+      "detail": "第 43 行 Async function 'askValidated' has a complexity of 40. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-ask.js\u0000第 N 行 Async function 'askValidated' has a complexity of 40. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-day.js",
+      "detail": "第 79 行 Async function 'consumeExplodeRequest' has a complexity of 12. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-day.js\u0000第 N 行 Async function 'consumeExplodeRequest' has a complexity of 12. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-day.js",
+      "detail": "第 190 行 Async function 'speechPhase' has a complexity of 28. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-day.js\u0000第 N 行 Async function 'speechPhase' has a complexity of 28. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-night-wolf.js",
+      "detail": "第 47 行 Async function 'conductWolfDiscussion' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfDiscussion' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-night-wolf.js",
+      "detail": "第 104 行 Async function 'conductWolfKillVoting' has a complexity of 15. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfKillVoting' has a complexity of 15. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-sheriff.js",
+      "detail": "第 131 行 Async function 'electionPhase' has a complexity of 16. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-sheriff.js\u0000第 N 行 Async function 'electionPhase' has a complexity of 16. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-validate.js",
+      "detail": "第 140 行 Method 'witch' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-validate.js\u0000第 N 行 Method 'witch' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-vote.js",
+      "detail": "第 88 行 Function 'tallyBallots' has a complexity of 13. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-vote.js\u0000第 N 行 Function 'tallyBallots' has a complexity of 13. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow-vote.js",
+      "detail": "第 144 行 Async function 'votePhase' has a complexity of 17. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow-vote.js\u0000第 N 行 Async function 'votePhase' has a complexity of 17. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/phases/flow.js",
+      "detail": "第 94 行 Async function 'runGameInner' has a complexity of 23. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/phases/flow.js\u0000第 N 行 Async function 'runGameInner' has a complexity of 23. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/render/render.js",
       "detail": "第 39 行 Function 'seatName' has a complexity of 12. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/render.js\u0000第 N 行 Function 'seatName' has a complexity of 12. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/render/render.js\u0000第 N 行 Function 'seatName' has a complexity of 12. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/render.js",
+      "rel": "src/engine/render/render.js",
       "detail": "第 52 行 Function 'renderEvent' has a complexity of 81. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/render.js\u0000第 N 行 Function 'renderEvent' has a complexity of 81. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/render/render.js\u0000第 N 行 Function 'renderEvent' has a complexity of 81. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/render.js",
+      "rel": "src/engine/render/render.js",
       "detail": "第 131 行 Function 'renderEventsForAI' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/render.js\u0000第 N 行 Function 'renderEventsForAI' has a complexity of 15. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/render/render.js\u0000第 N 行 Function 'renderEventsForAI' has a complexity of 15. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/review-assessment.js",
+      "rel": "src/engine/resolution/claims.js",
+      "detail": "第 61 行 Function 'claimScan' has a complexity of 24. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/claims.js\u0000第 N 行 Function 'claimScan' has a complexity of 24. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/resolution/claims.js",
+      "detail": "第 108 行 Arrow function has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/claims.js\u0000第 N 行 Arrow function has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/resolution/claims.js",
+      "detail": "第 130 行 Function 'renderClaim' has a complexity of 25. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/claims.js\u0000第 N 行 Function 'renderClaim' has a complexity of 25. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/resolution/damage.js",
+      "detail": "第 65 行 Function 'collectNightDamage' has a complexity of 14. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/damage.js\u0000第 N 行 Function 'collectNightDamage' has a complexity of 14. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/resolution/flow-death.js",
+      "detail": "第 104 行 Async function 'settleDeath' has a complexity of 26. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/flow-death.js\u0000第 N 行 Async function 'settleDeath' has a complexity of 26. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/resolution/review-assessment.js",
       "detail": "第 26 行 Function 'evaluateAssessments' has a complexity of 39. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/review-assessment.js\u0000第 N 行 Function 'evaluateAssessments' has a complexity of 39. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/review-assessment.js\u0000第 N 行 Function 'evaluateAssessments' has a complexity of 39. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "detail": "第 68 行 Function '_extractPlayerVotes' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/review.js\u0000第 N 行 Function '_extractPlayerVotes' has a complexity of 18. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/review.js\u0000第 N 行 Function '_extractPlayerVotes' has a complexity of 18. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "detail": "第 124 行 Function '_extractSkillActions' has a complexity of 40. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/review.js\u0000第 N 行 Function '_extractSkillActions' has a complexity of 40. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/review.js\u0000第 N 行 Function '_extractSkillActions' has a complexity of 40. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "detail": "第 195 行 Function 'reviewFacts' has a complexity of 19. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/review.js\u0000第 N 行 Function 'reviewFacts' has a complexity of 19. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/review.js\u0000第 N 行 Function 'reviewFacts' has a complexity of 19. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/roles.js",
-      "detail": "第 258 行 Function 'validateBoard' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/roles.js\u0000第 N 行 Function 'validateBoard' has a complexity of 11. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/rules.js",
-      "detail": "第 218 行 Function 'describeRules' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/rules.js\u0000第 N 行 Function 'describeRules' has a complexity of 18. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/ruleset.js",
-      "detail": "第 20 行 Function 'captureRuleset' has a complexity of 27. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/ruleset.js\u0000第 N 行 Function 'captureRuleset' has a complexity of 27. Maximum allowed is 10."
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 46 行 Function '_extractScoreAggregates' has a complexity of 25. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/score.js\u0000第 N 行 Function '_extractScoreAggregates' has a complexity of 25. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/score.js\u0000第 N 行 Function '_extractScoreAggregates' has a complexity of 25. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 111 行 Function '_scoreRoleSkills' has a complexity of 61. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/score.js\u0000第 N 行 Function '_scoreRoleSkills' has a complexity of 61. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/score.js\u0000第 N 行 Function '_scoreRoleSkills' has a complexity of 61. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 182 行 Function 'computeScores' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/score.js\u0000第 N 行 Function 'computeScores' has a complexity of 13. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/resolution/score.js\u0000第 N 行 Function 'computeScores' has a complexity of 13. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/visibility.js",
+      "rel": "src/engine/rules/roles.js",
+      "detail": "第 258 行 Function 'validateBoard' has a complexity of 11. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/rules/roles.js\u0000第 N 行 Function 'validateBoard' has a complexity of 11. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/rules/rules.js",
+      "detail": "第 218 行 Function 'describeRules' has a complexity of 18. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/rules/rules.js\u0000第 N 行 Function 'describeRules' has a complexity of 18. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/rules/ruleset.js",
+      "detail": "第 20 行 Function 'captureRuleset' has a complexity of 27. Maximum allowed is 10.",
+      "fingerprint": "ast:complexity\u0000src/engine/rules/ruleset.js\u0000第 N 行 Function 'captureRuleset' has a complexity of 27. Maximum allowed is 10."
+    },
+    {
+      "rule": "ast:complexity",
+      "rel": "src/engine/rules/visibility.js",
       "detail": "第 92 行 Function 'assertEventVisibility' has a complexity of 24. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/visibility.js\u0000第 N 行 Function 'assertEventVisibility' has a complexity of 24. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/rules/visibility.js\u0000第 N 行 Function 'assertEventVisibility' has a complexity of 24. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/engine/visibility.js",
+      "rel": "src/engine/rules/visibility.js",
       "detail": "第 149 行 Function 'auditEventSemantics' has a complexity of 27. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/engine/visibility.js\u0000第 N 行 Function 'auditEventSemantics' has a complexity of 27. Maximum allowed is 10."
+      "fingerprint": "ast:complexity\u0000src/engine/rules/visibility.js\u0000第 N 行 Function 'auditEventSemantics' has a complexity of 27. Maximum allowed is 10."
     },
     {
       "rule": "ast:complexity",
@@ -1782,57 +1782,57 @@
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/damage.js",
-      "detail": "第 80 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/damage.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/engine/flow-ask.js",
+      "rel": "src/engine/phases/flow-ask.js",
       "detail": "第 91 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/flow-ask.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/phases/flow-ask.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/flow-ask.js",
+      "rel": "src/engine/phases/flow-ask.js",
       "detail": "第 92 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/flow-ask.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/phases/flow-ask.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/flow-day.js",
+      "rel": "src/engine/phases/flow-day.js",
       "detail": "第 178 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/flow-day.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/phases/flow-day.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/flow-night-wolf.js",
+      "rel": "src/engine/phases/flow-night-wolf.js",
       "detail": "第 73 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/flow-night-wolf.js",
+      "rel": "src/engine/phases/flow-night-wolf.js",
       "detail": "第 85 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/damage.js",
+      "detail": "第 80 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
+      "fingerprint": "ast:max-depth\u0000src/engine/resolution/damage.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+    },
+    {
+      "rule": "ast:max-depth",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 69 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/score.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/resolution/score.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 75 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/score.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/resolution/score.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
-      "rel": "src/engine/visibility.js",
+      "rel": "src/engine/rules/visibility.js",
       "detail": "第 193 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/engine/visibility.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
+      "fingerprint": "ast:max-depth\u0000src/engine/rules/visibility.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3."
     },
     {
       "rule": "ast:max-depth",
@@ -2046,57 +2046,57 @@
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/flow-ask.js",
-      "detail": "第 43 行 Async function 'askValidated' has too many lines (106). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/flow-ask.js\u0000第 N 行 Async function 'askValidated' has too many lines (106). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/flow-day.js",
-      "detail": "第 190 行 Async function 'speechPhase' has too many lines (61). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/flow-day.js\u0000第 N 行 Async function 'speechPhase' has too many lines (61). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/flow-sheriff.js",
-      "detail": "第 131 行 Async function 'electionPhase' has too many lines (61). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/flow-sheriff.js\u0000第 N 行 Async function 'electionPhase' has too many lines (61). Maximum allowed is 60."
-    },
-    {
-      "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/game-init.js",
+      "rel": "src/engine/game/game-init.js",
       "detail": "第 21 行 Function 'initGameInstance' has too many lines (76). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/game-init.js\u0000第 N 行 Function 'initGameInstance' has too many lines (76). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/game/game-init.js\u0000第 N 行 Function 'initGameInstance' has too many lines (76). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/game-serialization.js",
+      "rel": "src/engine/game/game-serialization.js",
       "detail": "第 127 行 Function 'deserializeGame' has too many lines (66). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/game-serialization.js\u0000第 N 行 Function 'deserializeGame' has too many lines (66). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/game/game-serialization.js\u0000第 N 行 Function 'deserializeGame' has too many lines (66). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/render.js",
+      "rel": "src/engine/phases/flow-ask.js",
+      "detail": "第 43 行 Async function 'askValidated' has too many lines (106). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/phases/flow-ask.js\u0000第 N 行 Async function 'askValidated' has too many lines (106). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/engine/phases/flow-day.js",
+      "detail": "第 190 行 Async function 'speechPhase' has too many lines (61). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/phases/flow-day.js\u0000第 N 行 Async function 'speechPhase' has too many lines (61). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/engine/phases/flow-sheriff.js",
+      "detail": "第 131 行 Async function 'electionPhase' has too many lines (61). Maximum allowed is 60.",
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/phases/flow-sheriff.js\u0000第 N 行 Async function 'electionPhase' has too many lines (61). Maximum allowed is 60."
+    },
+    {
+      "rule": "ast:max-lines-per-function",
+      "rel": "src/engine/render/render.js",
       "detail": "第 52 行 Function 'renderEvent' has too many lines (64). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/render.js\u0000第 N 行 Function 'renderEvent' has too many lines (64). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/render/render.js\u0000第 N 行 Function 'renderEvent' has too many lines (64). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/review-assessment.js",
+      "rel": "src/engine/resolution/review-assessment.js",
       "detail": "第 26 行 Function 'evaluateAssessments' has too many lines (79). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/review-assessment.js\u0000第 N 行 Function 'evaluateAssessments' has too many lines (79). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/resolution/review-assessment.js\u0000第 N 行 Function 'evaluateAssessments' has too many lines (79). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "detail": "第 195 行 Function 'reviewFacts' has too many lines (72). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/review.js\u0000第 N 行 Function 'reviewFacts' has too many lines (72). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/resolution/review.js\u0000第 N 行 Function 'reviewFacts' has too many lines (72). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 111 行 Function '_scoreRoleSkills' has too many lines (63). Maximum allowed is 60.",
-      "fingerprint": "ast:max-lines-per-function\u0000src/engine/score.js\u0000第 N 行 Function '_scoreRoleSkills' has too many lines (63). Maximum allowed is 60."
+      "fingerprint": "ast:max-lines-per-function\u0000src/engine/resolution/score.js\u0000第 N 行 Function '_scoreRoleSkills' has too many lines (63). Maximum allowed is 60."
     },
     {
       "rule": "ast:max-lines-per-function",
@@ -2490,39 +2490,39 @@
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/flow-night-wolf.js",
+      "rel": "src/engine/phases/flow-night-wolf.js",
       "detail": "第 47 行 Async function 'conductWolfDiscussion' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfDiscussion' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfDiscussion' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/flow-night-wolf.js",
+      "rel": "src/engine/phases/flow-night-wolf.js",
       "detail": "第 104 行 Async function 'conductWolfKillVoting' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfKillVoting' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/phases/flow-night-wolf.js\u0000第 N 行 Async function 'conductWolfKillVoting' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/flow-validate.js",
+      "rel": "src/engine/phases/flow-validate.js",
       "detail": "第 216 行 Function 'validatePayload' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/flow-validate.js\u0000第 N 行 Function 'validatePayload' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/phases/flow-validate.js\u0000第 N 行 Function 'validatePayload' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "detail": "第 124 行 Function '_extractSkillActions' has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/review.js\u0000第 N 行 Function '_extractSkillActions' has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/resolution/review.js\u0000第 N 行 Function '_extractSkillActions' has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 111 行 Function '_scoreRoleSkills' has too many parameters (9). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/score.js\u0000第 N 行 Function '_scoreRoleSkills' has too many parameters (9). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/resolution/score.js\u0000第 N 行 Function '_scoreRoleSkills' has too many parameters (9). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
-      "rel": "src/engine/score.js",
+      "rel": "src/engine/resolution/score.js",
       "detail": "第 186 行 Arrow function has too many parameters (5). Maximum allowed is 4.",
-      "fingerprint": "ast:max-params\u0000src/engine/score.js\u0000第 N 行 Arrow function has too many parameters (5). Maximum allowed is 4."
+      "fingerprint": "ast:max-params\u0000src/engine/resolution/score.js\u0000第 N 行 Arrow function has too many parameters (5). Maximum allowed is 4."
     },
     {
       "rule": "ast:max-params",
@@ -2541,12 +2541,6 @@
       "rel": "src/static.js",
       "detail": "第 283 行 Function 'sendHtml' has too many parameters (5). Maximum allowed is 4.",
       "fingerprint": "ast:max-params\u0000src/static.js\u0000第 N 行 Function 'sendHtml' has too many parameters (5). Maximum allowed is 4."
-    },
-    {
-      "rule": "density",
-      "rel": "src/engine",
-      "detail": "叶目录直接代码文件 29 > 8",
-      "fingerprint": "density\u0000src/engine\u0000叶目录直接代码文件 N > N"
     },
     {
       "rule": "density",
@@ -2978,127 +2972,127 @@
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/claims.js",
-      "count": 2
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/damage.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-ask.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-day.js",
+      "rel": "src/engine/game/game-init.js",
       "count": 9
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-death.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-night-wolf.js",
-      "count": 15
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-night.js",
-      "count": 42
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-sheriff.js",
-      "count": 12
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-validate.js",
-      "count": 7
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/flow-vote.js",
-      "count": 16
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/game-init.js",
-      "count": 9
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/game-live.js",
+      "rel": "src/engine/game/game-live.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/game-memory.js",
+      "rel": "src/engine/game/game-memory.js",
       "count": 6
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/game-queries.js",
+      "rel": "src/engine/game/game-queries.js",
       "count": 6
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/game-serialization.js",
+      "rel": "src/engine/game/game-serialization.js",
       "count": 5
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/game.js",
+      "rel": "src/engine/game/game.js",
       "count": 57
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/output-language.js",
+      "rel": "src/engine/game/rng.js",
       "count": 3
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/render.js",
+      "rel": "src/engine/phases/flow-ask.js",
+      "count": 1
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-day.js",
+      "count": 9
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-night-wolf.js",
+      "count": 15
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-night.js",
+      "count": 42
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-sheriff.js",
+      "count": 12
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-validate.js",
+      "count": 7
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/phases/flow-vote.js",
+      "count": 16
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/render/output-language.js",
+      "count": 3
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/render/render.js",
       "count": 8
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/review-assessment.js",
+      "rel": "src/engine/resolution/claims.js",
+      "count": 2
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/resolution/damage.js",
+      "count": 5
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/resolution/flow-death.js",
+      "count": 8
+    },
+    {
+      "rule": "ast:local/function-comment",
+      "rel": "src/engine/resolution/review-assessment.js",
       "count": 4
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/review.js",
+      "rel": "src/engine/resolution/review.js",
       "count": 10
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/rng.js",
-      "count": 3
+      "rel": "src/engine/resolution/score.js",
+      "count": 5
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/rules.js",
+      "rel": "src/engine/rules/rules.js",
       "count": 8
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/ruleset.js",
+      "rel": "src/engine/rules/ruleset.js",
       "count": 5
     },
     {
       "rule": "ast:local/function-comment",
-      "rel": "src/engine/score.js",
-      "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/engine/visibility.js",
+      "rel": "src/engine/rules/visibility.js",
       "count": 5
     },
     {

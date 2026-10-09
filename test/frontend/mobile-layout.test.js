@@ -32,7 +32,7 @@ const HTML = read('index.html');
 const APPJS = read('app.js');
 const CSS = read('style.css');
 const SW = read('sw.js');
-const { ROLES } = require('../../src/engine/roles.js');
+const { ROLES } = require('../../src/engine/rules/roles.js');
 const Rulebook = require(path.join(WEB, 'rulebook.js'));
 
 /** 取 CSS 里某个选择器的整块声明 */

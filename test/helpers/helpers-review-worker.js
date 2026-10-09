@@ -2,7 +2,7 @@
 // Inert under node --test discovery. Only the dedicated child-process test starts this worker.
 async function boot() {
   const http = require('node:http'), path = require('node:path');
-  const { makeApiIn } = require('./helpers-tmpdir'), { Game } = require('../../src/engine/game');
+  const { makeApiIn } = require('./helpers-tmpdir'), { Game } = require('../../src/engine/game/game');
   const { createRequestHandler } = require('../../src/platform/request/handler');
   const dataDir = process.argv[3], mode = process.argv[4];
   if (!path.basename(dataDir).startsWith('ww-review-process-')) throw Error('QA_DATA_SCOPE');

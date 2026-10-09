@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
-const { ROLES } = require('../../engine/roles');
-const { renderEvent } = require('../../engine/render');
+const { ROLES } = require('../../engine/rules/roles');
+const { renderEvent } = require('../../engine/render/render');
 const Locale = require('../../../web/shared/game-locale');
 const P = require('./private-displays'), D = require('./history-displays');
 const TYPES = new Set(['deal', 'teammates', 'vote_cast', 'seer_check', 'witch_info', 'witch_action', 'night_guard', 'night_dream',

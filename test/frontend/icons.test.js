@@ -86,7 +86,7 @@ const CONTENT_EMOJI_FLOORS = [
   [['web/app.js', 'web/shared/game-locale.js', 'web/shared/private-notes-ui.js'], 120], [['web/m/m.js', 'web/shared/game-locale.js', 'web/shared/private-notes-ui.js'], 98], ['web/i18n.js', 70],
   // B1l removes the external-window ↗ from the now in-app guest link. Its exact link and Back contract
   // is tested in mobile-reference-flow.test.js. Other role/content emoji remain unchanged.
-  ['web/index.html', 5], ['web/m/index.html', 3], ['src/engine/roles.js', 13],
+  ['web/index.html', 5], ['web/m/index.html', 3], ['src/engine/rules/roles.js', 13],
 ];
 
 function countEmoji(text) {

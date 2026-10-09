@@ -6,9 +6,9 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { emitSpeech, askValidated, fb } = require('./flow-ask');
-const { settleDeath, processShots, checkEnd } = require('./flow-death');
+const { settleDeath, processShots, checkEnd } = require('../resolution/flow-death');
 const { consumeExplodeRequest, consumeDuelRequest, handleExplode } = require('./flow-day');
 
 /**

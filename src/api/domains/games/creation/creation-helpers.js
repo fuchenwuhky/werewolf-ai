@@ -6,11 +6,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const { BOARDS, validateBoard } = require('../../../../engine/roles');
-const { mergeRules } = require('../../../../engine/rules');
+const { BOARDS, validateBoard } = require('../../../../engine/rules/roles');
+const { mergeRules } = require('../../../../engine/rules/rules');
 const { applyPersonalities } = require('../../../../ai/agent/persona/personalities');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');
-const { Game } = require('../../../../engine/game');
+const { Game } = require('../../../../engine/game/game');
 const { makeGameLogger } = require('../../../../platform/observability/log');
 const { canFanOut } = require('../../../../platform/config/config');
 const { makeAgentFactory } = require('../../../../ai/agent/agent');

@@ -9,7 +9,7 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 
 /**
  * 获取指定玩家可见的狼队队友列表

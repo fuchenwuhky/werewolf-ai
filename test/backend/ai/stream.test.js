@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { chatCompletion, currentStreamMode, resetStreamMode } = require('../../../src/ai/gateway/llm/llm');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { Agent } = require('../../../src/ai/agent/agent');
 const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 

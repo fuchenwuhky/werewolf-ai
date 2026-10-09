@@ -11,8 +11,8 @@ const assert = require('node:assert');
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 
 const { LlmFatalError } = require('../../../src/platform/errors/errors');
-const { Game } = require('../../../src/engine/game');
-const { runGame } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { runGame } = require('../../../src/engine/phases/flow');
 const { chatCompletion, classifyFailure } = require('../../../src/ai/gateway/llm/llm');
 const { LlmScheduler } = require('../../../src/ai/scheduling/scheduler');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');

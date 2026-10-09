@@ -93,7 +93,7 @@ test('VAL-01（真实请求）：API 层抛出的"请求体过大/JSON 解析失
 // ---------- REL-02：正常结束必须复位生命周期 ----------
 
 test('REL-02：Mock 局正常打完后 entry.running=false，可被 TTL 清理；finished 局拒绝重开', async () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
   // 独占 dataDir（saveDir = <dataDir>/saves）——见文件头说明
   const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
@@ -140,7 +140,7 @@ test('REL-02：Mock 局正常打完后 entry.running=false，可被 TTL 清理�
 // ---------- REL-03：存盘失败必须可重试 ----------
 
 test('REL-03：写盘失败时不推进 savedStamp（保持脏），障碍清除后下一次保存真正落盘', async () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const { api, dataDir } = makeApiIn(makeDataDir('rel03'));
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
@@ -251,7 +251,7 @@ function stubReq({ method = 'GET', remote = '127.0.0.1', headers = {}, body = nu
 }
 
 test('SEC-01（路由集成）：LAN 门禁下配置/建局/列表/统计 401，配对后放行；单局令牌通道不受影响', async () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const { api, dataDir } = makeApiIn(makeDataDir('sec01'));
   try {
     api.auth.setEnabled(true); // 模拟 WW_LAN=1
@@ -343,7 +343,7 @@ test('SEC-02（行为级）：以 escapeHtml 语义验证恶意昵称被中和',
 // ---------- LOGIC-01：动态阵营（暗恋者链人）在胜负/评分/复盘/经验总结四处一致 ----------
 
 function makeGameWithAdmirer() {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const board = { wolf: 1, seer: 1, admirer: 1, villager: 2 };
   const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
   const g = new Game({ id: 'logic01', board, players, stepPauseMs: 1, logger: silentLogger });
@@ -375,7 +375,7 @@ test('LOGIC-01：暗恋者链狼人 → factionOf=wolf 而类别保留；链神�
 });
 
 test('LOGIC-01：链狼暗恋者在狼胜局的评分行 team=wolf 且拿「阵营获胜」分', () => {
-  const { computeScores } = require('../../../src/engine/score');
+  const { computeScores } = require('../../../src/engine/resolution/score');
   const g = makeGameWithAdmirer();
   g.crush[1] = 2; // 链狼
   g.winner = 'wolf';
@@ -388,7 +388,7 @@ test('LOGIC-01：链狼暗恋者在狼胜局的评分行 team=wolf 且拿「阵�
 });
 
 test('LOGIC-01：复盘归属（teamOf）与经验总结提示词用最终阵营', () => {
-  const review = require('../../../src/engine/review');
+  const review = require('../../../src/engine/resolution/review');
   const { lessonInstruction } = require('../../../src/ai/agent/prompts/prompts');
   const g = makeGameWithAdmirer();
   g.crush[1] = 2; // 链狼
@@ -404,7 +404,7 @@ test('LOGIC-01：复盘归属（teamOf）与经验总结提示词用最终阵营
 // ---------- REL-04：读档按当前配置恢复 LLM 并发语义 ----------
 
 test('REL-04：fromJSON 按 opts.parallelLlm 恢复并发配置（整改前永远 false）', () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
   const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
   const g = new Game({ id: 'rel04', board, players, stepPauseMs: 1, logger: silentLogger, parallelLlm: true });
@@ -609,7 +609,7 @@ test('§1.4：配对/建局限流——超阈值返回 429', async () => {
 // ---------- 覆盖率补强：api.js 管理与操作接口的校验分支 ----------
 
 test('覆盖率补强：createGame 校验链、stats/tokens/action/review 分支、LRU 淘汰', async () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   // 注意 apiKey 留空：让「真实局必须先配 Key」的校验分支可达（下面的局全部 mock:true）
   const { api, dataDir } = makeApiIn(makeDataDir('cov'), { config: { get: () => ({ apiKey: '', journal: false }), save() {} } });
   try {
@@ -757,7 +757,7 @@ test('覆盖率补强：createGame 校验链、stats/tokens/action/review 分支
 
 
 function makeFinishedEntry(api, { mock = true, humanRole = 'seer' } = {}) {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
   const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: i === 0 }));
   const g = new Game({ id: 'deep' + Date.now() + Math.floor(Math.random() * 999), board, players, stepPauseMs: 1, logger: silentLogger });
@@ -845,7 +845,7 @@ test('深挖：getReview 的 done 形状 + startReview 的 409/400/cached 分支
 
 test('深挖：狼聊通道（inactive 409 / 非狼 403 / say 入队 / extra 加轮 / end / kind 校验）', async () => {
   const { api, dataDir } = makeFinishedApi('wt');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 2, seer: 1, witch: 1, villager: 1 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: i === 0 }));
@@ -1176,7 +1176,7 @@ test('P0-1：启动自动绑定；改地址不重输 Key → 真实建局/test/p
 
 test('P1-3：终局存盘失败打 saveFailed 标记，saveActive 补救成功后清除', async () => {
   const { api, dataDir } = makeFinishedApi('p13');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
@@ -1205,7 +1205,7 @@ test('P1-3：终局存盘失败打 saveFailed 标记，saveActive 补救成功�
 
 test('P1-4：在途写盘时 saveGame 返回在途 Promise（优雅退出等得到）', async () => {
   const { api, dataDir } = makeFinishedApi('p14');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
@@ -1249,7 +1249,7 @@ test('P2-7（真实请求）：超大请求体返回 413 而不是连接重置',
 
 test('P2-8：暂停中/异常终止的对局调用 /start 必须拒绝', async () => {
   const { api, dataDir } = makeFinishedApi('p28');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
@@ -1276,7 +1276,7 @@ test('P2-8：暂停中/异常终止的对局调用 /start 必须拒绝', async (
 });
 
 test('P2-9：神职复盘 teamCn 正确显示「神职阵营」', async () => {
-  const review = require('../../../src/engine/review');
+  const review = require('../../../src/engine/resolution/review');
   const g = makeGameWithAdmirer();
   g.crush[1] = 3; // 链预言家（神职）
   g.winner = 'good';
@@ -1293,7 +1293,7 @@ test('分支收尾：keyBindingValid 无 Key 直通、resume 无 Key 400、view 
     assert.strictEqual(api.keyBindingValid(), true, '空 Key 配置必须直通（无外带面）');
 
     // resume 无 Key 的真实局 → 400（369）
-    const { Game } = require('../../../src/engine/game');
+    const { Game } = require('../../../src/engine/game/game');
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
     const g = new Game({ id: 'brfin-resume', board, players, stepPauseMs: 1, logger: silentLogger });
@@ -1351,7 +1351,7 @@ test('二轮 P1：keyBinding 持久化进 config（DEFAULT_CONFIG 白名单）�
 });
 
 test('二轮 P0：startReview / resume（真实局）绑定失配时全部拒绝', async () => {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const { api, dataDir } = makeApiIn(makeDataDir('p0gates'), { config: { get: () => ({ apiKey: 'sk', baseUrl: 'https://api.example/v1', journal: false }), save() {} } });
   try {
     api.auth.setEnabled(false);
@@ -1433,7 +1433,7 @@ test('三轮 P0-1：空 apiKeys、掩码 apiKey、清空 extras 都不能解除�
 
 test('三轮 P1-4：saveActive 必须等到第一批期间安排的补写真正落地', async () => {
   const { api, dataDir } = makeFinishedApi('late');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
@@ -1524,7 +1524,7 @@ test('四轮 P1：重新输入同一把合法 Key 也能解除限制（同值重
 
 test('四轮 P1：saveActive 循环收割三条链式补写（固定轮数会漏）', async () => {
   const { api, dataDir } = makeFinishedApi('chain');
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   try {
     const board = { wolf: 1, seer: 1, witch: 1, villager: 2 };
     const players = Array.from({ length: 5 }, (_, i) => ({ name: `P${i + 1}`, isHuman: false }));
@@ -1574,7 +1574,7 @@ test('四轮 P1：saveActive 循环收割三条链式补写（固定轮数会漏
  */
 test('NEW-11：未授权调用写接口一律 403（不随对局局面变成 409 / 不漏业务串）', async () => {
   const { api, dataDir } = makeApiIn(makeDataDir('new11'), { config: { get: () => ({ apiKey: '', journal: false }), save() {} } });
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const ATTACKER_HOST = 'attacker.example'; // 不可信 Host ⇒ isManagement=false（= 未配对远端）
   const ATTACKER_REMOTE = '192.168.1.5';
   try {

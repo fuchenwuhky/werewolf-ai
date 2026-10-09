@@ -6,12 +6,12 @@
  */
 'use strict';
 
-const { ROLES, buildRoleDeck, validateBoard } = require('./roles');
-const { mergeRules, LEGACY_RULES } = require('./rules');
-const { captureRuleset } = require('./ruleset');
+const { ROLES, buildRoleDeck, validateBoard } = require('../rules/roles');
+const { mergeRules, LEGACY_RULES } = require('../rules/rules');
+const { captureRuleset } = require('../rules/ruleset');
 const { makeRng, seedFrom } = require('./rng');
-const { sanitizeInline } = require('./text');
-const { normalizeLocale } = require('../../web/shared/locale-state');
+const { sanitizeInline } = require('../render/text');
+const { normalizeLocale } = require('../../../web/shared/locale-state');
 
 /**
  * 初始化 Game 实例属性与默认状态

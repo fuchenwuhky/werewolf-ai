@@ -2,7 +2,7 @@
 'use strict';
 const Journal = require('./ai/context/journal');
 const { GamePaused } = require('./platform/errors/errors');
-const { assertEventVisibility } = require('./engine/visibility');
+const { assertEventVisibility } = require('./engine/rules/visibility');
 const TRACE_TYPES = new Set(['ai_thinking', 'ai_reasoning', 'llm_error', 'ai_status']);
 function pause(game, error) {
   game.pause({ kind: error.kind || 'storage', code: error.code, message: error.message });

@@ -4,8 +4,8 @@
  */
 'use strict';
 
-const { Game } = require('../../../../engine/game');
-const { makeRng } = require('../../../../engine/rng');
+const { Game } = require('../../../../engine/game/game');
+const { makeRng } = require('../../../../engine/game/rng');
 const { makeAgentFactory } = require('../../../../ai/agent/agent');
 const { makeMockAgentFactory } = require('../../../../../scripts/mock-agent');
 const { normalizeLocale } = require('../../../../../web/shared/locale-state');

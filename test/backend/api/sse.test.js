@@ -20,7 +20,7 @@ const http = require('node:http');
 // 而 exit 钩子只在进程正常退出时兜底，进程被强杀（CI 取消 / Ctrl-C）时残留照样留下。
 const { makeDataDir, makeApiIn, terminateAfter } = require('../../helpers/helpers-tmpdir');
 
-const { BOARDS } = require('../../../src/engine/roles');
+const { BOARDS } = require('../../../src/engine/rules/roles');
 
 const silent = { debug() {}, info() {}, warn() {}, error() {}, error2() {} };
 
@@ -62,7 +62,7 @@ async function startServer(t) {
 /** 造一局不启动驱动循环的对局（直接手动推进状态即可） */
 function makeEntry(api, id = 'sse-test') {
   const players = Array.from({ length: 12 }, (_, k) => ({ name: `P${k + 1}`, isHuman: k === 0 }));
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const game = new Game({ id, board: BOARDS.adv12.roles, players, stepPauseMs: 0, logger: silent, seed: 1234 });
   // 分配角色：真实对局一定已发牌；终局评分（computeScores）依赖它，不分配会掩盖真实缺陷
   const deck = ['wolf', 'wolf', 'wolfking', 'wolf', 'seer', 'witch', 'hunter', 'guard', 'villager', 'villager', 'villager', 'villager'];

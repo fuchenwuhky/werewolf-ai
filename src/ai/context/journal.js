@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { normalizeLocale } = require('../../../web/shared/locale-state');
-const { canonical } = require('../../engine/ruleset');
+const { canonical } = require('../../engine/rules/ruleset');
 
 /** Legacy key family, not an invalidation switch. Paid history must retain its keys. */
 const PROMPT_VERSION = 'p1';

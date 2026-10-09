@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { Game } = require('../../../src/engine/game'), Session = require('../../../web/shared/session-model');
+const { Game } = require('../../../src/engine/game/game'), Session = require('../../../web/shared/session-model');
 const { makeDataDir, makeApiIn, terminateApi, silentLogger } = require('../../helpers/helpers-tmpdir');
 async function fixture(t) {
   const dir = makeDataDir('paused-http'), { api } = makeApiIn(dir, { config: { get: () => ({ apiKey: '', journal: false }), save() {} } });

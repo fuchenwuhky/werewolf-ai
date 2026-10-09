@@ -20,7 +20,7 @@ const { accountingFor } = require('../../accounting/request-ledger');
 const { spotlight, escapeInside, nonceFor } = require('./spotlight');
 const { consistencyFacts } = require('../reflection/consistency');
 const English = require('./coach-en');
-const { englishError } = require('../../../engine/output-language');
+const { englishError } = require('../../../engine/render/output-language');
 
 const COACH_VERSION = 'coach-v3'; // Bilingual fact rendering and faction-aware rescue assessment.
 const TRANSCRIPT_BUDGET = 4000;   // 公开发言入参上限（字符）：足够回看关键几天，又不至于把成本顶起来

@@ -75,7 +75,7 @@ const BOARDS = {
   },
 };
 
-const catalog = require('../../content/rules/catalog.json');
+const catalog = require('../../../content/rules/catalog.json');
 for (const [id, evidence] of Object.entries(catalog.engineBoards)) {
   if (BOARDS[id]) Object.assign(BOARDS[id], evidence);
 }

@@ -20,7 +20,7 @@
  */
 'use strict';
 const crypto = require('node:crypto');
-const { sanitizeInline } = require('../../../engine/text');
+const { sanitizeInline } = require('../../../engine/render/text');
 
 /** 易混淆字符已剔除（不出现 0/O/1/I），方便模型逐字比对 */
 const NONCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

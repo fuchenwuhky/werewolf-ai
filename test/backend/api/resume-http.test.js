@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { Api } = require('../../../src/api');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const Session = require('../../../web/shared/session-model');
 const logger = { info() {}, warn() {}, error() {}, debug() {}, openGameLog() {}, closeGameLog() {} };
 

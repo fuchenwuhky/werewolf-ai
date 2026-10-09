@@ -9,7 +9,7 @@
  * 纯函数、无 IO、无 AI 依赖（engine 层不得反向依赖 ai 层，见 scripts/lint.js）。
  */
 'use strict';
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { computeScores } = require('./score');
 const { evaluateAssessments, extractTurningPoints } = require('./review-assessment');
 

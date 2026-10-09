@@ -11,12 +11,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game } = require('../../../src/engine/game');
-const { BOARDS, ROLES } = require('../../../src/engine/roles');
-const { runGame } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { BOARDS, ROLES } = require('../../../src/engine/rules/roles');
+const { runGame } = require('../../../src/engine/phases/flow');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
-const { makeRng } = require('../../../src/engine/rng');
-const { reviewFacts, humanSeatOf } = require('../../../src/engine/review');
+const { makeRng } = require('../../../src/engine/game/rng');
+const { reviewFacts, humanSeatOf } = require('../../../src/engine/resolution/review');
 const { buildCoachPrompt, ruleReview, factsBlock, transcriptOf, COACH_VERSION } = require('../../../src/ai/agent/persona/coach');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };

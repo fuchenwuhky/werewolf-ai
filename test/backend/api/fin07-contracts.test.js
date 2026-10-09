@@ -24,7 +24,7 @@ const path = require('path');
 const events = require('events');
 
 const { Api } = require('../../../src/api');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { normalizeSeatAnnotation } = require('../../../src/annotations/store');
 const { AUDIO_DEFAULTS } = require('../../../web/shared/locale-state');
 
@@ -263,13 +263,26 @@ test('FIN-07 R5 战绩分桶：正式/Mock/观战/终止互斥，暗恋者按 cr
 test('FIN-07 R7 静态审计扩展：src/engine 与 src/ai 全部模块不得引用私人标注', () => {
   const root = path.join(__dirname, '..', '..', '..', '.');
   const dirs = ['src/engine', 'src/ai'];
+  // 递归枚举：engine／ai 已按域分层，平铺 readdirSync 只会看到目录、扫到 0 个模块，
+  // 断言就会退化成"检查了 0 个文件"的假绿（原实现正是这样在搬家后失效的）。
+  const jsUnder = (rel) => {
+    const out = [];
+    const walk = (d) => {
+      for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+        const next = `${d}/${e.name}`;
+        if (e.isDirectory()) walk(next);
+        else if (e.name.endsWith('.js')) out.push(next);
+      }
+    };
+    walk(rel);
+    return out;
+  };
   let checked = 0;
   for (const d of dirs) {
-    for (const f of fs.readdirSync(path.join(root, d))) {
-      if (!f.endsWith('.js')) continue;
-      const src = fs.readFileSync(path.join(root, d, f), 'utf8');
-      assert.ok(!src.includes('annotations'), `${d}/${f} 不得引用私人标注模块`);
-      assert.ok(!src.includes('AnnotationStore'), `${d}/${f} 不得引用标注存储`);
+    for (const rel of jsUnder(d)) {
+      const src = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.ok(!src.includes('annotations'), `${rel} 不得引用私人标注模块`);
+      assert.ok(!src.includes('AnnotationStore'), `${rel} 不得引用标注存储`);
       checked++;
     }
   }

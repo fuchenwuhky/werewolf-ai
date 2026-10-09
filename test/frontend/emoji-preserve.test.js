@@ -9,7 +9,7 @@
  *
  *   ✓ 钉住「这几条非头像文案必须还在」：逐条给出 文件 + 大致位置 + 必须出现的字面量
  *   ✓ 钉住「头像那套字面量不得回流到 web/app.js / web/m/m.js」
- *   ✓ 钉住 `src/engine/roles.js` / `web/i18n.js` 的 emoji 计数**基线**（跌破基线−容差 = 批量误删）
+ *   ✓ 钉住 `src/engine/rules/roles.js` / `web/i18n.js` 的 emoji 计数**基线**（跌破基线−容差 = 批量误删）
  *   ✗ **不**钉全仓库 emoji 总数 —— 那会让任何正常新增 emoji 都变红，是坏守卫
  *   ✗ **不**钉 **AI 生成**的聊天正文 / 玩家自填姓名里的 emoji **个数** —— 那些本来就该随文案自由变化
  *
@@ -20,9 +20,9 @@
  *   · 聊天内容：两端 `renderEventNode()` 里的气泡模板（公开发言 /「狼队频道」私聊气泡，
  *     它们把玩家名 + 聊天正文嵌进 innerHTML）—— `web/app.js`、`web/m/m.js`
  *   · 发言模板：发言上下文标签表（狼聊/遗言/警上/PK）、阶段状态文案、"正在发言"提示 —— 同上
- *   · 系统消息：两端 `appendSys(...)`、推送/等待/复盘文案，以及**服务端**的 `src/engine/render.js`
+ *   · 系统消息：两端 `appendSys(...)`、推送/等待/复盘文案，以及**服务端**的 `src/engine/render/render.js`
  *   · 玩家姓名：「你是 N号 昵称 · 身份」姓名行、座位警徽徽记，以及**唯二会动昵称的两条路径**
- *     （引擎侧 `src/engine/text.js` 的 sanitizeInline、两端共享的 `web/shared/profile-state.js` 预填）
+ *     （引擎侧 `src/engine/render/text.js` 的 sanitizeInline、两端共享的 `web/shared/profile-state.js` 预填）
  * A 组刻意**不**钉：AI 生成的对局正文（模型爱不爱用 emoji 该自由）、全仓库总数。
  * A 组**抓不到**：① 没列进清单的模板改写；② 把 emoji 换成另一个 emoji（文案改写 ≠ 误删）；
  *   ③ 纯运行时的清洗（例如对 `d.text` 跑一遍 `\p{Extended_Pictographic}` 过滤）——
@@ -213,7 +213,7 @@ test('头像字形：共享徽记模块仍给出 8 枚 SVG 徽记，且渲染结
  * 但**批量下降**（上一次事故的形态：脚本式清洗、整表删掉）一定会跌破下界。
  */
 const EMOJI_BASELINE = [
-  { file: 'src/engine/roles.js', baseline: 15, tolerance: 2, note: '角色图鉴的定位/性格文案' },
+  { file: 'src/engine/rules/roles.js', baseline: 15, tolerance: 2, note: '角色图鉴的定位/性格文案' },
   { file: 'web/i18n.js', baseline: 77, tolerance: 8, note: '界面外壳文案' },
 ];
 
@@ -286,8 +286,8 @@ const REQUIRED_CHAT_LITERALS = [
   { file: 'web/shared/game-locale.js', category: '系统消息', literal: `'⏳ 正在生成复盘…'`, note: '手机端复盘生成中的系统消息改走字典' },
   { file: 'web/app.js', category: '系统消息', literal: '🕯 ${icons[d.step] || \'\'} ${escapeHtml(window.WWGameLocale.nightSequence(d, I18N.getLocale()))}', note: '桌面端夜间固定流程播报；蜡烛与角色图标保留，不冒充行动进度' },
   { file: 'web/m/m.js', category: '系统消息', literal: '🕯 ${escapeHtml(window.WWGameLocale.nightSequence(d, I18N.getLocale()))}', note: '手机端夜间固定流程播报；蜡烛保留，不冒充行动进度' },
-  { file: 'src/engine/render.js', category: '系统消息', literal: `🕯 ${'$'}{d.label}`, note: '**服务端**系统消息渲染（不只是前端才管 emoji）' },
-  { file: 'src/engine/render.js', category: '系统消息', literal: `⚠️ 这是你连续第二晚摄梦此人`, note: '服务端摄梦警告文案（私密系统消息）' },
+  { file: 'src/engine/render/render.js', category: '系统消息', literal: `🕯 ${'$'}{d.label}`, note: '**服务端**系统消息渲染（不只是前端才管 emoji）' },
+  { file: 'src/engine/render/render.js', category: '系统消息', literal: `⚠️ 这是你连续第二晚摄梦此人`, note: '服务端摄梦警告文案（私密系统消息）' },
   // ---- 玩家姓名：姓名行与座位徽记 ----
   {
     file: 'web/app.js', category: '玩家姓名',
@@ -416,7 +416,7 @@ test('缺口 A：聊天流渲染函数体内的 emoji 不得成批减少（地�
  * 只断言"emoji 字符簇数量不变"：清洗该做的活（控制字符、结构标记、长度截断）仍然必须发生。
  */
 test('缺口 A：玩家姓名清洗/预填不得吃掉 emoji（引擎 sanitizeInline + 共享 profile-state）', () => {
-  const { sanitizeInline } = require('../../src/engine/text.js');
+  const { sanitizeInline } = require('../../src/engine/render/text.js');
   const cases = ['🐺阿甲', '阿甲👤', '👨‍👩‍👧一家', '👍🏽好评', '1️⃣号', '❤️心'];
   const stripped = [];
   for (const raw of cases) {

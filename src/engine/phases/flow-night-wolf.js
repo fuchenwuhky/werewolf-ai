@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { ROLES } = require('./roles');
+const { ROLES } = require('../rules/roles');
 const { askValidated, fb, randomOf } = require('./flow-ask');
 
 /**

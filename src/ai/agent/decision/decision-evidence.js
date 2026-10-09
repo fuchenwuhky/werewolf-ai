@@ -1,6 +1,6 @@
 /** Deterministic turn/evidence contract. Only seat-authorized events enter this index. */
 'use strict';
-const { ROLES } = require('../../../engine/roles');
+const { ROLES } = require('../../../engine/rules/roles');
 const Speech = require('../speech-guard');
 const VERSION = 'decision-evidence-2';
 const PUBLIC_TASKS = new Set(['speech', 'sheriff_speech', 'pk_speech', 'lastwords']);

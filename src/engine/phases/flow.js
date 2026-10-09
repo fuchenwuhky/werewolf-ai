@@ -15,7 +15,7 @@ const {
   dawnPhase,
   advanceStaleDays,
   STALE_DAYS,
-} = require('./flow-death');
+} = require('../resolution/flow-death');
 const {
   buildSpeechOrder,
   handleExplode,

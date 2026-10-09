@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),http=require('node:http');
-const { Api }=require('../../../src/api'),{ Game }=require('../../../src/engine/game'),J=require('../../../src/ai/context/journal');
+const { Api }=require('../../../src/api'),{ Game }=require('../../../src/engine/game/game'),J=require('../../../src/ai/context/journal');
 const { makeDataDir, savesOf, terminateApi }=require('../../helpers/helpers-tmpdir');
 const log={debug(){},info(){},warn(){},error(){},openGameLog(){},closeGameLog(){}};
 async function fixture(t){

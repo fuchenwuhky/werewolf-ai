@@ -91,12 +91,12 @@ test('缺口一：加载 helpers-tmpdir.js 必须零副作用（不注册 exit �
 
 const UNGUARDED_PINS = [
   // 服务端 system 事件文案（玩家看得见的事件流）
-  ['src/engine/flow.js', '⚠️ ${p.seat}号（${ROLES[p.role].name}）自爆：', '服务端 system：自爆不带人'],
-  ['src/engine/flow.js', '⚔️ 决斗成功：', '服务端 system：决斗成功'],
-  ['src/engine/flow.js', '⚔️ 决斗失败：', '服务端 system：决斗失败'],
-  ['src/engine/flow.js', '⚠️ ${req.seat}号（骑士）的决斗目标已出局，本次决斗取消。', '服务端 system：决斗取消'],
-  ['src/engine/flow.js', '🎩 上警名单：', '服务端 system：上警名单'],
-  ['src/engine/flow.js', '🎩 无人上警，本局没有警长。', '服务端 system：无人上警'],
+  ['src/engine/phases/flow.js', '⚠️ ${p.seat}号（${ROLES[p.role].name}）自爆：', '服务端 system：自爆不带人'],
+  ['src/engine/phases/flow.js', '⚔️ 决斗成功：', '服务端 system：决斗成功'],
+  ['src/engine/phases/flow.js', '⚔️ 决斗失败：', '服务端 system：决斗失败'],
+  ['src/engine/phases/flow.js', '⚠️ ${req.seat}号（骑士）的决斗目标已出局，本次决斗取消。', '服务端 system：决斗取消'],
+  ['src/engine/phases/flow.js', '🎩 上警名单：', '服务端 system：上警名单'],
+  ['src/engine/phases/flow.js', '🎩 无人上警，本局没有警长。', '服务端 system：无人上警'],
   // 前端离线提示
   ['web/pwa.js', '⚠ 已断网：', 'PWA 离线提示'],
   // 进 AI 提示词的字形
@@ -130,7 +130,7 @@ const countEmoji = (text) => {
 // 地板取"实测值 − 容差"；实测值在下面这个用例里打印出来，便于日后必要时**上调**。
 // ⚠ 只许上调，不许为了让用例变绿而下调（同 test/icons.test.js:53 的纪律）。
 const UNGUARDED_FLOORS = [
-  ['src/engine/flow.js', 5],
+  ['src/engine/phases/flow.js', 5],
   ['web/pwa.js', 1],
   ['src/ai/context/context.js', 1],
   ['src/ai/agent/prompts/prompts.js', 1],

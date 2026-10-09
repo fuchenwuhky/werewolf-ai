@@ -6,7 +6,7 @@
 
 const path = require('path');
 const crypto = require('crypto');
-const { reviewFacts, humanSeatOf } = require('../../../../engine/review');
+const { reviewFacts, humanSeatOf } = require('../../../../engine/resolution/review');
 const {
   sourceHash: reviewSourceHash,
   UUID: REVIEW_UUID,

@@ -14,7 +14,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Api } = require('../../../src/api');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 // NEW-17：每个用例一份独占 dataDir（saveDir = <dataDir>/saves）。
 // 不传 saveDir 会落到 api.js 的默认 SAVE_DIR=<repo>/saves，于是 dirname 推导出的
 // <repo>/profiles、<repo>/migrations 成了**全机共享**写点：node --test 并行跑文件时

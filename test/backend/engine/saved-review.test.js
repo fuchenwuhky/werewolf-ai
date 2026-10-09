@@ -109,7 +109,7 @@ test('saved status tracks live running/completed reviews but never loads a game 
 });
 
 test('real HTTP 202 review is readable while pending and completes after reopening with just one simulated provider call', async t => {
-  const f = await fixture(t), { Game } = require('../../../src/engine/game');
+  const f = await fixture(t), { Game } = require('../../../src/engine/game/game');
   const live = new Game({ id: f.g.id, contentLocale: 'en-US', board: f.g.board, players: f.g.players.map(p => ({ name: p.name, isHuman: p.isHuman })),
     logger: { debug() {}, info() {}, warn() {}, error() {} } });
   live.players.forEach((p, i) => Object.assign(p, f.g.players[i]));
@@ -140,7 +140,7 @@ test('anchor-only archived facts can reformat old reviews; corrupt disk records 
 });
 
 function liveEntry(f) {
-  const { Game } = require('../../../src/engine/game');
+  const { Game } = require('../../../src/engine/game/game');
   const g = new Game({ id: f.g.id, contentLocale: 'en-US', board: f.g.board, players: f.g.players.map(p => ({ name: p.name, isHuman: p.isHuman })),
     logger: { debug() {}, info() {}, warn() {}, error() {} } });
   g.players.forEach((p, i) => Object.assign(p, f.g.players[i]));

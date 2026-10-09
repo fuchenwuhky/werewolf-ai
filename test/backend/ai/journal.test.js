@@ -15,11 +15,11 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Game } = require('../../../src/engine/game');
-const { runGame } = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const { runGame } = require('../../../src/engine/phases/flow');
 const { Agent } = require('../../../src/ai/agent/agent');
 const { DecisionJournal, keyOf, PROMPT_VERSION } = require('../../../src/ai/context/journal');
-const { makeRng } = require('../../../src/engine/rng');
+const { makeRng } = require('../../../src/engine/game/rng');
 const { makeMockAgentFactory } = require('../../../scripts/mock-agent');
 const { cleanupAfter } = require('../../helpers/helpers-tmpdir');
 

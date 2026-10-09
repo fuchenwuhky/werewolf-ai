@@ -18,8 +18,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Game } = require('../../../src/engine/game');
-const flow = require('../../../src/engine/flow');
+const { Game } = require('../../../src/engine/game/game');
+const flow = require('../../../src/engine/phases/flow');
 const { Agent } = require('../../../src/ai/agent/agent');
 const llm = require('../../../src/ai/gateway/llm/llm');
 

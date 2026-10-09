@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ROLES } = require('../../../engine/roles');
+const { ROLES } = require('../../../engine/rules/roles');
 const { bucketOf, isTerminated } = require('../../../../web/shared/stats-bucket');
 const { normalizeLocale } = require('../../../../web/shared/locale-state');
 const { GAMES_PAGE_DEFAULT, GAMES_PAGE_MAX } = require('../../constants');

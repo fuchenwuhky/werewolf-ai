@@ -3,8 +3,8 @@
  * 注意：渲染永远只用于"已通过可见性过滤"的事件，本模块不做权限判断。
  */
 'use strict';
-const { ROLES } = require('./roles');
-const Display = require('../../web/shared/game-locale');
+const { ROLES } = require('../rules/roles');
+const Display = require('../../../web/shared/game-locale');
 
 const TASK_META = {
   speech: { label: '发言', needText: true },

@@ -6,9 +6,9 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { ROLES } = require('./roles');
-const { assertEventVisibility } = require('./visibility');
-const { GamePaused, ForceEnded } = require('../platform/errors/errors');
+const { ROLES } = require('../rules/roles');
+const { assertEventVisibility } = require('../rules/visibility');
+const { GamePaused, ForceEnded } = require('../../platform/errors/errors');
 const { initGameInstance, dealGameRoles } = require('./game-init');
 const {
   getMatesOf,
@@ -205,7 +205,7 @@ class Game {
     if (this.finished || this.forceEnded) return { ok: false, error: '对局已结束', errorCode: 'SESSION_FINISHED' };
     if (!this.pending) return { ok: false, error: '当前没有等待你的操作' };
     const { request, resolve } = this.pending;
-    const { validatePayload } = require('./flow');
+    const { validatePayload } = require('../phases/flow');
     const seat = this.pending.seat;
     const ctx = request._ctx || request;
     const v = validatePayload(request.task, payload, ctx, this, seat);

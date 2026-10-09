@@ -9,12 +9,12 @@ const Speech = require('../../../src/ai/agent/speech-guard');
 const corpus = require('../../../scripts/eval/speech-contract');
 const snapshots = require('../../../scripts/eval/decision-contract');
 const { Agent } = require('../../../src/ai/agent/agent');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 const { taskInstruction } = require('../../../src/ai/agent/prompts/prompts');
 const llm = require('../../../src/ai/gateway/llm/llm');
 const { schemaFor } = require('../../../src/ai/agent/prompts/schemas');
 const { DecisionJournal, keyOf } = require('../../../src/ai/context/journal');
-const { validatePayload, _internals } = require('../../../src/engine/flow');
+const { validatePayload, _internals } = require('../../../src/engine/phases/flow');
 const { cleanupAfter } = require('../../helpers/helpers-tmpdir');
 const log = { debug() {}, info() {}, warn() {}, error() {} };
 const first = locale => {

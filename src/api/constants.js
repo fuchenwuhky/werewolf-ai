@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { ROLES } = require('../engine/roles');
+const { ROLES } = require('../engine/rules/roles');
 const { scheduler: defaultScheduler } = require('../ai/scheduling/scheduler');
 
 /** SSE 推送轮询周期（毫秒）：500ms 兼顾感知延迟与 CPU 消耗 */

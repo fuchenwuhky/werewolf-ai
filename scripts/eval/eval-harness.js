@@ -23,11 +23,11 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { Game } = require('../../src/engine/game');
-const { runGame } = require('../../src/engine/flow');
-const { BOARDS } = require('../../src/engine/roles');
-const { mergeRules } = require('../../src/engine/rules');
-const { makeRng } = require('../../src/engine/rng');
+const { Game } = require('../../src/engine/game/game');
+const { runGame } = require('../../src/engine/phases/flow');
+const { BOARDS } = require('../../src/engine/rules/roles');
+const { mergeRules } = require('../../src/engine/rules/rules');
+const { makeRng } = require('../../src/engine/game/rng');
 const { makeMockAgentFactory, auditIsolation } = require('../mock-agent');
 const metrics = require('./metrics');
 

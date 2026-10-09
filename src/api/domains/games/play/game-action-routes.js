@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const { ROLES } = require('../../../../engine/roles');
+const { ROLES } = require('../../../../engine/rules/roles');
 
 /**
  * 处理 POST /api/games/:id/action 人类玩家决策提交（带 pendingId 乐观防重）

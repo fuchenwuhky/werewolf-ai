@@ -1,8 +1,8 @@
 'use strict';
 const crypto = require('node:crypto');
-const { EVENT_VISIBILITY } = require('../../engine/visibility');
-const { ROLES } = require('../../engine/roles');
-const { renderEvent } = require('../../engine/render');
+const { EVENT_VISIBILITY } = require('../../engine/rules/visibility');
+const { ROLES } = require('../../engine/rules/roles');
+const { renderEvent } = require('../../engine/render/render');
 const Locale = require('../../../web/shared/game-locale');
 const Content = require('../../../web/shared/content-locale');
 

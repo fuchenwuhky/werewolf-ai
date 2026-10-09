@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const effort = require('../../../src/ai/scheduling/budgets/effort');
-const { Game } = require('../../../src/engine/game');
+const { Game } = require('../../../src/engine/game/game');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const CFG = { reasoningEffort: 'medium', fastEffort: 'low', maxTokens: 8000, fastMaxTokens: 8000, effortPolicy: 'info' };

@@ -4,11 +4,11 @@
  * 用法：node scripts/simulate.js [--n=50] [--seed=123] [--rules=JSON]
  */
 'use strict';
-const { Game } = require('../src/engine/game');
-const { runGame } = require('../src/engine/flow');
+const { Game } = require('../src/engine/game/game');
+const { runGame } = require('../src/engine/phases/flow');
 const { makeMockAgentFactory, auditIsolation } = require('./mock-agent');
-const { BOARDS } = require('../src/engine/roles');
-const { mergeRules } = require('../src/engine/rules');
+const { BOARDS } = require('../src/engine/rules/roles');
+const { mergeRules } = require('../src/engine/rules/rules');
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);

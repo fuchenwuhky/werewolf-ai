@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Game } = require('../../../src/engine/game');
-const { ROLES } = require('../../../src/engine/roles');
+const { Game } = require('../../../src/engine/game/game');
+const { ROLES } = require('../../../src/engine/rules/roles');
 
 function makeGame(rolesList, rules = {}) {
   const players = rolesList.map((_, i) => ({

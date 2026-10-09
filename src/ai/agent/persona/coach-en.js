@@ -2,8 +2,8 @@
 'use strict';
 const Content = require('../../../../web/shared/content-locale');
 const Display = require('../../../../web/shared/game-locale');
-const { ROLES } = require('../../../engine/roles');
-const { sanitizeInline } = require('../../../engine/text');
+const { ROLES } = require('../../../engine/rules/roles');
+const { sanitizeInline } = require('../../../engine/render/text');
 const { consistencyFacts } = require('../reflection/consistency');
 const { nonceFor, spotlight } = require('./spotlight');
 

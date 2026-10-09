@@ -1,10 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Game } = require('../../../src/engine/game');
-const { ROLES, BOARDS } = require('../../../src/engine/roles');
-const { runGame, _internals } = require('../../../src/engine/flow');
-const { computeScores } = require('../../../src/engine/score');
+const { Game } = require('../../../src/engine/game/game');
+const { ROLES, BOARDS } = require('../../../src/engine/rules/roles');
+const { runGame, _internals } = require('../../../src/engine/phases/flow');
+const { computeScores } = require('../../../src/engine/resolution/score');
 const { makeMockAgentFactory, auditIsolation } = require('../../../scripts/mock-agent');
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };

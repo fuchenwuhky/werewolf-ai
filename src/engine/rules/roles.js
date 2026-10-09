@@ -247,7 +247,7 @@ const ROLE_IDS = Object.keys(ROLES);
 
 const { BOARDS } = require('./boards');
 
-const catalog = require('../../content/rules/catalog.json');
+const catalog = require('../../../content/rules/catalog.json');
 for (const role of catalog.roles) {
   if (!role.engineId || !ROLES[role.engineId]) continue;
   Object.assign(ROLES[role.engineId], { officialNameZh: role.nameZh,

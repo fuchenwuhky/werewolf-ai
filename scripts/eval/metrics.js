@@ -9,7 +9,7 @@
  *  3. 判定口径全部写在注释里，避免"指标看着好看但口径说不清"。
  */
 'use strict';
-const { ROLES } = require('../../src/engine/roles');
+const { ROLES } = require('../../src/engine/rules/roles');
 
 /** 分位数（线性插值）；空数组返回 null */
 function percentile(values, q) {
