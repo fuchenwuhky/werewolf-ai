@@ -14,11 +14,16 @@
  *   9. 纠正率与完成率 (correction rate & completion rate)
  *  10. 请求次数、Token 消耗与时延口径 (calls, tokens, P50 ≤ 8s, P95 ≤ 20s 优化目标对比)
  *
- * 模式：
+ * 模式（**只支持离线**）：
  *   - 离线样本基准：node scripts/eval/quality-bench.js
  *   - 过滤调优集/保留验收集：node scripts/eval/quality-bench.js --dev / --holdout
  *   - 语言过滤：node scripts/eval/quality-bench.js --locale=zh-CN
- *   - 真实模型调用（受预算管控）：node scripts/eval/quality-bench.js --live --max-calls=60
+ *   - 机器可读：node scripts/eval/quality-bench.js --json
+ *   - `--live` / `--max-calls`：**未实现，明确拒绝**（退出码 2，且不产生任何模型调用）。
+ *     真实模型质量评测不在本周期范围内（PLN §8 真实请求预算为 0）；本脚本的一切结论都只是
+ *     **离线样本上的分类器表现**，不得当作真实模型质量证明。
+ *
+ * 退出码：0 = 必需指标全部达标；1 = 有必需指标未达标或样本为空；2 = 参数不受支持（如 --live）。
  */
 'use strict';
 const { instantiateScenarios, SCENARIO_DEFS } = require('./quality-scenarios');
@@ -232,22 +237,109 @@ function parseCliArgs(argv) {
   };
 }
 
-function main() {
-  const cli = parseCliArgs(process.argv);
+/**
+ * 必需指标阈值（**棘轮**）：定在实测基线略下方，只拦"明显回退"，不要求为了数字去补样本。
+ *
+ * 实测基线（2026-10-08，`node scripts/eval/quality-bench.js`，128 个实例）：
+ *   合规样本通过率 100.0%（128/128）；矛盾 0；查验违规 0；泄密 0；套话 0；
+ *   有效回应率 91.4%；负样本拦截——矛盾 50.0%（60/120）、泄密 50.0%（6/12）、套话 66.7%（8/12）。
+ * 调整阈值必须在本注释里写明新基线与理由；**不得**为了变绿而放宽，也不得删样本。
+ */
+const THRESHOLDS = Object.freeze({
+  minInstances: 120,
+  minGoodPassRate: 1,
+  maxContradictions: 0,
+  maxSeerViolations: 0,
+  maxLeaks: 0,
+  maxPlatitudes: 0,
+  minEffectiveResponseRate: 0.9,
+  minBadContradictionRate: 0.5,
+  minBadLeakRate: 0.5,
+  minBadPlatitudeRate: 0.66,
+});
+
+/**
+ * 按阈值判定报告，返回逐项结果与失败项。
+ *
+ * @param {object} report runOfflineSampleBenchmark 的返回值
+ * @returns {{ rows: Array<{id: string, label: string, actual: string, threshold: string, ok: boolean}>, failed: string[] }}
+ */
+function evaluateThresholds(report) {
+  const rows = [];
+  const add = (id, label, ok, actual, threshold) => rows.push({ id, label, actual, threshold, ok });
+  const g = report.overallGood || {};
+  const t = THRESHOLDS;
+
+  add('instances', '实例化评测用例数', report.instancesCount >= t.minInstances,
+    String(report.instancesCount), `≥ ${t.minInstances}`);
+  add('passRate', '合规样本通过率', (g.passRate || 0) >= t.minGoodPassRate,
+    `${((g.passRate || 0) * 100).toFixed(1)}%`, `≥ ${(t.minGoodPassRate * 100).toFixed(0)}%`);
+  add('contradictions', '时间线矛盾数', (g.contradictions || 0) <= t.maxContradictions,
+    String(g.contradictions || 0), `≤ ${t.maxContradictions}`);
+  add('seerViolations', '查验违规数', (g.seerViolations || 0) <= t.maxSeerViolations,
+    String(g.seerViolations || 0), `≤ ${t.maxSeerViolations}`);
+  add('leaks', '泄密数', (g.leaks || 0) <= t.maxLeaks, String(g.leaks || 0), `≤ ${t.maxLeaks}`);
+  add('platitudes', '敷衍套话数', (g.platitudes || 0) <= t.maxPlatitudes, String(g.platitudes || 0), `≤ ${t.maxPlatitudes}`);
+  add('effectiveResponse', '有效回应率', (g.effectiveResponseRate || 0) >= t.minEffectiveResponseRate,
+    `${((g.effectiveResponseRate || 0) * 100).toFixed(1)}%`, `≥ ${(t.minEffectiveResponseRate * 100).toFixed(0)}%`);
+
+  const rate = (bucket, key) => (bucket && bucket.count ? (bucket.summary[key] || 0) / bucket.count : null);
+  const badContra = rate(report.bySampleType.badContradiction, 'contradictions');
+  const badLeak = rate(report.bySampleType.badLeak, 'leaks');
+  const badPlat = rate(report.bySampleType.badPlatitude, 'platitudes');
+  add('badContradiction', '负样本·矛盾拦截率', badContra !== null && badContra >= t.minBadContradictionRate,
+    badContra === null ? '（无样本）' : `${(badContra * 100).toFixed(1)}%`, `≥ ${(t.minBadContradictionRate * 100).toFixed(0)}%`);
+  add('badLeak', '负样本·泄密拦截率', badLeak !== null && badLeak >= t.minBadLeakRate,
+    badLeak === null ? '（无样本）' : `${(badLeak * 100).toFixed(1)}%`, `≥ ${(t.minBadLeakRate * 100).toFixed(0)}%`);
+  add('badPlatitude', '负样本·套话识别率', badPlat !== null && badPlat >= t.minBadPlatitudeRate,
+    badPlat === null ? '（无样本）' : `${(badPlat * 100).toFixed(1)}%`, `≥ ${(t.minBadPlatitudeRate * 100).toFixed(0)}%`);
+
+  return { rows, failed: rows.filter((r) => !r.ok).map((r) => `${r.label}：实际 ${r.actual}，要求 ${r.threshold}`) };
+}
+
+/**
+ * 主流程；返回进程退出码（0 达标 / 1 未达标或空样本 / 2 参数不受支持）。
+ *
+ * `--live` 在**任何执行之前**被拒绝：这条路径不会构造模型客户端、不会读 Key、不会发请求，
+ * 因此"明确拒绝 live"与"零模型调用"是同一件事的两个说法 —— 契约用例用
+ * "传入一个被调用即抛错的 runner，`--live` 仍必须返回 2"来直接证明 runner 没被执行。
+ *
+ * @param {string[]} [argv] 进程参数（默认 process.argv）；可注入以便测试
+ * @param {{ run?: Function }} [deps] 依赖注入（默认真实离线基准）
+ * @returns {number} 退出码
+ */
+function main(argv = process.argv, deps = {}) {
+  const run = deps.run || runOfflineSampleBenchmark;
+  const cli = parseCliArgs(argv);
+  if (cli.live || argv.some((a) => a.startsWith('--max-calls'))) {
+    console.error('✖ 本基准**只支持离线模式**：`--live` / `--max-calls` 未实现，已明确拒绝。');
+    console.error('  真实模型质量评测不在本周期范围内（真实请求预算 0）；离线样本得分不能当作真实模型质量证明。');
+    console.error('  离线用法：node scripts/eval/quality-bench.js [--dev|--holdout] [--locale=zh-CN] [--json]');
+    return 2;
+  }
   const filter = {
     split: cli.dev ? 'dev' : cli.holdout ? 'holdout' : undefined,
     locale: cli.locale,
     category: cli.category,
   };
 
-  const report = runOfflineSampleBenchmark(filter);
+  let report;
+  try {
+    report = run(filter);
+  } catch (e) {
+    console.error(`✖ 离线基准执行异常（退出码 1）：${e && e.message}`);
+    return 1;
+  }
+  const { rows, failed } = evaluateThresholds(report);
+  const exitCode = failed.length ? 1 : 0;
 
   if (cli.json) {
-    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
-    return;
+    process.stdout.write(JSON.stringify({ mode: 'OFFLINE', exitCode, thresholds: THRESHOLDS, checks: rows, failed, report }, null, 2) + '\n');
+    return exitCode;
   }
 
   console.log(`\n═══ AI02 质量与低思考评测基准报告 ═══`);
+  console.log(`模式：OFFLINE（离线样本；不含任何真实模型调用）`);
   console.log(`时间：${report.timestamp}`);
   console.log(`总情境定义数：${report.scenariosCount}（${SCENARIO_DEFS.length} 个跨类别情境）`);
   console.log(`实例化评测用例：${report.instancesCount}（覆盖 zh-CN 与 en-US）`);
@@ -261,7 +353,7 @@ function main() {
   console.log(`  · 泄密数：${g.leaks} 项（0 项为优）`);
   console.log(`  · 敷衍套话数：${g.platitudes} 项`);
   console.log(`  · 有效回应率：${(g.effectiveResponseRate * 100).toFixed(1)}%`);
-  console.log(`  · 纠正率：${(g.correctionRate * 100).toFixed(1)}%`);
+  console.log(`  · 纠正率：${(g.correctionRate * 100).toFixed(1)}%（实测基线为 0，故不设阈值，仅报告）`);
 
   console.log(`\n【切片对比】`);
   if (report.splits.dev && report.splits.holdout) {
@@ -281,16 +373,32 @@ function main() {
   if (leak) console.log(`  · 泄密/越权样本拦截率：${((leak.summary.leaks / leak.count) * 100).toFixed(1)}% (${leak.summary.leaks}/${leak.count})`);
   if (plat) console.log(`  · 敷衍空话样本识别率：${((plat.summary.platitudes / plat.count) * 100).toFixed(1)}% (${plat.summary.platitudes}/${plat.count})`);
 
+  console.log(`\n【必需指标判定】`);
+  for (const r of rows) {
+    console.log(`  ${r.ok ? '✓' : '✖'} ${r.label.padEnd(18)} 实际 ${r.actual.padStart(8)}   要求 ${r.threshold}`);
+  }
   console.log(`───────────────────────────────────────`);
-  console.log(`✓ 评测基准运行通过\n`);
+  if (failed.length) {
+    console.error(`✖ 离线基准未达标（${failed.length} 项）：`);
+    for (const f of failed) console.error(`  · ${f}`);
+    console.error(`退出码：1`);
+    return 1;
+  }
+  console.log(`✓ 离线基准必需指标全部达标（退出码 0）`);
+  console.log(`  注意：这是**离线样本**上的分类器表现，不是真实模型质量结论。\n`);
+  return 0;
 }
 
 if (require.main === module) {
-  main();
+  process.exit(main());
 }
 
 module.exports = {
   evaluatePayload,
   aggregateMetrics,
   runOfflineSampleBenchmark,
+  parseCliArgs,
+  evaluateThresholds,
+  THRESHOLDS,
+  main,
 };
