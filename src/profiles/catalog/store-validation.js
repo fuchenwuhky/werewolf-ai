@@ -14,13 +14,25 @@ const MAX_NICKNAME = 20;
 const MAX_BIO = 100;
 const AVATARS = ['scholar', 'hunter', 'seer', 'wolf', 'witch', 'night', 'candle', 'mask'];
 
+/** 并发冲突（乐观锁 revision 不匹配）：调用方应重新读取后再改，不要盲目重试同一份数据 */
 class ConflictError extends Error {
+  /**
+   * @param {string} msg 面向调用方的说明
+   */
   constructor(msg) { super(msg); this.code = 409; }
 }
+/** 输入不合法（字段缺失、超长、格式不对）：调用方应修正请求，重试无用 */
 class ValidationError extends Error {
+  /**
+   * @param {string} msg 面向调用方的说明
+   */
   constructor(msg) { super(msg); this.code = 400; }
 }
+/** 目标不存在（档案已被删除或 id 不对）：与"无权限"区分开，便于前端给出正确提示 */
 class NotFoundError extends Error {
+  /**
+   * @param {string} msg 面向调用方的说明
+   */
   constructor(msg) { super(msg); this.code = 404; }
 }
 

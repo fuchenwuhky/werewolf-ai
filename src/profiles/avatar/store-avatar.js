@@ -129,24 +129,35 @@ async function clearCustomAvatar(store, id, { expectedRevision } = {}) {
 }
 
 /**
- * 读取自定义头像二进制数据
- * @param {object} store - 存储实例
- * @param {string} id - profileId
- * @param {object} [opts] - 选项
- * @returns {{data: Buffer, mime: string, sha256: string, bytes: number, etag: string}}
+ * 读取头像文件字节；文件不存在转成 404，其余 IO 故障原样抛出。
+ *
+ * @param {object} store 存储实例
+ * @param {string} id profileId
+ * @returns {Buffer} 文件内容
+ * @throws {NotFoundError} 文件缺失
  */
-function readCustomAvatar(store, id, { expectedSha = null } = {}) {
-  const prof = store.get(id);
-  const ca = prof.customAvatar;
-  if (!ca || !ca.sha256) throw new NotFoundError('该档案没有自定义头像');
-  if (expectedSha && expectedSha !== ca.sha256) throw new NotFoundError('该头像版本已过期（URL 内容哈希与当前头像不一致）');
-  let data;
+function readAvatarBytes(store, id) {
   try {
-    data = fs.readFileSync(store.avatarFile(id));
+    return fs.readFileSync(store.avatarFile(id));
   } catch (e) {
+    // 文件缺失＝这个头像不存在（404）；权限/IO 等真实故障必须原样上抛，不能一律当"没有"
     if (e && e.code === 'ENOENT') throw new NotFoundError('自定义头像文件缺失');
     throw e;
   }
+}
+
+/**
+ * 校验头像字节并核对它与档案元数据的一致性。
+ *
+ * 两道都过才返回：① 字节本身是合法头像（解码失败＝文件损坏，500）；
+ * ② 字节摘要与档案里记录的一致（不一致说明磁盘与元数据不同步，同样 500）。
+ * 两者都是"服务端数据坏了"，不是用户输入问题，所以用 500 而不是 400。
+ *
+ * @param {Buffer} data 文件内容
+ * @param {object} ca 档案里的 customAvatar 元数据
+ * @returns {object} 校验结果（含 sha256／bytes）
+ */
+function checkAvatarBytes(data, ca) {
   let checked;
   try {
     checked = validateAvatarBuffer(data);
@@ -158,6 +169,27 @@ function readCustomAvatar(store, id, { expectedSha = null } = {}) {
       `自定义头像与档案元数据不一致（文件 ${checked.sha256.slice(0, 12)}… ≠ 档案记录 ${ca.sha256.slice(0, 12)}…）`
     ), { code: 500 });
   }
+  return checked;
+}
+
+/**
+ * 读取自定义头像二进制数据。
+ *
+ * `expectedSha` 用于"带内容哈希的 URL"：与当前头像不一致即 404（旧链接应当失效，
+ * 而不是拿到新头像 —— 否则缓存与页面会张冠李戴）。
+ *
+ * @param {object} store 存储实例
+ * @param {string} id profileId
+ * @param {{expectedSha?: string|null}} [opts] 期望的内容摘要（URL 里带的那份）
+ * @returns {{data: Buffer, mime: string, sha256: string, bytes: number, etag: string}} 头像数据与响应头信息
+ */
+function readCustomAvatar(store, id, { expectedSha = null } = {}) {
+  const prof = store.get(id);
+  const ca = prof.customAvatar;
+  if (!ca || !ca.sha256) throw new NotFoundError('该档案没有自定义头像');
+  if (expectedSha && expectedSha !== ca.sha256) throw new NotFoundError('该头像版本已过期（URL 内容哈希与当前头像不一致）');
+  const data = readAvatarBytes(store, id);
+  const checked = checkAvatarBytes(data, ca);
   return { data, mime: AVATAR_MIME, sha256: checked.sha256, bytes: checked.bytes, etag: `"${checked.sha256}"` };
 }
 

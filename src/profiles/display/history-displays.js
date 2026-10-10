@@ -47,8 +47,8 @@ function recordIdentityOk(key, r, scope) {
     && r.targetLocale === TARGET && r.viewerScope === scope;
 }
 /**
- * 校验记录的内容与版本字段：两个来源哈希、正修订号、用户编辑标记、翻译器版本格式、
- * 更新时间可解析（不接受 Invalid Date 落盘）。
+ * 校验记录的内容与版本字段：两个来源哈希、正修订号、用户编辑标记、更新时间可解析
+ * （不接受 Invalid Date 落盘）、翻译器版本格式合法。
  * @param {object} r 待校验记录（调用前已确认存在且归属正确）
  * @returns {boolean} 全部成立为 true
  */
@@ -97,7 +97,7 @@ function normalizeMap(raw, scope = SCOPE) {
  * @param {object} row 公开历史行（含 seq、text 与 presentation 的两个来源哈希）
  * @param {object} records 已规范化的记录表
  * @param {string} [scope] 期望的可见范围
- * @returns {{seq: number, sourceText: string, sourceHash: string, sourceEventHash: string, targetLocale: string, viewerScope: string, translation: (object|null), status: string}} 展示快照
+ * @returns {{seq: number, sourceText: string, sourceHash: string, sourceEventHash: string, targetLocale: string, viewerScope: string, translation: object|null, status: string}} 展示快照
  */
 function snapshot(row, records, scope = SCOPE) {
   const translation = records[row.seq] || null;

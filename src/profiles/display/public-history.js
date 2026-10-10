@@ -339,7 +339,7 @@ function voteRevealData(d, raw) {
   d.tally = tally(raw.tally);
   d.curseBonus = tally(raw.curseBonus);
   d.ballotsMissing = ballotsMissing(raw, d.votes);
-  d.totalsMissing = totalsMissing(raw, d.votes);
+  d.totalsMissing = totalsMissing(raw, d.votes, d.tally);
   // 逐张检查权重是否可读；任一缺失即视为整份记录不完整
   d.incomplete = d.ballotsMissing || d.totalsMissing || d.votes.some(v => !number(v.weight));
   // 旧存档的残缺投票仍可展示，但缺失的权重与总票数一律不猜、不重算
@@ -358,18 +358,20 @@ function ballotsMissing(raw, votes) {
 }
 
 /**
- * 判定汇总票数是否缺失或不完整：非对象、键值不像座位号与票数、或有明细却没有任何汇总，都算缺失。
- * "有明细无汇总"单独判定，避免把全 0 票的残缺记录当成正常结果。
+ * 判定汇总票数是否缺失或不完整：非对象、键值不像座位号与票数、或有明细却没有任何"可读"汇总，都算缺失。
+ * 最后一条比的是**投影后的**汇总表：原始键若全被投影丢弃（如 4 位数字键），也等同于没有汇总，
+ * 这样"有明细无可用汇总"不会被误判成正常结果。
  *
  * @param {object} raw 事件原始 data
  * @param {Array} votes 已投影的选票
+ * @param {object} projected 已投影的汇总表（tally 的产物）
  * @returns {boolean} 缺失或不完整返回 true
  */
-function totalsMissing(raw, votes) {
+function totalsMissing(raw, votes, projected) {
   return !raw.tally || typeof raw.tally !== 'object' || Array.isArray(raw.tally)
     // 汇总里的每个键值都必须像座位号与票数，否则整份汇总不可信
     || Object.entries(raw.tally).some(([key, n]) => /^\d{1,3}$/.test(key) && (!seat(+key) || !number(n)))
-    || votes.length > 0 && Object.keys(raw.tally).length === 0;
+    || votes.length > 0 && Object.keys(projected).length === 0;
 }
 
 /**
