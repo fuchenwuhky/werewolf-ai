@@ -142,6 +142,7 @@ function forgetGameJournal(api, id) {
     api.journal.forget(id);
     return null;
   } catch (error) {
+    // 失败回调：不在这里作答，把异常原样交回调用方按 503 + { error, code } 处理
     return error;
   }
 }

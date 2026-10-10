@@ -35,6 +35,7 @@ async function repointDefaultProfile(api, invalidId) {
       api.profileMigration.setDefaultId(next);
     }
   } catch (e) {
+    // 失败回调：只告警不抛出 —— 内存里已生效，不能让"标记写不进去"拖垮用户的归档/删除
     api.logger.warn('profiles', `重指向默认档案标记落盘失败（已在内存生效为 ${next}）：${e.message}`);
   }
   return next;
@@ -219,6 +220,7 @@ async function handleUpdateProfile(api, res, pid, body) {
     if (prof.archivedAt) await repointDefaultProfile(api, pid);
     return api.json(res, 200, { profile: prof });
   } catch (e) {
+    // 失败回调：校验/并发/存储错误统一按 statusOf（缺省 400）作答，并原样带出错误码
     return api.json(res, api.statusOf(e, 400), { error: e.message, code: e.code });
   }
 }
@@ -256,6 +258,7 @@ async function handleTrashProfile(api, res, pid) {
     await repointDefaultProfile(api, pid);
     return api.json(res, 200, { ok: true, archiveId: info.archiveId });
   } catch (e) {
+    // 失败回调：占用检查/存储错误统一按 statusOf（缺省 400）作答，只带 error 不带 code
     return api.json(res, api.statusOf(e, 400), { error: e.message });
   }
 }
@@ -322,6 +325,7 @@ async function handleRestoreProfile(api, res, archiveId) {
     if (!prof) return api.json(res, 404, { error: '回收区数据已搬回，但档案文件缺失，无法恢复' });
     return api.json(res, 200, { ok: true, profile: restoredProfileSummary(prof), unarchived: restored.unarchived });
   } catch (e) {
+    // 失败回调：归档不存在/位置冲突/存储错误统一按 statusOf（缺省 400）作答
     return api.json(res, api.statusOf(e, 400), { error: e.message });
   }
 }
@@ -341,6 +345,7 @@ async function handleTouchProfile(api, res, pid) {
     const after = api.profiles.get(pid);
     return api.json(res, 200, { ok: true, profileId: pid, lastUsedAt: after.lastUsedAt, revision: after.revision });
   } catch (e) {
+    // 失败回调：心跳要求强一致（raise: true），失败按 statusOf（缺省 500）如实上报
     return api.json(res, api.statusOf(e, 500), { error: e.message });
   }
 }
