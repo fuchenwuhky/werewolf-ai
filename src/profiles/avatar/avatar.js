@@ -226,6 +226,8 @@ function assertImageDataReadable(buf, chunks, ihdr, label = '头像') {
   try {
     raw = zlib.inflateSync(Buffer.concat(parts), { maxOutputLength: expected });
   } catch (e) {
+    // 解压失败（zlib 流损坏／IDAT 被截断／超出 maxOutputLength）：按"无法完整读取"处理，
+    // 不做部分解压、不降级放行 —— 这类文件交给浏览器就是一张破图
     throw new AvatarError(`PNG 图像数据无法完整读取（解压失败：${e.message}）`);
   }
   if (raw.length !== expected) {

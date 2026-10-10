@@ -108,8 +108,9 @@ class ProfileMigration {
       // 为空时**直接 return**，那个失效的 id 原封不动留在磁盘上，每次启动都被重读一遍。
       this._clearDefaultId();
     }
-    // ② 按昵称查找（兼容升级）：只认未归档的同名档案，命中即复用它而不是新建
+    // ② 按昵称查找（兼容升级）
     const profiles = this.store.list({ includeArchived: true });
+    // 只认未归档的同名档案：命中即复用它，而不是凭空再建一个「默认玩家」
     const legacy = profiles.find((p) => p.nickname === '默认玩家' && !p.archivedAt);
     if (legacy) {
       this.defaultId = legacy.id;
@@ -253,7 +254,27 @@ class ProfileMigration {
     return true;
   }
 
-  /** 执行迁移（幂等）。返回 {steps: 实际执行列表, defaultId, taggedSaves} */
+  /** 把 saves/ 下需要迁移的存档复制进备份目录（跳过旧经验池 experiences.json）。
+   *
+   *  约定：saves/ 不存在时静默跳过（不建空备份、不报错）；只复制 .json；
+   *  备份是"动手前的现场快照"，源文件一律保留不删，复制失败会抛错给调用方（保留现场）。
+   *
+   *  @param {string} backupDir 备份目录（调用方已确保其存在）
+   *  @returns {void} */
+  _copySavesTo(backupDir) {
+    if (!fs.existsSync(this.savesDir)) return;
+    for (const f of fs.readdirSync(this.savesDir)) {
+      if (!f.endsWith('.json') || f === 'experiences.json') continue;
+      fs.copyFileSync(path.join(this.savesDir, f), path.join(backupDir, f));
+    }
+  }
+
+  /** 执行迁移（幂等）。返回 {steps: 实际执行列表, defaultId, taggedSaves}
+   *
+   *  顺序与可重入约定：步骤固定按 backup → default → own-tag → exp → exp-owner → done 推进，
+   *  每步先做事实、再写游标、最后 push 进 executed（executed 只列**本次真正执行**的步骤）；
+   *  已记入游标的步骤不再重复执行，但 default 步例外——它每次运行都会解析一次默认档案
+   *  （游标已有记录时也只复用既有档案，不新建）。任一步抛错都保留现场，重跑从游标继续。 */
   async run() {
     const executed = [];
     let defaultId = null;
@@ -263,12 +284,7 @@ class ProfileMigration {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const backupDir = path.join(this.dir, `backup-${stamp}`);
       fs.mkdirSync(backupDir, { recursive: true });
-      if (fs.existsSync(this.savesDir)) {
-        for (const f of fs.readdirSync(this.savesDir)) {
-          if (!f.endsWith('.json') || f === 'experiences.json') continue;
-          fs.copyFileSync(path.join(this.savesDir, f), path.join(backupDir, f));
-        }
-      }
+      this._copySavesTo(backupDir);
       this._mark('backup');
       executed.push('backup');
       this._log(`迁移备份完成：${backupDir}`);

@@ -141,7 +141,7 @@ class BatchTranslationManager {
   /**
    * 建立内部任务记录（含内部控制信号），字段初值在此定型。
    *
-   * 约定：maxRequests 取「≥1 的数值」，非法（NaN／0／负数／undefined）一律回落 10；
+   * 约定：maxRequests 取「≥1 的数值」—— 非数值／NaN／0 回落默认 10，负数被抬到下限 1；
    * 所有计数从 0 起，status 从 running 起，results 为空数组。
    *
    * @param {string} jobId 任务标识
@@ -203,8 +203,9 @@ class BatchTranslationManager {
    */
   async _processTasks(job, tasks, translator) {
     for (let i = 0; i < tasks.length; i++) {
+      const item = tasks[i];
       if (this._settleStopBefore(job, tasks, i)) break;
-      await this._processItem(job, tasks[i], translator);
+      await this._processItem(job, item, translator);
     }
   }
 
