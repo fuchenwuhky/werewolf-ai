@@ -56,11 +56,16 @@ function checkEnd(game) {
  * @returns {object|null} 胜负描述或 null
  */
 function checkWinWithPending(game) {
+  // 本轮待结算死亡的座位集合（用于把"已死未结算"的玩家排除出存活判定）
   const dead = new Set(game.pendingDeaths.map((d) => d.seat));
+  // 真正还活着的玩家：存活列表里剔除待结算死亡者
   const alive = game.alivePlayers().filter((p) => !dead.has(p.seat));
+  // 存活狼人
   const wolves = alive.filter((p) => game.categoryOf(p) === 'wolf');
   if (wolves.length === 0) return { winner: 'good', reason: '所有狼人已出局，好人阵营获胜！' };
+  // 存活神职
   const gods = alive.filter((p) => game.categoryOf(p) === 'god');
+  // 存活平民
   const villagers = alive.filter((p) => game.categoryOf(p) === 'villager');
   if (gods.length === 0) return { winner: 'wolf', reason: '所有神职出局，狼人屠边成功！' };
   if (villagers.length === 0) return { winner: 'wolf', reason: '所有平民出局，狼人屠边成功！' };
@@ -84,6 +89,7 @@ async function badgeResolve(game, seat) {
     task: 'badge_pass',
     _allowDead: true,
     candidates: game.aliveSeats(),
+  // 兜底：模型未给出合法目标时按"空刀"处理（不消耗随机数、不产生死亡）
   }, fb(() => ({ target: 0 })));
 
   if (v && v.target && game.player(v.target).alive) {
@@ -123,6 +129,7 @@ async function settleDeath(game, seat, cause, opts = {}) {
 
   if (lw) {
     const req = { task: 'lastwords', _allowDead: true };
+  // 遗言/发言类询问：失败时回空文本（不阻断结算流程）
     const v = await askValidated(game, seat, req, fb(() => ({ text: '' })));
     const text = (v && v.text) || '';
     emitSpeech(game, seat, { text: text || '（他没有留下遗言。）', degraded: !text }, 'lastwords');
@@ -158,6 +165,7 @@ async function processShots(game) {
     if (checkEnd(game)) return;
     const seat = game._shots.shift();
     if (!game.player(seat)) continue;
+  // 开枪询问：允许已死亡者应答（_allowDead），失败时回"不开枪"
     const v = await askValidated(game, seat, { task: 'shoot', _allowDead: true }, fb(() => ({ target: 0 })));
     game.emit('shoot', { actor: seat, data: { target: v ? v.target : 0 } });
     if (v && v.target) await settleDeath(game, v.target, 'shot', {});
