@@ -81,6 +81,7 @@ const EVENT_VISIBILITY = {
   system: 'mixed',
 };
 
+  // 把可见性取值渲染成人读文本（undefined 表示"未提供"，与显式的 all/god 区分开）
 const describe = (v) => (v === undefined ? '未提供' : v === 'all' ? "'all'" : v === 'god' ? "'god'" : Array.isArray(v) ? `[${v.join(',')}]` : String(v));
 
 /**
@@ -149,8 +150,11 @@ function assertEventVisibility(type, visibleTo, playerCount) {
 function auditEventSemantics(game) {
   const { ROLES } = require('./roles');
   const problems = [];
+  // 取该座位的角色（座位不存在时 null）
   const role = (s) => (game.player(s) ? game.player(s).role : null);
+  // 该座位是否为狼队成员（按角色表的 team 判定，不硬编码角色名）
   const isWolfSeat = (s) => !!ROLES[role(s)] && ROLES[role(s)].team === 'wolf';
+  // 事件的可见范围数组；非数组（如 all）返回 null，调用方据此区分两种形态
   const seatsOf = (e) => (Array.isArray(e.visibleTo) ? e.visibleTo : null);
   const PRIVATE_ROLE_RULES = {
     seer_check: 'seer',
@@ -174,6 +178,7 @@ function auditEventSemantics(game) {
       case 'wolf_propose':
       case 'wolf_kill':
       case 'wolf_kill_vote':
+  // 狼队频道事件：可见范围必须非空且**全部**是狼
         if (!seats || !seats.length || seats.some((s) => !isWolfSeat(s))) {
           problems.push(`狼队私密事件泄漏 seq=${e.seq} type=${e.type} vis=${describe(e.visibleTo)}`);
         }
