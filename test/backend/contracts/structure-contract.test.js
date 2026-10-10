@@ -171,17 +171,44 @@ test('STEP-009 require 解析：与 lint.js 同语义（搬家后仍能判领域
   assert.strictEqual(resolveRequire('src/ai/x.js', '../../../outside/y'), null, '越出仓库根不参与依赖图');
 });
 
-test('STEP-009 真实仓库：扫描可跑完，分类与统计齐全（不要求零违规，存量在基线里）', () => {
+test('STEP-009 真实仓库：扫描可跑完，分类与统计齐全（不把"有债务"当成通过条件）', () => {
   const { files, problems } = scan(ROOT);
   const kinds = new Set(files.map((f) => f.kind));
   assert.ok(kinds.has('production') && kinds.has('test') && kinds.has('tooling'),
     `统计分类必须齐全（PLN §4 要求测试/生产单列）：${JSON.stringify([...kinds])}`);
   assert.ok(files.length > 100, `治理范围内的文件数过少（${files.length}），扫描范围可能失效`);
-  assert.ok(problems.length > 0, '存量超标必然存在（基线里登记着），若为 0 说明判据失效了');
   for (const p of problems) {
     assert.ok(typeof p.rule === 'string' && typeof p.rel === 'string' && typeof p.detail === 'string',
       `问题条目字段必须齐全：${JSON.stringify(p)}`);
   }
+  // RF-B5：这里**不再**断言 `problems.length > 0`。
+  // 旧断言把"仓库里有债务"钉成了通过条件 —— 那等于禁止把债务清零（清零后这条反而会红），
+  // 方向是反的。判据是否有效改由下面的受控正负夹具证明（见 ①②）。
+});
+
+test('RF-B5 ① 受控正例：夹具里的已知违规必须被抓到（证明判据有效）', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-structure-positive-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // 叶目录塞 9 个文件 → 必须报 density（上限 8）
+  fs.mkdirSync(path.join(dir, 'src', 'leaf'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'README.md'), '# 夹具\n');
+  for (let i = 0; i < 9; i++) fs.writeFileSync(path.join(dir, 'src', 'leaf', `f${i}.js`), 'module.exports = 1;\n');
+  const { problems } = scan(dir);
+  const density = problems.filter((p) => p.rule === 'density' && p.rel === 'src/leaf');
+  assert.strictEqual(density.length, 1, `叶目录 9 个文件必须报 1 条密度违规，实际 ${density.length}`);
+  assert.match(density[0].detail, /9 > 8/);
+});
+
+test('RF-B5 ② 受控负例：合规夹具不得误报（证明判据不是"见到就报"）', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ww-structure-negative-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // 叶目录 2 个文件、非叶 0 个直接文件 → 密度合规；文件也短、注释齐全
+  fs.mkdirSync(path.join(dir, 'src', 'leaf'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'README.md'), '# 夹具\n');
+  fs.writeFileSync(path.join(dir, 'src', 'leaf', 'README.md'), '# 夹具叶\n');
+  fs.writeFileSync(path.join(dir, 'src', 'leaf', 'a.js'), '/** 说明 */\nfunction a() { return 1; }\nmodule.exports = { a };\n');
+  const { problems } = scan(dir);
+  assert.deepStrictEqual(problems, [], `合规夹具不得有任何违规，实际：${JSON.stringify(problems)}`);
 });
 
 test('STEP-009 基线格式非法必须抛错（不得当成空基线静默放过）', (t) => {
