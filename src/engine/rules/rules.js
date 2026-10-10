@@ -86,6 +86,7 @@ const RULE_META = [
       { value: '2', label: '2 票' },
     ],
     desc: '警长在放逐投票中的票权。',
+  // 规则项解析：把外部值转成数字（非法值交由后续校验拒绝，不在此处抛错）
     parse: (v) => Number(v),
   },
   {
@@ -125,6 +126,7 @@ const RULE_META = [
       { value: '4', label: '4 轮' },
     ],
     desc: '每轮每只 AI 狼基于记忆发言一次（建议刀口+理由）；你是狼时可随时插话，可临时 +1 轮（立即生效）或提前结束讨论。',
+  // 同上：数字型规则项的解析器
     parse: (v) => Number(v),
   },
   {
@@ -146,6 +148,7 @@ const RULE_META = [
   {
     key: 'crowVoteBonus', label: '乌鸦附加票', type: 'enum', default: '1',
     options: [{ value: '1', label: '1 票（网易公开规则）' }, { value: '0.5', label: '0.5 票（旧版变体）' }],
+  // 同上：该规则只作用于放逐投票，警长竞选不加票
     parse: (v) => Number(v), desc: '只作用于放逐投票，警长竞选不加票。',
   },
   {
@@ -206,6 +209,7 @@ function mergeRules(partial, defaults = DEFAULT_RULES) {
   return out;
 }
 
+  // 从 src 里挑出 ref 中出现过的键（用于把用户规则与默认规则求交集）
 function pickKnown(src, ref) {
   const out = {};
   for (const k of Object.keys(ref)) {
@@ -234,12 +238,16 @@ function describeRules(rules, board) {
   if (!board || board.hiddenwolf) lines.push(`隐狼夜刀：${rules.hiddenWolfTakeover ? '其他狼人全出局后接刀；此前不知刀口' : '全局不接刀（旧版变体）'}`);
   lines.push(`遗言：首夜死者${rules.lastWords.night1 ? '有' : '无'}遗言；被放逐者${rules.lastWords.exiled ? '有' : '无'}遗言；被枪带走者${rules.lastWords.shotVictim ? '有' : '无'}遗言`);
   const stepNames = { admirer: '暗恋者', gravedigger: '守墓人', guard: '守卫', dreamer: '摄梦人', gargoyle: '石像鬼', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
+  // 判断夜晚顺序里的某一步在当前板子下是否真的有角色可执行
   const hasStep = (s) => {
     if (!board) return true;
+  // 狼人步骤：板子上存在任一狼阵营角色即算存在
     if (s === 'wolf') return Object.keys(board).some((k) => ['wolf', 'wolfking', 'whitewolfking', 'wolfbeauty', 'hiddenwolf', 'gargoyle'].includes(k) && board[k] > 0);
     return (board[s] || 0) > 0;
   };
+  // 夜晚顺序行：只列出本板子实际会执行的步骤（过滤掉无角色的步骤）
   lines.push(`夜晚顺序：${rules.nightOrder.filter(hasStep).map((s) => stepNames[s] || s).join(' → ')}`);
+  // 统一加上项目符号，便于直接展示给人看
   return lines.map((l) => '· ' + l).join('\n');
 }
 
