@@ -46,5 +46,5 @@ node scripts/checks/backend/structure-gate.js --update-baseline # 重写基线�
 ## 相关
 
 - [上级节点](../README.md)、[后端检查](../backend/README.md)
-- [协作规定 GOV §9.2 历史债务基线](../../../docs/collaboration/GOV-0001-collaboration-rules-v1.1.md)
+- [协作规定 GOV §9.2 历史债务基线](../../../docs/collaboration/GOV-0001-collaboration-rules-v1.2.md)
 - [后端计划 PLN v1.1 §4 量化目标](../../../docs/work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)

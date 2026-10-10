@@ -4,7 +4,7 @@
 
 ## 协作规定与当前状态
 
-- [协作规定 GOV-0001 v1.1](collaboration/GOV-0001-collaboration-rules-v1.1.md)：网页优先／暂停打包、双分支串行、每阶段提交、周期末合并推送。当前审批以任务 DEC 为准。
+- [协作规定 GOV-0001 v1.1](collaboration/GOV-0001-collaboration-rules-v1.2.md)：网页优先／暂停打包、双分支串行、每阶段提交、周期末合并推送。当前审批以任务 DEC 为准。
 - [C01 周期入口](work-items/2026/C01-web-debt/README.md)：两计划及路径补充已批准，后端施工中，前端等待后端验收与开工授权。
 - [后端施工计划 PLN-20261008-002 v1.1](work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)：真实门禁、代码分层、数据／AI 合同和共享模块交接。
 - [前端施工计划 PLN-20261008-003 v1.1](work-items/2026/C01-web-debt/frontend/planning/PLN-20261008-003-frontend-v1.1.md)：结构／样式清债、完整旅程、双语／动效、浏览器视觉验收；配套路线／清单从任务入口阅读。

@@ -1,6 +1,6 @@
 # 计划周期与任务登记
 
-按“周期 → 端别 → 研究／计划／交付”归档，每个目录保留 README。执行规范见 [GOV-0001 v1.1](../collaboration/GOV-0001-collaboration-rules-v1.1.md)。
+按“周期 → 端别 → 研究／计划／交付”归档，每个目录保留 README。执行规范见 [GOV-0001 v1.1](../collaboration/GOV-0001-collaboration-rules-v1.2.md)。
 
 | 周期 | 目标 | 后端任务 | 前端任务 | 状态 |
 |---|---|---|---|---|

@@ -76,4 +76,4 @@
 ## 相关
 
 - [后端计划 PLN v1.1 §4 目标结构](../docs/work-items/2026/C01-web-debt/backend/planning/PLN-20261008-002-backend-v1.1.md)
-- [协作规定 GOV §6 代码组织与可读性](../docs/collaboration/GOV-0001-collaboration-rules-v1.1.md)
+- [协作规定 GOV §6 代码组织与可读性](../docs/collaboration/GOV-0001-collaboration-rules-v1.2.md)

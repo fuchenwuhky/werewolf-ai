@@ -6,7 +6,7 @@
 
 当前版本源：`1.5.4`，Android versionCode：`11`。2026-10-08 计划前快照：HEAD 为 `1f9e880`，当时有未提交的拆分和 UI 修改、ESLint 阻断及安装包差异。详情见[状态快照](docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)和[问题上报](docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)；后续进度按下方 C01 入口及新证据核对，不沿用旧 HEAD 或据此宣称整体通过。
 
-协作入口：[协作规定与审批流程 v1.1](docs/collaboration/GOV-0001-collaboration-rules-v1.1.md)、[计划与交付表单](docs/collaboration/templates/README.md)、[文档索引](docs/README.md)。开始新任务前先研究和评估，用户批准计划后再形成路线图施工。
+协作入口：[协作规定与审批流程 v1.1](docs/collaboration/GOV-0001-collaboration-rules-v1.2.md)、[计划与交付表单](docs/collaboration/templates/README.md)、[文档索引](docs/README.md)。开始新任务前先研究和评估，用户批准计划后再形成路线图施工。
 
 当前周期：[C01 后端／前端已批准计划与路线](docs/work-items/2026/C01-web-debt/README.md)。两份原计划及共享引用路径补充已批准，后端施工中，前端等待后端验收与明确开工授权。先后端清债并验收，再前端清债与网页精修；当前不打包、不升安装版本。每阶段本地提交，两端及用户网页验收通过后合主线并在周期末推送，再进入下周期。下文构建命令仅保留使用说明，不代表当前获得打包许可。
 
