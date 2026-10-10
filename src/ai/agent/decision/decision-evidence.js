@@ -256,12 +256,26 @@ function validate(payload, contract) {
   const en = contract.contentLocale === 'en-US';
   if (!INTENTS.includes(payload.intent)) return en ? 'Return a valid intent from the task contract.' : '请返回任务合同中的有效 intent。';
   if (!Array.isArray(payload.evidenceIds) || payload.evidenceIds.length > 6) return en ? 'Return evidenceIds as an array of at most 6 IDs; [] is allowed.' : 'evidenceIds 须为最多 6 个 ID 的数组；无证据可填 []。';
+  return evidenceIdsError(payload.evidenceIds, contract, en) || Speech.error(payload, contract);
+}
+
+/**
+ * 校验 `evidenceIds` 的取值：不重复，且全部来自本次冻结索引。
+ *
+ * 调用点在数组形态检查**之后**，因此 `contract.records` 一定已可安全读取。
+ *
+ * @param {number[]} ids 模型给出的证据 id
+ * @param {object} contract 证据合同
+ * @param {boolean} en 是否英文对局
+ * @returns {string|null} 错误说明；null 表示通过
+ */
+function evidenceIdsError(ids, contract, en) {
   // 允许的 id 集合来自本次冻结索引；不在其中一律视为伪造证据
-  const allowed = new Set(contract.records.map(r => r.id)), ids = payload.evidenceIds;
+  const allowed = new Set(contract.records.map(r => r.id));
   // 去重后长度不变＝无重复；再逐个确认都在冻结索引里
   if (new Set(ids).size !== ids.length || ids.some(id => !Number.isInteger(id) || !allowed.has(id))) return en
     ? 'Evidence IDs must be distinct and supplied in this frozen visible index; never cite hidden, future or omitted records.'
     : '证据 ID 须不重复且来自本次冻结可见索引，不能引用隐藏、未来或未提供的记录。';
-  return Speech.error(payload, contract);
+  return null;
 }
 module.exports = { VERSION, SPEECH_GUARD_VERSION: Speech.VERSION, PUBLIC_TASKS, INTENTS, MAX_RECORDS, build, render, validate };
