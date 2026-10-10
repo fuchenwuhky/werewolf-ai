@@ -1,0 +1,67 @@
+{
+  "rows": [
+    {
+      "scenario": "正常结束（对照）",
+      "oldVerdict": "PASS",
+      "oldProblems": [],
+      "newVerdict": "PASS",
+      "newProblems": []
+    },
+    {
+      "scenario": "非零退出 7（LCOV 合法）",
+      "oldVerdict": "PASS",
+      "oldProblems": [],
+      "newVerdict": "FAIL",
+      "newProblems": [
+        "覆盖率子进程非零退出（status=7）：测试没有正常结束，覆盖率不可采信",
+        "测试摘要缺失（读不到 ℹ tests／pass／fail）：说明测试没跑完，不能只看覆盖率数字"
+      ]
+    },
+    {
+      "scenario": "被 SIGTERM 终止",
+      "oldVerdict": "PASS",
+      "oldProblems": [],
+      "newVerdict": "FAIL",
+      "newProblems": [
+        "覆盖率子进程被信号终止（SIGTERM）：测试没有跑完，覆盖率不可采信",
+        "测试摘要缺失（读不到 ℹ tests／pass／fail）：说明测试没跑完，不能只看覆盖率数字"
+      ]
+    },
+    {
+      "scenario": "spawn 失败（ENOBUFS）",
+      "oldVerdict": "PASS",
+      "oldProblems": [],
+      "newVerdict": "FAIL",
+      "newProblems": [
+        "覆盖率子进程启动失败：spawnSync ENOBUFS",
+        "测试摘要缺失（读不到 ℹ tests／pass／fail）：说明测试没跑完，不能只看覆盖率数字"
+      ]
+    },
+    {
+      "scenario": "摘要缺失（没跑完）",
+      "oldVerdict": "PASS",
+      "oldProblems": [],
+      "newVerdict": "FAIL",
+      "newProblems": [
+        "测试摘要缺失（读不到 ℹ tests／pass／fail）：说明测试没跑完，不能只看覆盖率数字"
+      ]
+    },
+    {
+      "scenario": "摘要显示 1 项失败",
+      "oldVerdict": "FAIL",
+      "oldProblems": [
+        "有 1 项测试失败，覆盖率再高也没有意义"
+      ],
+      "newVerdict": "FAIL",
+      "newProblems": [
+        "有 1 项测试失败，覆盖率再高也没有意义"
+      ]
+    }
+  ],
+  "oldWrongScenarios": [
+    "非零退出 7（LCOV 合法）",
+    "被 SIGTERM 终止",
+    "spawn 失败（ENOBUFS）",
+    "摘要缺失（没跑完）"
+  ]
+}
