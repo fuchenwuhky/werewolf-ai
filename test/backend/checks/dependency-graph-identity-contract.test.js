@@ -105,11 +105,12 @@ test('⑥ 治理范围外的引用不得误报为缺依赖（web/** 不在扫描
   assert.strictEqual(missing.length, 0, `范围外引用不得误报，实际：${JSON.stringify(missing)}`);
 });
 
-test('⑦ 真实仓库：环数为 0，且跨层可达恰好指出 R1-05 那条链', () => {
+test('⑦ 真实仓库：环数为 0、无跨层可达、无断引用（判据有效性由 ①～⑥ 的夹具证明）', () => {
   const r = st.scan(path.join(__dirname, '..', '..', '..'));
   assert.strictEqual(r.cycles.length, 0, '真实仓库当前无环（这次是**用正确身份**算出来的结论）');
-  assert.ok(r.layers.length > 0, '真实仓库存在 R1-05 的跨层可达，必须被报出（该缺陷在 RF-C1 修）');
-  assert.ok(r.layers.every((l) => /src\/decision-history\.js/.test(l.detail)),
-    `当前跨层可达都应经过根级中转模块 decision-history，实际：${JSON.stringify(r.layers.map((l) => l.detail))}`);
+  // RF-C1 已把"引擎经根级中转依赖 AI"（R1-05）修掉，所以这里断言的是**修复后的状态**。
+  // 注意不要反过来把"存在违规"当通过条件 —— 那等于禁止把问题修好（同 RF-B5 的教训）。
+  // 判据本身是否有效由 ①～⑥ 的受控夹具证明（造环必报、合规不报）。
+  assert.deepStrictEqual(r.layers, [], `真实仓库不得再有跨层可达违规，实际：${JSON.stringify(r.layers.map((l) => l.detail))}`);
   assert.strictEqual(r.missing.length, 0, '真实仓库没有断引用');
 });

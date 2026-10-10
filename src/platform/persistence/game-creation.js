@@ -1,5 +1,7 @@
 /** Durable, device-private creation intents. One profile/request UUID identifies one match. */
 'use strict';
+// R1-05：canonical 统一由平台层提供（此前本文件自带一份重复实现）
+const { canonical } = require('../hash/canonical');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -8,11 +10,6 @@ const HASH = /^[a-f0-9]{64}$/;
 
 function failure(code, errorCode, message) {
   return Object.assign(new Error(message), { code, errorCode });
-}
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
-  return value;
 }
 function identity(profileId, requestId) {
   if (!UUID.test(profileId || '') || !UUID.test(requestId || '')) {

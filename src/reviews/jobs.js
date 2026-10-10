@@ -1,4 +1,6 @@
 'use strict';
+// R1-05：canonical 统一由平台层提供
+const { canonical } = require('../platform/hash/canonical');
 // Device-private paid review intents/results. Reads never dispatch a model or repair a file.
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -6,11 +8,6 @@ const GAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const MAX_BYTES = 256 * 1024;
 const fail = (code, errorCode) => Object.assign(new Error(errorCode), { code, errorCode });
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]));
-  return value;
-}
 function sourceHash(game, events = game.events) {
   const frame = { id: game.id, contentLocale: game.contentLocale || 'zh-CN', finished: game.finished,
     day: game.day, phase: game.phase, winner: game.winner, winReason: game.winReason || '', board: game.board,

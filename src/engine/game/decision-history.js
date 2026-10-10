@@ -1,8 +1,15 @@
-/** Sealed, validated actions are history; model candidates remain versioned caches. */
+/**
+ * @file 决策历史：把"已封存并通过校验"的决策作为历史，模型候选只作为带版本的缓存。
+ *
+ * R1-05：本文件原在仓库根、经 `ai/context/journal` 取摘要与合同工具，形成"引擎反向依赖 AI"。
+ * 现在中性合同已下沉到 `platform/journal-contract`，本文件移入 `engine/game/`，
+ * 依赖方向变为 `platform ← engine`（合法）。摘要算法、失败码、兼容合同与键构造**逐条等价**，
+ * 由 `artifacts/acceptance/C01/backend/RF-C/rfc1-golden-snapshot.cjs` 的金标准比对证明。
+ */
 'use strict';
-const Journal = require('./ai/context/journal');
-const { GamePaused } = require('./platform/errors/errors');
-const { assertEventVisibility } = require('./engine/rules/visibility');
+const { digest, contractOf, failure } = require('../../platform/journal-contract/contract');
+const { GamePaused } = require('../../platform/errors/errors');
+const { assertEventVisibility } = require('../rules/visibility');
 const TRACE_TYPES = new Set(['ai_thinking', 'ai_reasoning', 'llm_error', 'ai_status']);
 function pause(game, error) {
   game.pause({ kind: error.kind || 'storage', code: error.code, message: error.message });
@@ -17,7 +24,7 @@ function begin(game, seat, request) {
   const ordinal = (cursors.get(cursor) || 0) + 1; cursors.set(cursor, ordinal);
   const point = { gameId: game.id, day: game.day, phase: game.phase, seat, task: request.task, ordinal, contentLocale: game.contentLocale || 'zh-CN' };
   const semanticRequest = Object.fromEntries(Object.entries(request).filter(([key]) => !key.startsWith('_') || key === '_allowDead'));
-  const requestHash = Journal.digest(semanticRequest), compatibility = Journal.contractOf(game, '', null, requestHash), startSeq = game.seq;
+  const requestHash = digest(semanticRequest), compatibility = contractOf(game, '', null, requestHash), startSeq = game.seq;
   agent._historyUsages = [];
   return {
     point,
@@ -34,7 +41,7 @@ function begin(game, seat, request) {
           if (e.type === 'ai_thinking' && (!Array.isArray(e.visibleTo) || e.visibleTo.length !== 1 || e.visibleTo[0] !== seat)) throw new Error('Invalid trace viewer');
           if (e.type === 'ai_status' && !(e.visibleTo === 'all' || (Array.isArray(e.visibleTo) && e.visibleTo.length === 1 && e.visibleTo[0] === seat))) throw new Error('Invalid status viewer');
         }
-      } catch (_) { pause(game, Journal.failure('JOURNAL_HISTORY_CONFLICT')); }
+      } catch (_) { pause(game, failure('JOURNAL_HISTORY_CONFLICT')); }
       for (const event of hit.meta.trace) {
         const replayed = game.emit(event.type, { actor: seat, visibleTo: event.visibleTo, data: event.data, text: event.text });
         replayed.ts = event.ts; // Recorded diagnostics keep their original clock, not the recovery clock.
@@ -54,7 +61,7 @@ function begin(game, seat, request) {
       return { value: structuredClone(hit.payload) };
     },
     accept(value) {
-      if (game.day !== point.day || game.phase !== point.phase || game.contentLocale !== point.contentLocale) pause(game, Journal.failure('JOURNAL_HISTORY_CONFLICT'));
+      if (game.day !== point.day || game.phase !== point.phase || game.contentLocale !== point.contentLocale) pause(game, failure('JOURNAL_HISTORY_CONFLICT'));
       const trace = game.events.filter(e => e.seq > startSeq && e.actor === seat && TRACE_TYPES.has(e.type))
         .map(e => ({ type: e.type, actor: e.actor, visibleTo: e.visibleTo, data: e.data, text: e.text, ts: e.ts }));
       const agentState = { ...game.serializeAgents()[seat], turns: agent.turns, lastReasoning: agent.lastReasoning || '', lightDays: agent._lightDays || [] };

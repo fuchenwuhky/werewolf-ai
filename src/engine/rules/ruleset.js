@@ -1,17 +1,12 @@
 'use strict';
+// R1-05：canonical 是纯函数且被平台层使用，已下沉到 platform/hash；本文件继续导出以兼容既有引用。
+const { canonical } = require('../../platform/hash/canonical');
 const crypto = require('node:crypto');
 
 const CURRENT_RULESET = Object.freeze({ id: 'werewolf-2026-10-01', version: '1', boardVersion: '1' });
 const LEGACY_RULESET = Object.freeze({ id: 'legacy-1.5.2', version: '1', boardVersion: 'legacy-1.5.2' });
 
 // Stable across object insertion order and game ID remapping. Arrays keep their semantic order.
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]));
-  }
-  return value;
-}
 
 function rulesDigest(board, rules) {
   return crypto.createHash('sha256').update(JSON.stringify(canonical({ board, rules }))).digest('hex');

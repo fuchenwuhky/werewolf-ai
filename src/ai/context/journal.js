@@ -12,42 +12,26 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { normalizeLocale } = require('../../../web/shared/locale-state');
-const { canonical } = require('../../engine/rules/ruleset');
+// R1-05：中性合同（摘要／失败码／兼容合同／键）已下沉到平台层；本文件继续对外导出同样的名字。
+const { PROMPT_VERSION, CONTRACT_VERSION, digest, failure, contractOf, acceptedKeyOf, candidateKeyOf, sha1 } =
+  require('../../platform/journal-contract/contract');
 
-/** Legacy key family, not an invalidation switch. Paid history must retain its keys. */
-const PROMPT_VERSION = 'p1';
-const CONTRACT_VERSION = 'decision-2026-10-03-1';
-const digest = value => crypto.createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-function failure(code = 'JOURNAL_STORAGE_UNAVAILABLE') {
-  return Object.assign(new Error(code === 'JOURNAL_LEGACY_UNVERIFIED'
-    ? 'This legacy reply has no acceptance proof and its prompt cannot be verified. Recovery is paused; no replacement model request was sent.'
-    : code === 'JOURNAL_CORRUPT'
-      ? 'The private decision journal contains an incomplete or damaged record. Recovery is paused; no replacement model request was sent.'
-    : code === 'JOURNAL_HISTORY_CONFLICT'
-      ? 'The sealed decision does not match this game, request or rule version. Recovery is paused; no replacement model request was sent.'
-      : 'The private decision journal could not be read or saved. Recovery is paused to avoid repeating a paid request.'),
-  { code, fatal: true, local: true, kind: 'storage', retryable: false });
-}
-function contractOf(game, promptHash, schema = null, snapshot = promptHash) {
-  return { version: CONTRACT_VERSION, promptHash, schemaHash: digest(schema), snapshotHash: digest(snapshot),
-    contentLocale: game.contentLocale || 'zh-CN', rulesetId: game.rulesetId || 'legacy-1.5.2',
-    rulesetVersion: game.rulesetVersion || '1', rulesDigest: game.rulesDigest || null };
-}
-function acceptedKeyOf(point) {
-  return 'accepted.' + digest({ family: 'accepted-1', gameId: point.gameId, day: point.day, phase: point.phase,
-    seat: point.seat, task: point.task, ordinal: point.ordinal, contentLocale: point.contentLocale || 'zh-CN' }).slice(0, 32);
-}
-function candidateKeyOf(point, variant = '') { return 'candidate.' + digest([acceptedKeyOf(point), variant]).slice(0, 32); }
+/**
+ * 记录完整性校验：`v===2` 且 `integrity` 等于"去掉 integrity 后的正文"的摘要。
+ *
+ * 留在本文件（不下沉到平台合同）：它校验的是**本存储的落盘格式**，属 journal 自己的 IO 语义，
+ * 引擎侧不需要它。它依赖的 `digest` 已来自平台层。
+ *
+ * @param {object} entry 落盘记录
+ * @returns {boolean} 是否完整
+ */
 function intact(entry) {
   if (entry?.v !== 2 || typeof entry.integrity !== 'string') return false;
   try { const { integrity, ...body } = entry; return integrity === digest(body); } catch (_) { return false; }
 }
 
-function sha1(s) {
-  return crypto.createHash('sha1').update(s).digest('hex');
-}
+
 
 /**
  * 决策点的稳定标识。
