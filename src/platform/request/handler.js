@@ -20,18 +20,27 @@ function decodePath(raw) {
 }
 
 /**
- * 创建请求处理器。参数：
- *   api      — Api 实例（/api/* 全部交给它）
- *   serveWeb — (req, res, pathname) => void 静态文件服务
- *   logger   — Logger
+ * 创建请求处理器。
+ *
+ * @param {{api: object, serveWeb: Function, logger: object}} deps
+ *        `api` — Api 实例（`/api/*` 全部交给它）；`serveWeb` — `(req, res, pathname) => void` 静态文件服务；`logger` — 日志器
+ * @returns {Function} `handle(req, res)`：统一入口（解码 → 移动端跳转 → API 或静态）
  */
 function createRequestHandler({ api, serveWeb, logger }) {
+  /**
+   * 单个请求的统一入口。
+   *
+   * @param {import('node:http').IncomingMessage} req 请求
+   * @param {import('node:http').ServerResponse} res 响应
+   * @returns {void}
+   */
   return function handle(req, res) {
     const { URL } = require('url');
     let u;
     try {
       u = new URL(req.url, 'http://localhost');
     } catch (_) {
+      // URL 本身解析不了：这是请求的问题（400），不是服务端故障，更不能让异常冒到进程级
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'bad request' }));
     }
@@ -51,6 +60,8 @@ function createRequestHandler({ api, serveWeb, logger }) {
       return res.end();
     }
     if (pathname.startsWith('/api/')) {
+      // API 抛错兜底：把"解析类失败"映射成语义正确的状态码（413/415/400 而不是清一色 500），
+      // 其余归 500；同时记日志并把响应体收敛成 `{ error }`，不泄漏内部堆栈。
       api.handle(req, res, pathname, u.searchParams).catch((e) => {
         const msg = String(e.message || e);
         const code = /请求体过大/.test(msg) ? 413 : /Content-Type 必须是/.test(msg) ? 415 : /JSON 解析失败/.test(msg) ? 400 : 500;
