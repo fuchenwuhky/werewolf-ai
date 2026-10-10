@@ -21,10 +21,10 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { LIMITS, OUT_OF_SCOPE, scan, fingerprint } = require('./structure');
+const { LIMITS, OUT_OF_SCOPE, scan, fingerprint, measureOf } = require('./structure');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', '..', '..');
-const BASELINE_VERSION = 2;
+const BASELINE_VERSION = 3;
 /**
  * 高基数规则：按「规则 + 路径」记**数量棘轮**，不逐条记指纹。
  * 函数注释这类规则在当前存量上有 1300+ 处，逐条记指纹会把基线文件灌成几 MB；
@@ -85,10 +85,33 @@ function assertCountEntry(c) {
   if (bad) throw new Error(`结构基线计数条目缺字段（需要 rule/rel/count）：${JSON.stringify(c)}`);
 }
 
-/** 读基线（格式非法就抛错，绝不当成空基线静默放过） */
-function loadBaseline(file) {
+/**
+ * 读基线。
+ *
+ * 三种情况必须区分：
+ *   · **格式非法**（缺字段／JSON 坏）→ 抛错，绝不当成空基线静默放过；
+ *   · **版本过旧**（本文件升级过格式，例如新增 `value` 度量字段）→ 默认**抛错**：
+ *     旧基线无法支撑"存量是否恶化"的判定，继续拿它比对只会给出不可信结论；
+ *     只有 `--update-baseline` 迁移时才允许 `allowStale`，此时明确告知并按空基线处理。
+ *   · 正常 → 返回。
+ *
+ * @param {string} file 基线文件路径
+ * @param {{ allowStale?: boolean }} [opts] `allowStale` 仅供 `--update-baseline` 迁移使用
+ * @returns {object} 已校验的基线（或空基线）
+ */
+function loadBaseline(file, opts = {}) {
   if (!fs.existsSync(file)) return emptyBaseline();
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (data && typeof data.version === 'number' && data.version !== BASELINE_VERSION) {
+    if (!opts.allowStale) {
+      throw new Error(`结构基线版本过旧（文件 v${data.version}，当前需要 v${BASELINE_VERSION}）：${file}`
+        + ' —— 旧基线缺少度量字段，无法判定"存量是否恶化"。'
+        + '请用 node scripts/checks/backend/structure-gate.js --update-baseline 重新登记。');
+    }
+    console.error(`⚠ 结构基线版本过旧（文件 v${data.version}，当前需要 v${BASELINE_VERSION}）：${file}`);
+    console.error('  迁移模式：按空基线重新登记（不会静默放绿）。');
+    return emptyBaseline();
+  }
   assertBaselineShape(data, file);
   for (const v of data.violations) assertViolationEntry(v);
   for (const c of data.counts) assertCountEntry(c);
@@ -105,7 +128,7 @@ function baselineContent(problems) {
     // 指纹型条目：规则 + 路径 + 归一化详情（行号漂移不影响匹配）
     .filter((p) => !COUNT_MODE_RULES.includes(p.rule))
     // 落盘形状与基线现有条目一致
-    .map((p) => ({ rule: p.rule, rel: p.rel, detail: p.detail, fingerprint: fingerprint(p) }))
+    .map((p) => ({ rule: p.rule, rel: p.rel, detail: p.detail, fingerprint: fingerprint(p), value: measureOf(p) }))
     // 排序写入，diff 可读
     .sort((a, b) => a.rule.localeCompare(b.rule) || a.rel.localeCompare(b.rel));
   const tally = new Map();
@@ -180,8 +203,8 @@ function classifyProblems(problems, baseline) {
   const advisory = problems.filter((p) => p.advisory);
   // 阻断型问题：除目标值提示以外的全部
   const blocking = problems.filter((p) => !p.advisory);
-  // 基线里的指纹集合：命中即"历史债务"
-  const known = new Set(baseline.violations.map((v) => v.fingerprint));
+  // 基线里的指纹 → 登记时的度量值：命中指纹只能说明"同一处问题"，还要比数值才知道有没有变差
+  const known = new Map(baseline.violations.map((v) => [v.fingerprint, typeof v.value === 'number' ? v.value : null]));
   // 基线里的数量棘轮上限：键与 countKey() 同一口径
   const knownCounts = new Map(baseline.counts.map((c) => [countKey(c), c.count]));
   // 数量棘轮：同一「规则 + 路径」的实际条数超过基线即算新增（超出部分逐条列出）
@@ -190,7 +213,16 @@ function classifyProblems(problems, baseline) {
   const historical = [];
   for (const p of blocking) {
     if (COUNT_MODE_RULES.includes(p.rule)) continue;
-    (known.has(fingerprint(p)) ? historical : fresh).push(p);
+    const fp = fingerprint(p);
+    if (!known.has(fp)) { fresh.push(p); continue; }
+    // 指纹命中，但度量值比基线登记时**更大**＝存量恶化。指纹会归一化数字，只比指纹会漏掉这种变差。
+    const baseValue = known.get(fp);
+    const nowValue = measureOf(p);
+    if (baseValue !== null && nowValue !== null && nowValue > baseValue) {
+      fresh.push({ ...p, detail: `${p.detail}（基线登记时为 ${baseValue}，现为 ${nowValue}：存量不得恶化）` });
+      continue;
+    }
+    historical.push(p);
   }
   const overflowCounts = new Map();
   for (const [key, list] of actualCounts) {
@@ -353,7 +385,8 @@ function main(argv = process.argv.slice(2)) {
   const updateBaseline = argv.includes('--update-baseline');
 
   const result = scan(root);
-  const report = classifyProblems(result.problems, loadBaseline(baselinePath));
+  // 迁移模式（--update-baseline）允许旧版本基线：它本来就要被重写，不该因此卡住
+  const report = classifyProblems(result.problems, loadBaseline(baselinePath, { allowStale: updateBaseline }));
   if (json) printJsonReport(root, result, report);
   else printTextReport(root, result, report, list);
 
@@ -368,4 +401,5 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { DEFAULT_ROOT, BASELINE_VERSION, loadBaseline, baselineContent, countByKind, main };
+module.exports = {
+  BASELINE_VERSION, DEFAULT_ROOT, loadBaseline, baselineContent, countByKind, main };

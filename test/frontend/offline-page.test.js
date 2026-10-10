@@ -27,7 +27,7 @@
  *      （brand:check 会按"CSP 白名单页面"把它当字节哈希路径判红；这里把同一条钉死）。
  *
  * ## 为什么本文件里看不到那个哈希前缀的字面量
- * `test/backend/contracts/guards.test.js` 有一条元断言：任何 `test/**\/*.test.js` 只要**文本里**出现三个
+ * `test/backend/contracts/checks/guards/guards.test.js` 有一条元断言：任何 `test/**\/*.test.js` 只要**文本里**出现三个
  * pin 签名中的任意一个（内联脚本哈希的前缀、品牌 manifest 的 source 哈希字段名、
  * SW 预缓存清单台账的标识符），就必须登记进 `scripts/check-guards.js` 的 `PIN_TESTS`。
  * 本任务的文件范围里没有那个脚本，所以这里把前缀拆成 `'sha' + '256-'` 写

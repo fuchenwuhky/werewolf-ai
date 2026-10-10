@@ -74,46 +74,33 @@ const OUT_OF_SCOPE = Object.freeze([
 const README_NAME = 'README.md';
 
 /**
- * 剥掉一行里的注释，返回剥离结果与该行结束时的块注释状态。
+ * 统计"有效代码行"：**用词法单元判定**，而不是逐行文本启发式。
  *
- * 为什么单独抽出来（而不是在 effectiveLines 里就地展开）：逐行循环因此只剩"数非空行"一件事，
- * 块注释的跨行状态也只有一个明确的进出点。参数 inBlock 表示**进入本行时**是否还在块注释里；
- * 返回值里的 inBlock 表示**本行结束时**是否还在块注释里（未闭合的块注释会一路吞到它的收尾标记）。
+ * 为什么必须换掉文本启发式：按行文本判断注释边界时，合法源码里的**字符串**会被当成注释起始。
+ * 例如一行 `const s = '/*';` 之后紧跟 500 行真实代码，文本启发式会把 502 行算成 1 行
+ * （ACC R1-03 的反例）。词法单元天然区分"字符串里的符号"与"真的注释"。
  *
- * @param {string} raw 原始行
- * @param {boolean} inBlock 进入本行时是否位于块注释内
- * @returns {{line: string, inBlock: boolean}} 去掉注释后的该行内容与出块注释状态
+ * 口径：出现在任一 token 的行都算有效代码行（多行 token 如模板字符串按起止行计入）。
+ * 解析失败时返回 null，由调用方按"无法计量"处理（不猜、不静默算 0）。
+ *
+ * @param {import('eslint').Linter} linter 复用的 Linter 实例
+ * @param {string} rel 仓库相对路径（ESLint 需要 filename 才能按扩展名解析）
+ * @param {string} src 源码
+ * @returns {number|null} 有效代码行数；解析失败返回 null
  */
-function stripLineComments(raw, inBlock) {
-  let line = raw;
-  if (inBlock) {
-    const end = line.indexOf('*/');
-    if (end === -1) return { line: '', inBlock: true };
-    line = line.slice(end + 2);
-    inBlock = false;
+function effectiveLines(linter, rel, src) {
+  try {
+    linter.verify(src, linterConfig(), { filename: rel });
+  } catch {
+    return null;
   }
-  for (;;) {
-    const s = line.indexOf('/*');
-    const d = line.indexOf('//');
-    if (d !== -1 && (s === -1 || d < s)) { line = line.slice(0, d); break; }
-    if (s === -1) break;
-    const end = line.indexOf('*/', s + 2);
-    if (end === -1) return { line: line.slice(0, s), inBlock: true };
-    line = line.slice(0, s) + line.slice(end + 2);
+  const code = linter.getSourceCode();
+  if (!code || !code.ast || !Array.isArray(code.ast.tokens)) return null;
+  const lines = new Set();
+  for (const t of code.ast.tokens) {
+    for (let l = t.loc.start.line; l <= t.loc.end.line; l++) lines.add(l);
   }
-  return { line, inBlock };
-}
-
-/** 逐行去掉注释与空行后的有效行数（近似；与基线度量口径一致） */
-function effectiveLines(src) {
-  let inBlock = false;
-  let n = 0;
-  for (const raw of String(src).split(/\r?\n/)) {
-    const stripped = stripLineComments(raw, inBlock);
-    inBlock = stripped.inBlock;
-    if (stripped.line.trim()) n++;
-  }
-  return n;
+  return lines.size;
 }
 
 /** 递归列出目录下所有 .js（跳过 node_modules/.git），返回仓库相对路径（`/` 分隔，已排序） */
@@ -215,12 +202,22 @@ function readmeProblems(root, files) {
   return problems;
 }
 
-/** 文件规模：生产文件有效行 >500 判红；>300 只提示（目标值） */
-function fileSizeProblems(files) {
+/**
+ * 文件规模：生产文件有效行 >500 判红；>300 只提示（目标值）。
+ *
+ * 有效行用词法单元计量（见 `effectiveLines`）；解析不了的文件不在这里猜，
+ * 由 `syntax` 规则单独报错。
+ *
+ * @param {import('eslint').Linter} linter 复用的 Linter 实例
+ * @param {Array<{rel: string, kind: string, src: string}>} files 文件清单
+ * @returns {Array<object>} 问题清单
+ */
+function fileSizeProblems(linter, files) {
   const problems = [];
   for (const f of files) {
     if (f.kind !== 'production') continue;
-    const lines = effectiveLines(f.src);
+    const lines = effectiveLines(linter, f.rel, f.src);
+    if (lines === null) continue;
     if (lines > LIMITS.productionFileLines) {
       problems.push({ rule: 'file-lines', rel: f.rel, detail: `有效行 ${lines} > ${LIMITS.productionFileLines}` });
     } else if (lines > LIMITS.productionFileTarget) {
@@ -342,7 +339,136 @@ function resolveRequire(fromRel, spec) {
   return stack.length ? stack.join('/') : null;
 }
 
-/** 依赖环检测：返回环清单（每个环按字典序规范化，去重） */
+/**
+ * 把 require 目标解析成**仓库内真实模块文件**的身份（带 `.js`，与文件清单同一形态）。
+ *
+ * 为什么必须有这一步：建图时键是文件清单里的 `src/a.js`，而 `resolveRequire` 的产物是
+ * 不带扩展名的 `src/b`。两者形态不一致时 `graph.has(next)` 永远为假，`cycleProblems`
+ * 会把**每一条边**都跳过 —— 环检测于是恒返回空（ACC R1-03：坏的是尺子，不是被测物）。
+ *
+ * 依次尝试：`<base>.js` → `<base>/index.js` → `<base>`（解析不到真实文件时保留归一化字符串，
+ * 由调用方报为"缺依赖"，而不是静默丢弃）。
+ *
+ * @param {string} fromRel 引用方仓库相对路径
+ * @param {string} spec require 的字面量
+ * @param {Set<string>} knownFiles 已知文件清单（带 `.js`）
+ * @returns {string|null} 目标身份；非相对引用返回 null
+ */
+function moduleIdentity(fromRel, spec, knownFiles) {
+  const base = resolveRequire(fromRel, spec);
+  if (!base) return null;
+  for (const cand of [`${base}.js`, `${base}/index.js`]) if (knownFiles.has(cand)) return cand;
+  return base;
+}
+
+/** 从仓库相对路径判断所属层（根级文件不属于任何层：它们既不是引擎也不是 AI） */
+function layerOf(rel) {
+  if (rel === 'src/api.js' || rel.startsWith('src/api/')) return 'api';
+  if (rel.startsWith('src/ai/')) return 'ai';
+  if (rel.startsWith('src/engine/')) return 'engine';
+  if (rel.startsWith('src/platform/')) return 'platform';
+  return null;
+}
+
+/** 禁止的**可达**方向：只查直接引用不够——R1-05 就是经根级中转绕过去的 */
+const FORBIDDEN_REACH = Object.freeze([
+  { from: 'engine', to: 'ai', rule: 'layer-reach', why: '引擎不得依赖 AI 层（PLN §4／GOV §6.5）' },
+  { from: 'ai', to: 'api', rule: 'layer-reach', why: 'AI 层不得反向依赖 API 层' },
+]);
+
+/**
+ * 由 parent 表回溯出链路（起点在前、终点在后）。
+ *
+ * @param {Map<string, string|null>} parent 广度优先的父指针表
+ * @param {string} end 终点
+ * @returns {string[]} 链路
+ */
+function buildChain(parent, end) {
+  const chain = [];
+  for (let n = end; n; n = parent.get(n)) chain.unshift(n);
+  return chain;
+}
+
+/**
+ * 从 `start` 出发广度优先，返回"到达 `targetLayer` 层"的最短链路；不可达返回 null。
+ *
+ * @param {Map<string, Set<string>>} graph 依赖图
+ * @param {string} start 起点模块
+ * @param {string} targetLayer 目标层标识
+ * @returns {string[]|null} 链路（含起点与终点）
+ */
+function shortestReachTo(graph, start, targetLayer) {
+  const parent = new Map([[start, null]]);
+  const queue = [start];
+  while (queue.length) {
+    const node = queue.shift();
+    for (const next of graph.get(node) || []) {
+      if (parent.has(next)) continue;
+      parent.set(next, node);
+      if (layerOf(next) === targetLayer) return buildChain(parent, next);
+      if (graph.has(next)) queue.push(next);
+    }
+  }
+  return null;
+}
+
+/**
+ * 跨层可达性：从 `from` 层的每个文件出发做广度优先，若能到达 `to` 层就报出**完整链路**。
+ *
+ * 为什么用可达而不是只看直接引用：直接引用守卫（`lint.js` 的 engine-no-ai）只看一步，
+ * 引擎经一个根级中转模块再依赖 AI 时它不会响。本函数用真实扫描图做全链路判定。
+ *
+ * @param {Map<string, Set<string>>} graph 依赖图（键与边同为模块文件身份）
+ * @returns {Array<{rule: string, rel: string, detail: string}>} 跨层可达问题
+ */
+function layerReachProblems(graph) {
+  const problems = [];
+  for (const { from, to, rule, why } of FORBIDDEN_REACH) {
+    for (const start of graph.keys()) {
+      if (layerOf(start) !== from) continue;
+      const chain = shortestReachTo(graph, start, to);
+      if (chain) problems.push({ rule, rel: start, detail: `${why}：${chain.join(' → ')}` });
+    }
+  }
+  return problems;
+}
+
+/**
+ * 从问题的详情里抽出**可比较的度量值**，用于"存量不得恶化"的棘轮。
+ *
+ * 为什么需要它：指纹会把数字归一化（`有效行 501 > 500` 与 `有效行 5000 > 500` 指纹相同），
+ * 于是"同一处代码变得更差"在只比指纹的门禁里**看不出来**（ACC R1-03 反例 3）。
+ * 有了度量值，门禁可以判定"当前值是否比基线登记时更大"。
+ *
+ * 取值顺序：`有效行 N` / `直接代码文件 N` / `complexity of N` / `too many lines (N)` / `nested too deeply (N)`
+ * / `too many parameters (N)` / 环与跨层这类没有度量的问题返回 null（不做数值棘轮）。
+ *
+ * @param {{rule: string, detail?: string}} p 问题条目
+ * @returns {number|null} 度量值；无法度量返回 null
+ */
+function measureOf(p) {
+  const d = String(p.detail || '');
+  const patterns = [
+    /有效行\s*(\d+)/,
+    /直接代码文件\s*(\d+)/,
+    /complexity of (\d+)/,
+    /too many lines \((\d+)\)/,
+    /nested too deeply \((\d+)\)/,
+    /too many parameters \((\d+)\)/,
+  ];
+  for (const re of patterns) {
+    const m = re.exec(d);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/**
+ * 依赖环检测：返回环清单（每个环按字典序规范化，去重）。
+ *
+ * 前置条件：`graph` 的**键与边必须是同一身份**（见 `moduleIdentity`）。若边指向图中不存在的
+ * 节点，调用方应先用 `unresolvedRequires` 报"缺依赖"，而不是让本函数静默跳过。
+ */
 function cycleProblems(graph) {
   const cycles = new Set();
   const state = new Map();
@@ -409,28 +535,39 @@ function scan(root) {
   const problems = [
     ...densityProblems(files),
     ...readmeProblems(root, files),
-    ...fileSizeProblems(files),
+    ...fileSizeProblems(linter, files),
   ];
+  // 依赖图对**所有**分类建图（测试引用的环同样值得知道），只是不套 AST 规则。
+  // 键与边统一用 moduleIdentity 的结果，否则环检测会静默丢掉每一条边（ACC R1-03）。
+  const knownFiles = new Set(files.map((f) => f.rel));
   const graph = new Map();
+  const missing = [];
   for (const f of files) {
-    // 依赖环仍然对**所有**分类建图（测试引用的环同样值得知道），只是不套 AST 规则
     const { problems: astProblems, requires } = AST_KINDS.includes(f.kind)
       ? lintFile(linter, f.rel, f.src)
       : { problems: [], requires: collectRequires(linter, f.rel, f.src) };
     problems.push(...astProblems);
     const targets = new Set();
     for (const spec of requires) {
-      const target = resolveRequire(f.rel, spec);
-      if (target) targets.add(target);
+      const target = moduleIdentity(f.rel, spec, knownFiles);
+      if (!target) continue;
+      targets.add(target);
+      // 相对引用却指向不存在的模块 = 真实缺陷（断引用）。
+      // 只在**本检查治理的生产范围内**判定：`web/**`、`scripts/*`（非 checks）等不在扫描范围，
+      // 它们的文件不在 knownFiles 里，报出来是假阳性。范围外的一律不判。
+      if (!knownFiles.has(target) && /^src\//.test(target)) {
+        missing.push({ rule: 'require-missing', rel: f.rel, detail: `引用不存在的模块：${spec}` });
+      }
     }
     graph.set(f.rel, targets);
   }
   const cycles = cycleProblems(graph);
-  return { files, problems: [...problems, ...cycles], graph, cycles };
+  const layers = layerReachProblems(graph);
+  return { files, problems: [...problems, ...cycles, ...missing, ...layers], graph, cycles, layers, missing };
 }
 
 module.exports = {
   LIMITS, AREAS, OUT_OF_SCOPE, README_NAME, AST_KINDS,
-  effectiveLines, walkJs, collectFiles, densityProblems, readmeProblems, fileSizeProblems,
+  effectiveLines, measureOf, walkJs, collectFiles, densityProblems, readmeProblems, fileSizeProblems,
   lintFile, collectRequires, resolveRequire, cycleProblems, fingerprint, scan, linterConfig,
 };

@@ -137,31 +137,44 @@ function listImportRecoveries(api) {
 }
 
 /**
+ * 列出保存目录里的导入恢复记录文件名，并把目录级失败**分类**。
+ *
+ * 分类与 GET 列表完全一致（同一判据，不另立一套）：
+ * `ENOENT`＝首次运行还没有 saves 目录＝「没有待清理记录」；其它 IO 故障＝真实故障。
+ *
+ * @param {import('../../api').Api} api API 服务器实例
+ * @returns {{ ok: true, files: string[] } | { ok: false, status: number, body: object }} 文件清单或错误响应
+ */
+function listRecoveryFileNames(api) {
+  try {
+    return {
+      ok: true,
+      files: fs.readdirSync(api.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json')),
+    };
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return { ok: false, status: 200, body: { cleaned: 0, kept: [] } };
+    const detail = sanitizeRecoveryError(e && e.message) || (e && e.code) || 'UNKNOWN';
+    return { ok: false, status: 500, body: { error: `无法读取保存目录中的导入恢复记录：${detail}` } };
+  }
+}
+
+/**
  * 重试清理历史导入残留。
  *
  * 返回 `{ status, body }`（与 `listImportRecoveries`／`importApplyRes` 同一约定），
  * 而不是只返回清理计数：**目录读不到时，调用方必须能区分"没有残留"与"不知道有没有残留"**。
  *
- * 目录级失败的分类与 GET 列表**完全一致**（同一份判据，不另立一套）：
- *   - `ENOENT`（首次运行还没有 saves 目录）＝「没有待清理记录」→ 200，cleaned=0；
- *   - 其它 IO 故障（`EACCES`／`EPERM`／`EIO`…）＝真实故障 → **5xx**，文案经 `sanitizeRecoveryError` 脱敏。
- *
- * 旧实现是 `catch (_) { return { cleaned: 0, kept: [] } }`，把两类混为一谈：管理端会看到
- * 200／remaining=0 而以为残留已清空，实际是**根本读不到目录**（ACC R1-01）。
+ * 旧实现是 `catch (_) { return { cleaned: 0, kept: [] } }`，把 ENOENT 与 EACCES 混为一谈：
+ * 管理端会看到 200／remaining=0 而以为残留已清空，实际是**根本读不到目录**（ACC R1-01）。
  *
  * @param {import('../../api').Api} api API 服务器实例
  * @returns {Promise<{ status: number, body: { cleaned?: number, kept?: Array<{ file: string, reason: string, code?: string }>, error?: string } }>}
  *          HTTP 状态与响应体（成功时含 cleaned／kept）
  */
 async function retryImportRecoveries(api) {
-  let files = [];
-  try {
-    files = fs.readdirSync(api.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json'));
-  } catch (e) {
-    if (e && e.code === 'ENOENT') return { status: 200, body: { cleaned: 0, kept: [] } };
-    const detail = sanitizeRecoveryError(e && e.message) || (e && e.code) || 'UNKNOWN';
-    return { status: 500, body: { error: `无法读取保存目录中的导入恢复记录：${detail}` } };
-  }
+  const listed = listRecoveryFileNames(api);
+  if (!listed.ok) return { status: listed.status, body: listed.body };
+  const files = listed.files;
   const kept = [];
   let cleaned = 0;
   const saveRoot = path.join(api.saveDir) + path.sep;
@@ -226,6 +239,27 @@ async function retryImportRecoveries(api) {
     }
   }
   return { status: 200, body: { cleaned, kept } };
+}
+
+/**
+ * 把"清理重试的结果"如实写进导入响应体。
+ *
+ * 导入本身已经成功（数据已落盘），所以不把整体响应改成 5xx —— 那会让客户端重试并重复导入。
+ * 但**清理结果无法确认**时必须显式说出来，不能让调用方以为"没有残留"：
+ *   · 重试成功且仍有残留 → 如实列 `pendingRecoveries`；
+ *   · 重试失败（读不到目录）→ 标记 `recoveryUnconfirmed` ＋ 脱敏原因，表示"不知道有没有残留"。
+ *
+ * @param {object} body 待返回的响应体（就地补充字段）
+ * @param {{ status: number, body: object }} retry retryImportRecoveries 的结果
+ * @returns {void}
+ */
+function attachRecoveryOutcome(body, retry) {
+  if (retry.status === 200) {
+    if (retry.body.kept.length) body.pendingRecoveries = retry.body.kept;
+    return;
+  }
+  body.recoveryUnconfirmed = true;
+  body.recoveryError = retry.body.error;
 }
 
 /**
@@ -304,16 +338,7 @@ async function importApplyRes(api, pkg) {
         fs.existsSync(path.join(api.saveDir, `${id}.json`))
       ).length;
       const body = { ok: true, profileId: prof.id, imported: importedGames, gameMap, importedNotes };
-      // 导入本身已经成功（数据已落盘），所以这里不把整体响应改成 5xx —— 那会让客户端重试并重复导入。
-      // 但**清理结果无法确认**时必须显式说出来，不能让调用方以为"没有残留"：
-      //   · 重试成功且仍有残留 → 如实列 pendingRecoveries；
-      //   · 重试失败（读不到目录）→ 标记 recoveryUnconfirmed ＋ 脱敏原因，表示"不知道有没有残留"。
-      if (retry.status === 200) {
-        if (retry.body.kept.length) body.pendingRecoveries = retry.body.kept;
-      } else {
-        body.recoveryUnconfirmed = true;
-        body.recoveryError = retry.body.error;
-      }
+      attachRecoveryOutcome(body, retry);
       return { status: 200, body };
     } catch (writeErr) {
       const targets = [...written, ...tmps];
@@ -399,6 +424,43 @@ async function importApplyRes(api, pkg) {
  * @param {boolean} mgmt 是否持有管理权限
  * @returns {Promise<any>|null} 响应 Promise 或 null
  */
+/**
+ * 把导入结果按白名单整理成对外响应体。
+ *
+ * 白名单是**故意**的（不把内部字段整体透传），但必须把"清理结果无法确认"这类
+ * 影响调用方判断的字段带上——漏掉它，调用方只看到 `ok:true`，会以为"没有残留"。
+ *
+ * @param {object} outBody importApplyRes 的响应体
+ * @returns {object} 对外响应体
+ */
+function importResponseBody(outBody) {
+  const clean = {
+    ok: true,
+    imported: outBody.imported || 0,
+    profileId: outBody.profileId,
+    gameMap: outBody.gameMap,
+    importedNotes: outBody.importedNotes || 0,
+  };
+  if (Array.isArray(outBody.pendingRecoveries)) clean.pendingRecoveries = outBody.pendingRecoveries;
+  if (outBody.recoveryUnconfirmed) {
+    clean.recoveryUnconfirmed = true;
+    if (outBody.recoveryError) clean.recoveryError = outBody.recoveryError;
+  }
+  return clean;
+}
+
+/**
+ * 分发档案导入导出相关路由。
+ *
+ * @param {import('../../api').Api} api API 服务器实例
+ * @param {import('node:http').IncomingMessage} req 请求
+ * @param {import('node:http').ServerResponse} res 响应
+ * @param {string} pathname 路径
+ * @param {string} method HTTP 方法
+ * @param {boolean} mgmt 是否为管理会话
+ * @param {object|null} [preloadedBody] 已预读的请求体
+ * @returns {Promise<void>|null} 命中则返回处理 Promise，否则 null
+ */
 function dispatchProfileTransfer(api, req, res, pathname, method, mgmt, preloadedBody = null) {
   if (pathname === '/api/profiles/import/preview' && method === 'POST') {
     if (!mgmt || !isTrustedOrigin(req)) return api._denyManagement(res);
@@ -417,22 +479,7 @@ function dispatchProfileTransfer(api, req, res, pathname, method, mgmt, preloade
     return (async () => {
       const body = preloadedBody || (await api.readBody(req, transfer.MAX_BYTES));
       const out = await api.importApplyRes(body.package);
-      if (out.status === 200) {
-        const clean = {
-          ok: true,
-          imported: out.body.imported || 0,
-          profileId: out.body.profileId,
-          gameMap: out.body.gameMap,
-          importedNotes: out.body.importedNotes || 0,
-        };
-        if (Array.isArray(out.body.pendingRecoveries)) clean.pendingRecoveries = out.body.pendingRecoveries;
-        // 清理结果无法确认时必须透传，否则调用方只看到 ok:true，会以为"没有残留"（ACC R1-01 的另一半）
-        if (out.body.recoveryUnconfirmed) {
-          clean.recoveryUnconfirmed = true;
-          if (out.body.recoveryError) clean.recoveryError = out.body.recoveryError;
-        }
-        return api.json(res, 200, clean);
-      }
+      if (out.status === 200) return api.json(res, 200, importResponseBody(out.body));
       return api.json(res, out.status, out.body);
     })();
   }

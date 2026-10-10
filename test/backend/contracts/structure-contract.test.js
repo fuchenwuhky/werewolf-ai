@@ -16,19 +16,22 @@
  */
 'use strict';
 const test = require('node:test');
+const { Linter } = require('eslint');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { Linter } = require('eslint');
 
 const {
   LIMITS, effectiveLines, densityProblems, readmeProblems, fileSizeProblems,
   lintFile, resolveRequire, cycleProblems, scan,
 } = require('../../../scripts/checks/backend/structure');
-const { loadBaseline } = require('../../../scripts/checks/backend/structure-gate');
+const { loadBaseline, BASELINE_VERSION } = require('../../../scripts/checks/backend/structure-gate');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '.');
+
+/** 复用的 Linter 实例：RF-B4 起 effectiveLines 与 fileSizeProblems 都按词法单元计量，需要它 */
+const linter = new Linter();
 /** 造一条最小文件记录（只有 rel/src/kind 会被判据用到） */
 const file = (rel, src = '', kind = 'production') => ({ rel, src, kind, area: 'fixture' });
 /**
@@ -78,15 +81,15 @@ test('STEP-009 文件规模：生产 >500 判红、>300 只提示；测试分类
   const long = `${Array.from({ length: 501 }, (_, i) => `const v${i} = ${i};`).join('\n')}\n`;
   const mid = `${Array.from({ length: 301 }, (_, i) => `const v${i} = ${i};`).join('\n')}\n`;
 
-  const bad = fileSizeProblems([file('src/big.js', long)]);
+  const bad = fileSizeProblems(linter, [file('src/big.js', long)]);
   assert.strictEqual(problemsOf(bad, 'file-lines').length, 1, '生产文件 >500 有效行必须判红');
   assert.strictEqual(problemsOf(bad, 'file-lines-target').length, 0);
 
-  const warn = fileSizeProblems([file('src/mid.js', mid)]);
+  const warn = fileSizeProblems(linter, [file('src/mid.js', mid)]);
   assert.strictEqual(problemsOf(warn, 'file-lines-target').length, 1, '>300 只应给目标值提示');
   assert.strictEqual(warn[0].advisory, true, '目标值提示必须标 advisory（不阻断）');
 
-  assert.deepStrictEqual(fileSizeProblems([file('test/huge.test.js', long, 'test')]), [],
+  assert.deepStrictEqual(fileSizeProblems(linter, [file('test/huge.test.js', long, 'test')]), [],
     '测试分类不套用生产文件行数上限（PLN §4：测试单列统计）');
 });
 
@@ -158,7 +161,7 @@ test('STEP-009 有效行计数：跳过空行与注释，保留代码行', () =>
     'const b = 2; // 行尾注释',
     '   ',
   ].join('\n');
-  assert.strictEqual(effectiveLines(src), 2, `只应数出 2 行代码：${effectiveLines(src)}`);
+  assert.strictEqual(effectiveLines(linter, 'src/fixture.js', src), 2, `只应数出 2 行代码：${effectiveLines(linter, 'src/fixture.js', src)}`);
 });
 
 test('STEP-009 require 解析：与 lint.js 同语义（搬家后仍能判领域）', () => {
@@ -187,15 +190,15 @@ test('STEP-009 基线格式非法必须抛错（不得当成空基线静默放�
   const p = path.join(dir, 'bad.json');
 
   fs.writeFileSync(p, JSON.stringify({ version: 1, violations: [], counts: [] }));
-  assert.throws(() => loadBaseline(p), /格式非法/, '版本不匹配必须抛错');
+  assert.throws(() => loadBaseline(p), /版本过旧/, '版本不匹配必须抛错（RF-B4 起报错更精确）');
 
-  fs.writeFileSync(p, JSON.stringify({ version: 2, violations: [{ rule: 'x' }], counts: [] }));
+  fs.writeFileSync(p, JSON.stringify({ version: BASELINE_VERSION, violations: [{ rule: 'x' }], counts: [] }));
   assert.throws(() => loadBaseline(p), /缺字段/, '条目缺字段必须抛错');
 
-  fs.writeFileSync(p, JSON.stringify({ version: 2, violations: [], counts: [{ rule: 'x', rel: 'y' }] }));
+  fs.writeFileSync(p, JSON.stringify({ version: BASELINE_VERSION, violations: [], counts: [{ rule: 'x', rel: 'y' }] }));
   assert.throws(() => loadBaseline(p), /计数条目缺字段/, '计数条目缺字段必须抛错');
 
-  fs.writeFileSync(p, JSON.stringify({ version: 2, violations: [], counts: [] }));
+  fs.writeFileSync(p, JSON.stringify({ version: BASELINE_VERSION, violations: [], counts: [] }));
   assert.deepStrictEqual(loadBaseline(p).violations, [], '合法空基线应通过');
   assert.deepStrictEqual(loadBaseline(path.join(dir, 'nope.json')).violations, [], '基线文件不存在时视为空基线');
 });
