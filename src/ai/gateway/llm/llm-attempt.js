@@ -4,6 +4,16 @@
  * 负责执行单次物理请求尝试：组装 Payload、管理 Accounting 审计、
  * 调用 Fetch、消费 SSE/JSON 响应、检测协议拒绝并自适应降级、
  * 以及处理输出超长/思考耗尽时的动态预算翻倍。
+ *
+ * ## 改动前必读的边界（这些是费用与语义红线）
+ * - 本文件是 `src/ai` 里**唯一**的物理 HTTP 出口（`scripts/lint.js` 的 LLM_TRANSPORT 清单声明）。
+ *   重试次数、退避序列、并发上限、超时与 token 上限一律由上层 `llm.js`／scheduler／requestScope 决定，
+ *   本文件只执行**一次**尝试，不得自行加次数、加等待或改预算。
+ * - 可重试／致命（配额、鉴权）的判定完全交给 `llm-error.js` 的 `classifyFailure`：本文件只把它变成
+ *   错误对象并附上 `retryable`／`retryAfterMs`／`rateLimited`，不新增也不减少任何判定。
+ * - 失败关闭：读不到回复、协议对不上、用量缺失都按"失败／估算"处理，**绝不能**把"读不到"当成"没有"，
+ *   否则会重复调用付费模型。
+ * - 发给模型的内容（消息数组与参数对象）除本次尝试的预算／流式／结构化开关外一字不改。
  */
 'use strict';
 
@@ -24,260 +34,589 @@ const { consumeSse } = require('./llm-stream');
 
 /**
  * 执行一次单轮请求尝试
- * @param {object} ctx - 静态请求上下文
- * @param {object} state - 动态跨尝试状态
+ *
+ * 约定：本函数只跑**一次**物理请求；要不要重试、退避多久、总共能跑几次，由 `llm.js` 的循环与
+ * scheduler 预算决定。无论成功、失败还是被取消，都先结算审计（成功／取消／失败三态）再关闭尝试作用域；
+ * 结算失败不影响原始错误的抛出。
+ *
+ * @param {object} ctx - 静态请求上下文（端点、密钥、配置、消息、预算与作用域等）
+ * @param {object} state - 动态跨尝试状态（token 预算、降档标记、物理尝试计数等）
  * @returns {Promise<object>} 完成后的结果包
  */
 async function performAttempt(ctx, state) {
-  const {
-    endpoint, apiKey, cfg, messages, body, baseMaxTokens, escalationCap,
-    useModel, capability, capabilities, structForced, structEnabled, responseFormat,
-    wantStream, timeoutMs, deadlineAt, meta, label, logger, accounting,
-    requestBudget, scope, onDelta,
-  } = ctx;
-
-  const attemptDeadline = Math.min(Date.now() + timeoutMs, Number(deadlineAt) || Infinity);
-  const attemptScope = requestScope({ signal: scope.signal, deadlineAt: attemptDeadline });
-  const t0 = Date.now();
-  const sentStreamMode = capability.stream;
-  const sentStructuredMode = structForced ? 'json_schema' : capability.structured;
-  let useStream = wantStream && sentStreamMode !== 'off';
-  let requestId = null, httpStatus = null, rawUsage = null, rf = null;
-  let observedContent = '', observedReasoning = '', resultUsage = null;
-  let succeeded = false, failureCode = 'LLM_REQUEST_FAILED', settled = false;
-
-  const settle = () => {
-    if (requestId === null || settled) return;
-    const partial = observedContent || observedReasoning ? estimateUsage(messages, observedContent, observedReasoning, rf) : null;
-    accounting?.settle(requestId, {
-      status: succeeded ? 'success' : attemptScope.signal.aborted || scope.signal.aborted ? 'cancelled' : 'failed',
-      usage: resultUsage || normalizeUsage(rawUsage, partial, true),
-      httpStatus,
-      errorCode: succeeded ? null : failureCode,
-    });
-    settled = true;
-  };
-
+  const env = createAttemptEnv(ctx);
   try {
-    const payload = { ...body, max_tokens: state.tokenBudget };
-    applyEffort(payload, useModel, state.curEffort, capability);
-    if (useStream) {
-      payload.stream = true;
-      if (sentStreamMode === 'usage') payload.stream_options = { include_usage: true };
-    }
-    if (structEnabled && sentStructuredMode !== 'off') {
-      rf = sentStructuredMode === 'json_object' ? { type: 'json_object' } : responseFormat;
-      payload.response_format = rf;
-    }
-
-    const res = await attemptScope.run(() => {
-      requestId = accounting?.begin({
-        seat: meta.seat,
-        retry: state.physicalAttempts > 0 || !!meta.retry,
-        protocolFallback: state.fallbackNext,
-      }) ?? null;
-      attemptScope.check();
-      if (requestId !== null) accounting.sent(requestId);
-      if (requestBudget) requestBudget.remaining--;
-      state.physicalAttempts++;
-      state.fallbackNext = false;
-      return fetch(endpoint, { // lint-allow: 由 llm.js 调度器入队控制的唯一底层 HTTP 通道
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          ...(cfg.keepAlive === false ? { Connection: 'close' } : {}),
-        },
-        body: JSON.stringify(payload),
-        signal: attemptScope.signal,
-      });
-    });
-
-    httpStatus = res.status;
-    if (!res.ok) {
-      const text = await attemptScope.run(res.text());
-      try { rawUsage = completionBody(JSON.parse(text))?.usage || null; } catch (_) {}
-      const rejection = (res.status === 400 || res.status === 422)
-        ? rejectedFeature(text, useStream, rf, !!(payload.reasoning_effort || payload.thinking))
-        : null;
-
-      handleProtocolDowngrade(rejection, {
-        capability, capabilities, sentStreamMode, sentStructuredMode,
-        useStream, rf, structForced, state, logger, label, meta, status: res.status,
-      });
-
-      const cls = classifyFailure(res.status, text, res.headers);
-      if (cls.fatal) {
-        if (logger) logger.error('llm', `${label} 致命错误（${cls.kind}/${cls.code}）：${cls.message}`, { task: meta.task, seat: meta.seat });
-        const fatal = new LlmFatalError(cls);
-        fatal.status = res.status;
-        throw fatal;
-      }
-      const err = new Error(`LLM HTTP ${res.status}: ${(cls.message || text).slice(0, 500)}`);
-      err.retryable = cls.retryable;
-      err.status = res.status;
-      err.retryAfterMs = cls.retryAfterMs;
-      err.rateLimited = !!cls.rateLimited;
-      throw err;
-    }
-
-    let jsonData;
-    if (useStream) {
-      const ctype = String(res.headers.get('content-type') || '').toLowerCase();
-      if (ctype.includes('application/json')) {
-        const data = completionBody(await attemptScope.run(res.json()));
-        rawUsage = data?.usage || null;
-        const cls = classifyFailure(res.status, JSON.stringify(data || {}), res.headers);
-        if (data && (data.error || data.code)) {
-          if (cls.fatal) {
-            if (logger) logger.error('llm', `${label} 致命错误（HTTP ${res.status} + 业务码 ${cls.kind}/${cls.code}）：${cls.message}`, { task: meta.task, seat: meta.seat });
-            const fatal = new LlmFatalError(cls);
-            fatal.status = res.status;
-            throw fatal;
-          }
-          const berr = new Error(`LLM 响应体错误（HTTP ${res.status} ${cls.code}）：${cls.message.slice(0, 300)}`);
-          berr.retryable = cls.retryable;
-          berr.retryAfterMs = cls.retryAfterMs;
-          berr.rateLimited = !!cls.rateLimited;
-          throw berr;
-        }
-        capabilities.downgrade(capability, 'stream', 'plain');
-        useStream = false;
-        jsonData = data;
-        if (logger) logger.warn('llm', `${label} 流式请求收到 JSON 而非 SSE → 直接读取已有回复，后续使用非流式`);
-      }
-    }
-
-    if (useStream && (!res.body || typeof res.body.getReader !== 'function')) {
-      capabilities.downgrade(capability, 'stream', 'plain');
-      state.attempts--;
-      if (logger) logger.warn('llm', `${label} 响应无可读流（可能被网关改造）→ 此模型退回非流式`);
-      const derr = new Error('响应不支持流式读取，退回非流式重试');
-      derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
-      throw derr;
-    }
-
-    let content = '', reasoning = '', usage = null, finishReason = null, ttftMs = null;
-
-    if (useStream) {
-      const s = await consumeSse(res, delta => {
-        observedContent += delta.content;
-        observedReasoning += delta.reasoning;
-        if (onDelta) onDelta(delta);
-      }, t0, attemptScope.signal, value => { rawUsage = value; });
-      if (s.error) {
-        const cls = classifyFailure(res.status, JSON.stringify({ error: s.error }), res.headers);
-        if (cls.fatal) throw new LlmFatalError(cls);
-        const err = new Error(`LLM 流式错误（${cls.code}）：${cls.message.slice(0, 300)}`);
-        err.retryable = cls.retryable;
-        err.retryAfterMs = cls.retryAfterMs;
-        err.rateLimited = !!cls.rateLimited;
-        throw err;
-      }
-      content = s.content;
-      reasoning = s.reasoning;
-      usage = s.usage;
-      finishReason = s.finishReason;
-      ttftMs = s.ttftMs;
-    } else {
-      const data = jsonData !== undefined ? jsonData : completionBody(await attemptScope.run(res.json()));
-      rawUsage = data?.usage || null;
-      if (data && data.error) {
-        const cls = classifyFailure(res.status, JSON.stringify(data), res.headers);
-        if (cls.fatal) {
-          if (logger) logger.error('llm', `${label} 致命错误（HTTP 200 + ${cls.kind}/${cls.code}）：${cls.message}`, { task: meta.task, seat: meta.seat });
-          throw new LlmFatalError(cls);
-        }
-        const err = new Error(`LLM 响应体错误（HTTP ${res.status} ${cls.code}）：${cls.message.slice(0, 300)}`);
-        err.retryable = cls.retryable;
-        err.retryAfterMs = cls.retryAfterMs;
-        err.rateLimited = !!cls.rateLimited;
-        throw err;
-      }
-      const choice = data.choices && data.choices[0];
-      content = (choice && choice.message && choice.message.content) || '';
-      const rawReasoning = choice && choice.message && (choice.message.reasoning_content || choice.message.reasoning);
-      reasoning = typeof rawReasoning === 'string' ? rawReasoning : '';
-      finishReason = choice && choice.finish_reason;
-      usage = data.usage;
-    }
-    observedContent = typeof content === 'string' ? content : '';
-    observedReasoning = reasoning;
-    rawUsage = usage || rawUsage;
-
-    if (typeof content !== 'string' || !content.trim()) {
-      if (finishReason === 'length' && !state.downgraded && baseMaxTokens < escalationCap) {
-        state.downgraded = true;
-        const fromEffort = state.curEffort;
-        state.curEffort = lowerEffort(useModel, state.curEffort);
-        state.tokenBudget = Math.min(Math.max(Math.round(baseMaxTokens * 1.5), 1000), escalationCap);
-        if (logger) logger.warn('llm', `${label} 回复被截断（思考耗尽）→ 降档重试（effort ${fromEffort || '默认'}→${state.curEffort}，预算 ${baseMaxTokens}→${state.tokenBudget}）`, { task: meta.task, seat: meta.seat });
-        const err = new Error('max_tokens 被思考耗尽，降档重试');
-        err.retryable = true; err.noBackoff = true; err.downgraded = true;
-        throw err;
-      }
-      if (finishReason === 'length' && state.tokenBudget < escalationCap) {
-        const from = state.tokenBudget;
-        state.tokenBudget = Math.min(Math.max(state.tokenBudget, 1000) * 2, escalationCap);
-        if (logger) logger.warn('llm', `${label} 回复被截断（降档后仍不足，预算 ${from}）→ 提升至 ${state.tokenBudget} 重试`, { task: meta.task, seat: meta.seat });
-        const err = new Error(`max_tokens 不足（思考耗尽），预算 ${from} → ${state.tokenBudget}`);
-        err.retryable = true; err.noBackoff = true;
-        throw err;
-      }
-      if (finishReason === 'length') {
-        const err = new Error(`已达最大输出预算 ${state.tokenBudget} 仍被思考耗尽（模型无法收敛到答案），请调大 max_tokens 或更换模型`);
-        err.code = 'LLM_OUTPUT_LIMIT'; err.retryable = false;
-        throw err;
-      }
-      const err = new Error(`LLM 响应异常：HTTP ${res.status} 但没有可用的回复内容，请检查 base_url/model/apiKey 是否正确（finish_reason=${finishReason}）`);
-      err.retryable = false;
-      throw err;
-    }
-
-    if (!usage && !state.usageEstimatedWarned && logger) {
-      state.usageEstimatedWarned = true;
-      logger.warn('llm', `${label} 流式响应未返回 token 用量 → 本局改用估算值（统计仅供参考）`);
-    }
-    usage = normalizeUsage(usage, estimateUsage(messages, content, reasoning, rf));
-    resultUsage = usage;
-
-    const latencyMs = Date.now() - t0;
-    const out = {
-      content,
-      finishReason,
-      reasoning: finalizeReasoning(reasoning),
-      usage,
-      latencyMs,
-      ttftMs,
-      attempts: state.attempts,
-      physicalAttempts: state.physicalAttempts,
-      structuredLevel: rf?.type || 'off',
-      streamed: useStream,
-      downgraded: state.downgraded,
-      effortRequested: ctx.eff != null ? String(ctx.eff) : null,
-      effortConfirmed: Boolean(capability.effort !== 'off' && ((usage.reasoningTokens > 0) || (typeof reasoning === 'string' && reasoning.trim().length > 0))),
-      effortCapability: capability.effort,
-      reasoningTokens: usage.reasoningTokens || 0,
-    };
-    if (logger) {
-      logger.debug('llm', `${label} ok ${out.usage.promptTokens}pt(缓存${out.usage.cachedTokens})/${out.usage.completionTokens}ct ${latencyMs}ms${ttftMs != null ? ` 首字${ttftMs}ms` : ''} 尝试${state.attempts}${useStream ? ' 流式' : ''}`, {
-        model: useModel, task: meta.task, seat: meta.seat,
-      });
-    }
-    succeeded = true;
+    const out = await runAttempt(env, ctx, state);
+    logAttemptSuccess(env, ctx, state, out);
+    env.succeeded = true;
     return out;
   } catch (err) {
-    const code = scope.signal.reason?.code || attemptScope.signal.reason?.code || err.code;
-    failureCode = /^LLM_[A-Z_0-9]{1,40}$/.test(code || '') ? code : 'LLM_REQUEST_FAILED';
-    settle();
-    if (scope.signal.aborted) throw abortReason(scope.signal);
-    if (Number.isFinite(deadlineAt) && (Date.now() >= deadlineAt || (attemptScope.signal.aborted && attemptDeadline === deadlineAt))) throw deadlineError();
-    if (attemptScope.signal.aborted) err = abortReason(attemptScope.signal);
-    throw err;
+    throw failAttempt(env, ctx, err);
   } finally {
-    settle();
-    attemptScope.close();
+    settleAttempt(env, ctx);
+    env.attemptScope.close();
   }
+}
+
+/**
+ * 建立本次尝试的私有环境
+ *
+ * 约定：尝试截止时间取"本次超时"与"调用方绝对截止时间"的**较早者**（不是相加）；`t0` 在作用域建立之后取，
+ * 与流式首字耗时（TTFT）的基准一致。`useStream` 允许在读取响应阶段被降级改写，其余字段只由本文件写。
+ *
+ * @param {object} ctx - 静态请求上下文
+ * @returns {object} 尝试环境（作用域、审计登记号与本次观测到的中间量）
+ */
+function createAttemptEnv(ctx) {
+  const attemptDeadline = Math.min(Date.now() + ctx.timeoutMs, Number(ctx.deadlineAt) || Infinity);
+  const attemptScope = requestScope({ signal: ctx.scope.signal, deadlineAt: attemptDeadline });
+  const t0 = Date.now();
+  const sentStreamMode = ctx.capability.stream;
+  const sentStructuredMode = ctx.structForced ? 'json_schema' : ctx.capability.structured;
+  return {
+    attemptDeadline, attemptScope, t0, sentStreamMode, sentStructuredMode,
+    useStream: ctx.wantStream && sentStreamMode !== 'off',
+    payload: null, requestId: null, httpStatus: null, rawUsage: null, rf: null, jsonData: undefined,
+    observedContent: '', observedReasoning: '', resultUsage: null,
+    succeeded: false, failureCode: 'LLM_REQUEST_FAILED', settled: false,
+  };
+}
+
+/**
+ * 执行一次请求并读回可用的回复内容
+ *
+ * 约定：HTTP 非 2xx 一律走失败分类（可能触发协议降级重试，也可能直接致命）；
+ * 读到的正文／思考／用量先写入尝试环境，供**中途失败**时估算已经发生的费用；
+ * 回复为空时由截断策略决定是重试还是判失败。整条路径不改写发给模型的内容。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @returns {Promise<object>} 结果包
+ */
+async function runAttempt(env, ctx, state) {
+  buildPayload(env, ctx, state);
+  const res = await sendRequest(env, ctx, state);
+  env.httpStatus = res.status;
+  if (!res.ok) await failResponse(env, ctx, state, res);
+  await adoptJsonInsteadOfSse(env, ctx, res);
+  assertReadableStream(env, ctx, state, res);
+  const body = await readSuccessBody(env, ctx, res);
+  env.observedContent = typeof body.content === 'string' ? body.content : '';
+  env.observedReasoning = body.reasoning;
+  env.rawUsage = body.usage || env.rawUsage;
+  assertUsableContent(env, ctx, state, body);
+  warnUsageEstimated(state, ctx, body.usage);
+  env.resultUsage = normalizeUsage(body.usage, estimateUsage(ctx.messages, body.content, body.reasoning, env.rf));
+  return buildOutcome(env, ctx, state, body);
+}
+
+/**
+ * 组装本次请求体
+ *
+ * 约定：请求体由上层给定的 `body` 派生，只覆盖本次尝试的 `max_tokens` 预算、流式开关、流式用量选项
+ * 与结构化输出格式；思考参数按端点能力写入或删除。**消息数组与其它采样参数原样透传**，一个字符都不改。
+ *
+ * @param {object} env - 尝试环境（写入 payload 与本次实际使用的结构化格式 rf）
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @returns {void}
+ */
+function buildPayload(env, ctx, state) {
+  const payload = { ...ctx.body, max_tokens: state.tokenBudget };
+  applyEffort(payload, ctx.useModel, state.curEffort, ctx.capability);
+  if (env.useStream) {
+    payload.stream = true;
+    if (env.sentStreamMode === 'usage') payload.stream_options = { include_usage: true };
+  }
+  if (ctx.structEnabled && env.sentStructuredMode !== 'off') {
+    env.rf = env.sentStructuredMode === 'json_object' ? { type: 'json_object' } : ctx.responseFormat;
+    payload.response_format = env.rf;
+  }
+  env.payload = payload;
+}
+
+/**
+ * 发起本次唯一的 HTTP 请求
+ *
+ * 约定：请求前先登记审计条目（标注是否为重试、是否协议回退），核对截止时间后再把请求预算减一、
+ * 物理尝试数加一，并清掉"下一次是协议回退"标记；发送经尝试作用域包裹，排队、发送与读体都能被取消／超时立刻打断。
+ * 请求预算为 0 时由上层拦截，本函数不做额外判断。
+ *
+ * @param {object} env - 尝试环境（写入审计登记号）
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @returns {Promise<Response>} fetch 响应
+ */
+async function sendRequest(env, ctx, state) {
+  // 物理出口：登记审计 → 核对截止 → 记账 → 发起唯一一次 HTTP 请求（入队与并发由 llm.js／scheduler 决定）
+  return env.attemptScope.run(() => {
+    env.requestId = ctx.accounting?.begin({ seat: ctx.meta.seat, retry: state.physicalAttempts > 0 || !!ctx.meta.retry, protocolFallback: state.fallbackNext }) ?? null;
+    env.attemptScope.check();
+    if (env.requestId !== null) ctx.accounting.sent(env.requestId);
+    if (ctx.requestBudget) ctx.requestBudget.remaining--;
+    state.physicalAttempts++;
+    state.fallbackNext = false;
+    return fetch(ctx.endpoint, { // lint-allow: 由 llm.js 调度器入队控制的唯一底层 HTTP 通道
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${ctx.apiKey}`,
+        ...(ctx.cfg.keepAlive === false ? { Connection: 'close' } : {}),
+      },
+      body: JSON.stringify(env.payload),
+      signal: env.attemptScope.signal,
+    });
+  });
+}
+
+/**
+ * 处置非 2xx 响应
+ *
+ * 约定：先把响应体当错误体解析，尽量取回用量（取不到就保持缺失，绝不臆造）；400／422 时先判断是否属于
+ * "高级特性被拒"并触发自适应降级重试；随后按统一分类处置——致命（配额／鉴权／策略）抛 LlmFatalError
+ * 交上层暂停对局，其余带 retryable／retryAfterMs／rateLimited 抛出，退避与是否再试由 `llm.js` 决定。
+ * 本函数一定会抛出，不返回。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {Response} res - 非 2xx 响应
+ * @returns {Promise<void>} 不返回：总是抛出
+ */
+async function failResponse(env, ctx, state, res) {
+  const text = await env.attemptScope.run(res.text());
+  try { env.rawUsage = completionBody(JSON.parse(text))?.usage || null; } catch (_) { /* 非 JSON 错误体（网关 HTML 页）：用量保持缺失，不臆造 */ }
+  const rejection = (res.status === 400 || res.status === 422)
+    ? rejectedFeature(text, env.useStream, env.rf, !!(env.payload.reasoning_effort || env.payload.thinking))
+    : null;
+  handleProtocolDowngrade(rejection, {
+    capability: ctx.capability, capabilities: ctx.capabilities, sentStreamMode: env.sentStreamMode, sentStructuredMode: env.sentStructuredMode,
+    useStream: env.useStream, rf: env.rf, structForced: ctx.structForced, state, logger: ctx.logger, label: ctx.label, meta: ctx.meta, status: res.status,
+  });
+  const cls = classifyFailure(res.status, text, res.headers);
+  if (cls.fatal) {
+    if (ctx.logger) ctx.logger.error('llm', `${ctx.label} 致命错误（${cls.kind}/${cls.code}）：${cls.message}`, { task: ctx.meta.task, seat: ctx.meta.seat });
+    throwFatal(cls, res.status);
+  }
+  throwRetryable(cls, `LLM HTTP ${res.status}: ${(cls.message || text).slice(0, 500)}`, res.status);
+}
+
+/**
+ * 处理"流式请求却收到 JSON"的网关改造
+ *
+ * 约定：只有流式请求才看 content-type；若返回的是 JSON，说明这一份回复**已经计费**，必须直接复用、
+ * 绝不重复外呼，同时把该端点＋模型的流式能力降级，后续尝试改用非流式；JSON 里带业务错误时按统一分类抛出。
+ *
+ * @param {object} env - 尝试环境（写入 jsonData，并可能把 useStream 置为 false）
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 2xx 响应
+ * @returns {Promise<void>}
+ */
+async function adoptJsonInsteadOfSse(env, ctx, res) {
+  if (!env.useStream) return;
+  const ctype = String(res.headers.get('content-type') || '').toLowerCase();
+  if (!ctype.includes('application/json')) return;
+  const data = completionBody(await env.attemptScope.run(res.json()));
+  env.rawUsage = data?.usage || null;
+  throwOnGatewayBusinessError(ctx, res, data);
+  ctx.capabilities.downgrade(ctx.capability, 'stream', 'plain');
+  env.useStream = false;
+  env.jsonData = data;
+  if (ctx.logger) ctx.logger.warn('llm', `${ctx.label} 流式请求收到 JSON 而非 SSE → 直接读取已有回复，后续使用非流式`);
+}
+
+/**
+ * 抛出"流式通道收到 JSON 业务错误"的错误
+ *
+ * 约定：网关把流式请求改造成 JSON 时，错误体可能带 error 或只带 code，两者任一都算失败；
+ * 致命错误保留暂停对局语义，其余带重试标记抛出。分类结果完全来自 `classifyFailure`。
+ *
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 响应（取状态码与响应头用于分类）
+ * @param {object} data - 已解析的响应体
+ * @returns {void} 不返回：带业务错误时抛出
+ */
+function throwOnGatewayBusinessError(ctx, res, data) {
+  const cls = classifyFailure(res.status, JSON.stringify(data || {}), res.headers);
+  if (!(data && (data.error || data.code))) return;
+  if (cls.fatal) {
+    if (ctx.logger) ctx.logger.error('llm', `${ctx.label} 致命错误（HTTP ${res.status} + 业务码 ${cls.kind}/${cls.code}）：${cls.message}`, { task: ctx.meta.task, seat: ctx.meta.seat });
+    throwFatal(cls, res.status);
+  }
+  throwRetryable(cls, `LLM 响应体错误（HTTP ${res.status} ${cls.code}）：${cls.message.slice(0, 300)}`);
+}
+
+/**
+ * 校验流式响应确实带可读流
+ *
+ * 约定：网关可能把 SSE 改造成没有 body 的响应；此时不能假装成功（否则会白等到超时），
+ * 而是把该端点＋模型的流式能力降级为 plain、回退本次尝试计数并标记"下一次是协议回退"，
+ * 抛出不退避的可重试错误，让上层立刻改用非流式重来（不额外消耗退避时间）。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {Response} res - 2xx 响应
+ * @returns {void} 不返回：无流时抛出
+ */
+function assertReadableStream(env, ctx, state, res) {
+  if (!env.useStream || (res.body && typeof res.body.getReader === 'function')) return;
+  ctx.capabilities.downgrade(ctx.capability, 'stream', 'plain');
+  state.attempts--;
+  if (ctx.logger) ctx.logger.warn('llm', `${ctx.label} 响应无可读流（可能被网关改造）→ 此模型退回非流式`);
+  const derr = new Error('响应不支持流式读取，退回非流式重试');
+  derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
+  throw derr;
+}
+
+/**
+ * 按本次实际生效的模式读取成功响应
+ *
+ * 约定：`env.useStream` 可能已被降级改写，因此必须按**当前**取值分流；两条分支返回同构结果，
+ * 供上层统一做空回复判定、截断处置与用量归一化。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 2xx 响应
+ * @returns {Promise<{content: *, reasoning: string, usage: object|null, finishReason: *, ttftMs: number|null}>} 读取结果
+ */
+async function readSuccessBody(env, ctx, res) {
+  return env.useStream ? readSseBody(env, ctx, res) : readJsonBody(env, ctx, res);
+}
+
+/**
+ * 读取 SSE 流式响应
+ *
+ * 约定：增量一边累积进尝试环境（中途失败时用于估算已发生的费用），一边转发给调用方做打字机效果；
+ * 流内出现的 error 负载按统一分类处置——致命直接抛 LlmFatalError，其余带重试标记抛出。
+ * 已经收到的部分内容不会被丢弃，结算仍按已观测内容估算。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 带可读流的 2xx 响应
+ * @returns {Promise<object>} 读取结果
+ */
+async function readSseBody(env, ctx, res) {
+  // 增量回调：先累积（供中途失败的用量估算），再转发给调用方
+  const onDelta = delta => {
+    env.observedContent += delta.content;
+    env.observedReasoning += delta.reasoning;
+    if (ctx.onDelta) ctx.onDelta(delta);
+  };
+  // 用量回调：服务商可能在流末补发 usage，先记下，最终仍以归一化结果为准
+  const s = await consumeSse(res, onDelta, env.t0, env.attemptScope.signal, value => { env.rawUsage = value; });
+  if (s.error) {
+    const cls = classifyFailure(res.status, JSON.stringify({ error: s.error }), res.headers);
+    if (cls.fatal) throwFatal(cls);
+    throwRetryable(cls, `LLM 流式错误（${cls.code}）：${cls.message.slice(0, 300)}`);
+  }
+  return { content: s.content, reasoning: s.reasoning, usage: s.usage, finishReason: s.finishReason, ttftMs: s.ttftMs };
+}
+
+/**
+ * 读取非流式（或已降级为 JSON）的响应
+ *
+ * 约定：若前面已因"流式收到 JSON"读过一次响应体，必须复用同一份数据——再读一次既会失败，
+ * 也等于对同一份已计费回复重复处理；HTTP 200 下的业务错误体同样要按分类抛出，不能被当成功。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 2xx 响应
+ * @returns {Promise<object>} 读取结果
+ */
+async function readJsonBody(env, ctx, res) {
+  const data = env.jsonData !== undefined ? env.jsonData : completionBody(await env.attemptScope.run(res.json()));
+  env.rawUsage = data?.usage || null;
+  throwOnBodyError(ctx, res, data);
+  return { ...pickChoice(data), usage: data.usage, ttftMs: null };
+}
+
+/**
+ * 抛出"HTTP 成功但响应体是业务错误"的错误
+ *
+ * 约定：只有响应体里真的带 error 才算失败；致命（配额／鉴权／策略）抛 LlmFatalError 以保留暂停对局语义，
+ * 其余带 retryable／retryAfterMs／rateLimited 抛出，交上层退避重试。判定全部来自 `classifyFailure`。
+ *
+ * @param {object} ctx - 静态请求上下文
+ * @param {Response} res - 响应（取状态码与响应头用于分类）
+ * @param {object} data - 已解析的响应体
+ * @returns {void} 不返回：带业务错误时抛出
+ */
+function throwOnBodyError(ctx, res, data) {
+  if (!data || !data.error) return;
+  const cls = classifyFailure(res.status, JSON.stringify(data), res.headers);
+  if (cls.fatal) {
+    if (ctx.logger) ctx.logger.error('llm', `${ctx.label} 致命错误（HTTP 200 + ${cls.kind}/${cls.code}）：${cls.message}`, { task: ctx.meta.task, seat: ctx.meta.seat });
+    throwFatal(cls);
+  }
+  throwRetryable(cls, `LLM 响应体错误（HTTP ${res.status} ${cls.code}）：${cls.message.slice(0, 300)}`);
+}
+
+/**
+ * 从响应体的首个选择项里取正文、思考与结束原因
+ *
+ * 约定：正文与思考都不是字符串时给空串（绝不把 undefined／数字拼进回复）；`finish_reason` 缺失时保持
+ * 原值（undefined），由上层按"既非 length 又无正文"判失败。
+ *
+ * @param {object} data - 已解析的响应体
+ * @returns {{content: string, reasoning: string, finishReason: (string|null|undefined)}} 选择项字段
+ */
+function pickChoice(data) {
+  const choice = data.choices && data.choices[0];
+  const message = choice && choice.message;
+  return {
+    content: (message && message.content) || '',
+    reasoning: pickReasoning(message),
+    finishReason: choice && choice.finish_reason,
+  };
+}
+
+/**
+ * 从选择项的消息里取思考内容
+ *
+ * 约定：兼容 `reasoning_content` 与 `reasoning` 两种字段命名（服务商不统一），
+ * 字段不是字符串时按"无思考"处理（空串），不把 undefined 拼进思考文本。
+ *
+ * @param {object|undefined} message - 选择项里的 message 对象
+ * @returns {string} 思考文本（没有则空串）
+ */
+function pickReasoning(message) {
+  const raw = message && (message.reasoning_content || message.reasoning);
+  return typeof raw === 'string' ? raw : '';
+}
+
+/**
+ * 判定回复是否可用，不可用时按截断策略处置
+ *
+ * 约定：正文非空即通过；否则先让截断策略决定是否降档／放大预算重试（会抛出），
+ * 都不适用就抛**不可重试**的响应异常——因为"HTTP 成功却没有正文"通常是配置错误（base_url／model／apiKey），
+ * 盲目重试只会重复付费。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {object} body - 已读取的响应内容（含正文与结束原因）
+ * @returns {void} 不返回：正文不可用时抛出
+ */
+function assertUsableContent(env, ctx, state, body) {
+  if (typeof body.content === 'string' && body.content.trim()) return;
+  handleTruncatedReply(ctx, state, body.finishReason);
+  const err = new Error(`LLM 响应异常：HTTP ${env.httpStatus} 但没有可用的回复内容，请检查 base_url/model/apiKey 是否正确（finish_reason=${body.finishReason}）`);
+  err.retryable = false;
+  throw err;
+}
+
+/**
+ * 处理"没有可用回复"里的截断分支（思考耗尽）
+ *
+ * 约定：只在 `finish_reason === 'length'` 时按截断处置——先降一档思考强度并放大预算（每次尝试最多一次），
+ * 仍不足则把预算翻倍，直到硬上限；到达硬上限就不再重试，直接判为不可重试的输出上限错误。
+ * 这些重试都**不计退避**（noBackoff）：它们不是在等外部条件恢复，而是换一个能收敛的请求。
+ *
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {string|null|undefined} finishReason - 服务商给出的结束原因
+ * @returns {void} 不返回：命中截断时抛出带重试语义的错误
+ */
+function handleTruncatedReply(ctx, state, finishReason) {
+  const { logger, label, meta, baseMaxTokens, escalationCap } = ctx;
+  if (finishReason === 'length' && !state.downgraded && baseMaxTokens < escalationCap) {
+    state.downgraded = true;
+    const fromEffort = state.curEffort;
+    state.curEffort = lowerEffort(ctx.useModel, state.curEffort);
+    state.tokenBudget = Math.min(Math.max(Math.round(baseMaxTokens * 1.5), 1000), escalationCap);
+    if (logger) logger.warn('llm', `${label} 回复被截断（思考耗尽）→ 降档重试（effort ${fromEffort || '默认'}→${state.curEffort}，预算 ${baseMaxTokens}→${state.tokenBudget}）`, { task: meta.task, seat: meta.seat });
+    const err = new Error('max_tokens 被思考耗尽，降档重试');
+    err.retryable = true; err.noBackoff = true; err.downgraded = true;
+    throw err;
+  }
+  if (finishReason === 'length' && state.tokenBudget < escalationCap) {
+    const from = state.tokenBudget;
+    state.tokenBudget = Math.min(Math.max(state.tokenBudget, 1000) * 2, escalationCap);
+    if (logger) logger.warn('llm', `${label} 回复被截断（降档后仍不足，预算 ${from}）→ 提升至 ${state.tokenBudget} 重试`, { task: meta.task, seat: meta.seat });
+    const err = new Error(`max_tokens 不足（思考耗尽），预算 ${from} → ${state.tokenBudget}`);
+    err.retryable = true; err.noBackoff = true;
+    throw err;
+  }
+  if (finishReason === 'length') {
+    const err = new Error(`已达最大输出预算 ${state.tokenBudget} 仍被思考耗尽（模型无法收敛到答案），请调大 max_tokens 或更换模型`);
+    err.code = 'LLM_OUTPUT_LIMIT'; err.retryable = false;
+    throw err;
+  }
+}
+
+/**
+ * 用量缺失时告警一次
+ *
+ * 约定：服务商没回流 usage 时改用本地估算值（统计仅供参考，不改计费口径、不改请求内容），
+ * 同一局只提醒一次以免刷屏。该标记挂在跨尝试状态上，重试之间共享。
+ *
+ * @param {object} state - 动态跨尝试状态（写入 usageEstimatedWarned）
+ * @param {object} ctx - 静态请求上下文
+ * @param {object|null} usage - 服务商回流的用量（缺失为 null）
+ * @returns {void}
+ */
+function warnUsageEstimated(state, ctx, usage) {
+  if (usage || state.usageEstimatedWarned || !ctx.logger) return;
+  state.usageEstimatedWarned = true;
+  ctx.logger.warn('llm', `${ctx.label} 流式响应未返回 token 用量 → 本局改用估算值（统计仅供参考）`);
+}
+
+/**
+ * 组装成功结果包
+ *
+ * 约定：只回报本次尝试的观测事实（正文、结束原因、归一化用量、延迟、首字耗时、尝试计数、
+ * 实际生效的流式／结构化级别、是否降档），不改写任何状态；思考内容按统一收敛规则裁剪后再上报。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {object} body - 已读取的响应内容
+ * @returns {object} 结果包
+ */
+function buildOutcome(env, ctx, state, body) {
+  const usage = env.resultUsage;
+  const latencyMs = Date.now() - env.t0;
+  return {
+    content: body.content, finishReason: body.finishReason, reasoning: finalizeReasoning(body.reasoning),
+    usage, latencyMs, ttftMs: body.ttftMs, attempts: state.attempts, physicalAttempts: state.physicalAttempts,
+    structuredLevel: env.rf?.type || 'off', streamed: env.useStream, downgraded: state.downgraded,
+    effortRequested: ctx.eff != null ? String(ctx.eff) : null,
+    effortConfirmed: Boolean(ctx.capability.effort !== 'off' && ((usage.reasoningTokens > 0) || (typeof body.reasoning === 'string' && body.reasoning.trim().length > 0))),
+    effortCapability: ctx.capability.effort, reasoningTokens: usage.reasoningTokens || 0,
+  };
+}
+
+/**
+ * 输出一次成功尝试的调试日志
+ *
+ * 约定：只记观测事实（用量、延迟、首字耗时、尝试次数、是否流式），不含提示词与回复正文；
+ * 没有日志器时静默跳过。日志抛错会让本次尝试按失败收尾，故调用点放在结果返回之前、成功标记之前。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {object} state - 动态跨尝试状态
+ * @param {object} out - 结果包
+ * @returns {void}
+ */
+function logAttemptSuccess(env, ctx, state, out) {
+  if (!ctx.logger) return;
+  ctx.logger.debug('llm', `${ctx.label} ok ${out.usage.promptTokens}pt(缓存${out.usage.cachedTokens})/${out.usage.completionTokens}ct ${out.latencyMs}ms${out.ttftMs != null ? ` 首字${out.ttftMs}ms` : ''} 尝试${state.attempts}${env.useStream ? ' 流式' : ''}`, {
+    model: ctx.useModel, task: ctx.meta.task, seat: ctx.meta.seat,
+  });
+}
+
+/**
+ * 判定审计结算状态
+ *
+ * 约定：成功记 success；被取消（外部中止或超时）记 cancelled，便于区分"没花钱的取消"与真实失败；
+ * 其余一律 failed。判定只看本次尝试信号与调用方信号，不看错误文本。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @returns {string} 'success'｜'cancelled'｜'failed'
+ */
+function settleStatus(env, ctx) {
+  if (env.succeeded) return 'success';
+  return env.attemptScope.signal.aborted || ctx.scope.signal.aborted ? 'cancelled' : 'failed';
+}
+
+/**
+ * 结算本次尝试的审计条目（幂等）
+ *
+ * 约定：只有登记过的请求才结算；没有登记号（会计未启用）或已结算时直接返回，重复调用无副作用。
+ * 用量优先用服务商回流值；若中途失败但已有观测到的正文／思考，则按本地估算给出**部分用量**并标记不完整——
+ * 绝不因为"没读到完整用量"就把这次已经发生的付费调用记成 0。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @returns {void}
+ */
+function settleAttempt(env, ctx) {
+  if (env.requestId === null || env.settled) return;
+  const partial = env.observedContent || env.observedReasoning
+    ? estimateUsage(ctx.messages, env.observedContent, env.observedReasoning, env.rf)
+    : null;
+  ctx.accounting?.settle(env.requestId, {
+    status: settleStatus(env, ctx), usage: env.resultUsage || normalizeUsage(env.rawUsage, partial, true),
+    httpStatus: env.httpStatus, errorCode: env.succeeded ? null : env.failureCode,
+  });
+  env.settled = true;
+}
+
+/**
+ * 判定本次尝试是否因绝对截止时间到点而失败
+ *
+ * 约定：截止时间不是有限数时不判超时；已到点，或尝试作用域因同一截止时间被中止，都算超时。
+ * 超时语义优先于服务商错误上报，便于上层区分"等太久"与"对方报错"。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @returns {boolean} 是否已到截止时间
+ */
+function isDeadlineExpired(env, ctx) {
+  if (!Number.isFinite(ctx.deadlineAt)) return false;
+  return Date.now() >= ctx.deadlineAt || (env.attemptScope.signal.aborted && env.attemptDeadline === ctx.deadlineAt);
+}
+
+/**
+ * 失败收尾：定错误码、结算审计、按语义抛出
+ *
+ * 约定：失败码只接受 `LLM_*` 形态（其余归一为 LLM_REQUEST_FAILED），供审计与统计使用；
+ * 抛出优先级为"外部中止 → 超时 → 尝试作用域被中止 → 原错误"，前三种都换成统一语义的错误对象，
+ * 其余**原样抛出**（不包装、不改 message），上层据此分类退避与致命。
+ *
+ * @param {object} env - 尝试环境
+ * @param {object} ctx - 静态请求上下文
+ * @param {Error} err - 本次尝试抛出的原始错误
+ * @returns {never} 不返回：总是抛出
+ */
+function failAttempt(env, ctx, err) {
+  const code = ctx.scope.signal.reason?.code || env.attemptScope.signal.reason?.code || err.code;
+  env.failureCode = /^LLM_[A-Z_0-9]{1,40}$/.test(code || '') ? code : 'LLM_REQUEST_FAILED';
+  settleAttempt(env, ctx);
+  if (ctx.scope.signal.aborted) throw abortReason(ctx.scope.signal);
+  if (isDeadlineExpired(env, ctx)) throw deadlineError();
+  if (env.attemptScope.signal.aborted) throw abortReason(env.attemptScope.signal);
+  throw err;
+}
+
+/**
+ * 抛出致命错误（配额／鉴权／策略类，重试无意义）
+ *
+ * 约定：是否致命完全由 `classifyFailure` 判定，本函数不改写分类；传了状态码才在错误上附带 `status`
+ * （供上层展示与暂停判定），不传则不产生该字段，保持与原实现一致的字段集合。
+ *
+ * @param {object} cls - 分类结果
+ * @param {number} [status] - HTTP 状态码（部分调用点需要）
+ * @returns {never} 不返回：总是抛出
+ */
+function throwFatal(cls, status) {
+  const fatal = new LlmFatalError(cls);
+  if (status !== undefined) fatal.status = status;
+  throw fatal;
+}
+
+/**
+ * 抛出普通（可重试或不可重试）失败错误
+ *
+ * 约定：`retryable`／`retryAfterMs`（服务商给的等待时长）／`rateLimited` 一律照抄分类结果，
+ * 本函数不新增任何重试判断；只有传了状态码的调用点才带 `status` 字段。文案由调用点给出，
+ * 以便区分失败来源（HTTP 状态、流式错误、响应体错误）。
+ *
+ * @param {object} cls - 分类结果
+ * @param {string} message - 面向日志与用户的错误信息
+ * @param {number} [status] - HTTP 状态码（非 2xx 的调用点需要）
+ * @returns {never} 不返回：总是抛出
+ */
+function throwRetryable(cls, message, status) {
+  const err = new Error(message);
+  err.retryable = cls.retryable;
+  if (status !== undefined) err.status = status;
+  err.retryAfterMs = cls.retryAfterMs;
+  err.rateLimited = !!cls.rateLimited;
+  throw err;
 }
 
 module.exports = {

@@ -42,52 +42,195 @@ const LONG_ENTRY_CHARS = 120;
 /** 句子边界（中文标点后切）：只在超长条目上使用，正常条目不动 */
 const SENTENCE = /(?<=[。！？；])/;
 
-/** Deterministic English boundaries; no word slicing, decimal/abbreviation or balanced quote fragments. */
-function englishSentences(text) {
-  const out=[];let start=0,quote=null;
-  for(let i=0;i<text.length;i++){
-    const c=text[i];let closed=false;
-    if(c==='"'&&text[i-1]!=='\\'){
-      if(quote==='"'){quote=null;closed=true;}else if(!quote&&text.indexOf('"',i+1)>=0)quote='"';
-    }else if(c==='“'&&!quote&&text.indexOf('”',i+1)>=0)quote='”';
-    else if(c===quote){quote=null;closed=true;}
-    const punctuation=/[.!?]/.test(c)?i:closed&&/[.!?]/.test(text[i-1])?i-1:-1;
-    if(punctuation<0||quote)continue;
-    if(text[punctuation]==='.'&&/(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)|(?:^|\s)[A-Z])$/i.test(text.slice(Math.max(start,punctuation-40),punctuation)))continue;
-    let end=i+1;while(/[)\]]/.test(text[end]||''))end++;
-    if(end<text.length&&!/\s/.test(text[end]))continue;
-    const sentence=text.slice(start,end).trim();if(sentence)out.push(sentence);start=end;i=end-1;
-  }
-  const tail=text.slice(start).trim();if(tail)out.push(tail);return out;
+/** 句点在缩写或大写首字母之后时不算句子边界（英文专用，纯字面量匹配） */
+const ABBREV_TAIL = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)|(?:^|\s)[A-Z])$/i;
+
+/**
+ * 双引号字符的状态转移。
+ *
+ * 约定：`\"` 转义不参与开合判定；只有后面还存在配对的 `"` 时才进入引号态
+ * （孤引号只当普通字符，否则一个笔误就能吞掉整段）。
+ *
+ * @param {string} text 全文
+ * @param {number} i 当前下标
+ * @param {string|null} quote 进入本轮的引号状态
+ * @returns {{quote: string|null, closed: boolean}} 新引号状态；closed 表示本字符闭合了一个引号
+ */
+function doubleQuoteStep(text, i, quote) {
+  if (quote === '"') return { quote: null, closed: true };
+  // 无配对引号时不进入引号态
+  if (!quote && text.indexOf('"', i + 1) >= 0) return { quote: '"', closed: false };
+  return { quote, closed: false };
 }
 
-/** 把一段长文本按句子聚合成若干 ≤ LONG_ENTRY_CHARS 的片段（贪心，不产生碎片） */
-function splitLong(text, opts = {}) {
-  const en=opts.locale==='en-US';
-  const sentences = en?englishSentences(String(text)):String(text).split(SENTENCE).map((s) => s.trim()).filter(Boolean);
+/**
+ * 引号状态机单步：只处理引号开合，不判断句子边界。
+ *
+ * @param {string} text 全文
+ * @param {number} i 当前下标
+ * @param {string|null} quote 进入本轮的引号状态
+ * @returns {{quote: string|null, closed: boolean}} 新引号状态与"本字符是否闭合引号"
+ */
+function quoteStep(text, i, quote) {
+  const c = text[i];
+  if (c === '"' && text[i - 1] !== '\\') return doubleQuoteStep(text, i, quote);
+  // 中文左引号同样要求后面能找到配对右引号
+  if (c === '“' && !quote && text.indexOf('”', i + 1) >= 0) return { quote: '”', closed: false };
+  // 闭引号（含"被转义的双引号"）：与既有行为一致，转义不改变闭合判定
+  if (c === quote) return { quote: null, closed: true };
+  return { quote, closed: false };
+}
+
+/**
+ * 句子边界候选位置：句末标点本身，或"闭引号紧跟句末标点"时的那个标点。
+ *
+ * @param {string} text 全文
+ * @param {number} i 当前下标
+ * @param {boolean} closed 本字符是否闭合了引号
+ * @returns {number} 候选边界下标；无候选返回 -1
+ */
+function sentenceEnd(text, i, closed) {
+  if (/[.!?]/.test(text[i])) return i;
+  if (closed && /[.!?]/.test(text[i - 1])) return i - 1;
+  return -1;
+}
+
+/**
+ * 判断候选句点是否只是缩写/大写首字母后的点（是则不切句）。
+ *
+ * @param {string} text 全文
+ * @param {number} start 当前句起点
+ * @param {number} punctuation 候选句点位置
+ * @returns {boolean} true 表示这不是句子边界
+ */
+function isAbbreviation(text, start, punctuation) {
+  if (text[punctuation] !== '.') return false;
+  return ABBREV_TAIL.test(text.slice(Math.max(start, punctuation - 40), punctuation));
+}
+
+/**
+ * 越过紧跟句末标点的收尾括号（`.)`、`!]` 要算进同一句）。
+ *
+ * @param {string} text 全文
+ * @param {number} from 起点（句末标点之后）
+ * @returns {number} 首个非收尾括号字符的下标
+ */
+function skipClosers(text, from) {
+  let end = from;
+  while (/[)\]]/.test(text[end] || '')) end++;
+  return end;
+}
+
+/**
+ * Deterministic English boundaries; no word slicing, decimal/abbreviation or balanced quote fragments.
+ *
+ * 逐字符扫描并按上述纯函数推进状态；只在真正的句末标点处切分，切不动就整句保留
+ * （宁可给出一条超长条目，也不制造"半句话记忆"）。
+ *
+ * @param {string} text 待切分的英文文本
+ * @returns {string[]} 句子数组（已去首尾空白，空句不产生条目）
+ */
+function englishSentences(text) {
+  const out = [];
+  let start = 0;
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const step = quoteStep(text, i, quote);
+    quote = step.quote;
+    const punctuation = sentenceEnd(text, i, step.closed);
+    // 引号内不切句：引文里的句点不是边界
+    if (punctuation < 0 || quote) continue;
+    if (isAbbreviation(text, start, punctuation)) continue;
+    const end = skipClosers(text, i + 1);
+    // 句末标点后必须跟空白，否则视为词内点（小数、域名等）
+    if (end < text.length && !/\s/.test(text[end])) continue;
+    const sentence = text.slice(start, end).trim();
+    if (sentence) out.push(sentence);
+    start = end;
+    i = end - 1;
+  }
+  const tail = text.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
+/**
+ * 句子切分：英文走确定性英文边界，中文按句末标点切。
+ *
+ * @param {string} text 待切文本
+ * @param {boolean} en 是否英文（en-US）
+ * @returns {string[]} 句子数组（已去首尾空白，空串被丢弃）
+ */
+function sentencesOf(text, en) {
+  if (en) return englishSentences(String(text));
+  const parts = String(text).split(SENTENCE);
+  // 逐句去首尾空白，并丢弃切分产生的空串
+  return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * 贪心聚句：把句子按 ≤ LONG_ENTRY_CHARS 拼成片段，不产生碎片。
+ *
+ * @param {string[]} sentences 句子数组
+ * @param {boolean} en 英文片段之间补空格，中文直接相接
+ * @returns {string[]} 片段数组（保持原句顺序）
+ */
+function packSentences(sentences, en) {
   const out = [];
   let cur = '';
   for (const s of sentences) {
-    const joined=cur+(cur&&en?' ':'')+s;
-    if (cur && joined.length > LONG_ENTRY_CHARS) { out.push(cur); cur = s; } else cur=joined;
+    const joined = cur + (cur && en ? ' ' : '') + s;
+    if (cur && joined.length > LONG_ENTRY_CHARS) { out.push(cur); cur = s; } else cur = joined;
   }
   if (cur) out.push(cur);
-  // Production budget selection must keep a whole sentence or omit it. A long
-  // unpunctuated sentence is one atomic entry, not 120-character false memories.
-  if (opts.strictBudget||en) return out;
-  // 单句本身就超长（无标点的长串）：硬切，保证条目不会无限大
+  return out;
+}
+
+/**
+ * 无标点超长片段的硬切：保证单条不会无限大。
+ *
+ * 只在非英文、非严格预算下使用——生产预算选择宁可整条丢弃，也不做硬切。
+ *
+ * @param {string[]} pieces 片段数组
+ * @returns {string[]} 硬切后的片段数组
+ */
+function hardSplit(pieces) {
   const hard = [];
-  for (const piece of out) {
+  for (const piece of pieces) {
     if (piece.length <= LONG_ENTRY_CHARS * 2) { hard.push(piece); continue; }
     for (let i = 0; i < piece.length; i += LONG_ENTRY_CHARS) hard.push(piece.slice(i, i + LONG_ENTRY_CHARS));
   }
   return hard;
 }
 
-/** 纪要文本 → 原子条目（无项目符号时整天作为一条；超长条目再按句子切细） */
-function splitDigest(text, day, opts = {}) {
-  const raw = String(text || '');
-  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+/**
+ * 把一段长文本按句子聚合成若干 ≤ LONG_ENTRY_CHARS 的片段（贪心，不产生碎片）。
+ *
+ * 生产预算选择必须整句保留或整句丢弃：超长无标点句是一条原子条目，
+ * 不做"120 字一段"的假记忆。
+ *
+ * @param {string} text 待切文本
+ * @param {{locale?: string, strictBudget?: boolean}} [opts] 语言与严格预算开关
+ * @returns {string[]} 片段数组
+ */
+function splitLong(text, opts = {}) {
+  const en = opts.locale === 'en-US';
+  const out = packSentences(sentencesOf(text, en), en);
+  // 严格预算与英文都只按整句切分，不做字符级硬切
+  if (opts.strictBudget || en) return out;
+  return hardSplit(out);
+}
+
+/**
+ * 纪要行 → 条目文本：项目符号行另起一条，非符号行并入上一条（续行）。
+ *
+ * 约定：先去符号再去空白；去完为空的"伪符号行"直接丢弃，不产生空条目，
+ * 也不充当续行分隔。
+ *
+ * @param {string[]} lines 已去空白、已去空行的行数组
+ * @returns {string[]} 条目文本数组（保持原文顺序）
+ */
+function groupDigestLines(lines) {
   const items = [];
   let current = null;
   for (const line of lines) {
@@ -102,18 +245,45 @@ function splitDigest(text, day, opts = {}) {
     }
   }
   if (current) items.push(current);
-  // 超长条目按句子切细：检索需要粒度，否则一条就撑爆预算
+  return items;
+}
+
+/**
+ * 超长条目按句子切细：检索需要粒度，否则一条就撑爆预算。
+ *
+ * @param {string[]} items 条目文本数组
+ * @param {object} opts 切分选项（透传给 splitLong：locale / strictBudget）
+ * @returns {string[]} 原子条目文本数组
+ */
+function atomize(items, opts) {
   const atoms = [];
   for (const item of items) {
     if (item.length > LONG_ENTRY_CHARS) atoms.push(...splitLong(item, opts));
     else atoms.push(item);
   }
+  return atoms;
+}
+
+/**
+ * 纪要文本 → 原子条目（无项目符号时整天作为一条；超长条目再按句子切细）。
+ *
+ * @param {string} text 一天的纪要文本
+ * @param {number} day 该纪要所属天数（写进条目的 day 字段）
+ * @param {object} [opts] 切分选项（locale / strictBudget）
+ * @returns {Array<{day: number, index: number, text: string}>} 条目数组
+ */
+function splitDigest(text, day, opts = {}) {
+  // 逐行去首尾空白并丢弃空行：空行既不产生条目，也不充当续行分隔
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const atoms = atomize(groupDigestLines(lines), opts);
+  // index 是条目在当天的出现序，用作并列打分时的稳定排序兜底
   return atoms.map((t, i) => ({ day, index: i, text: t }));
 }
 
 /** 一天的纪要 → 条目数组（兼容 Map<day, text> 结构） */
 function toEntries(digests, opts = {}) {
   const entries = [];
+  // 天数升序：Map 的插入序不代表时间序，先排序才能保证拼接结果逐字可复现
   const days = [...digests.keys()].sort((a, b) => a - b);
   for (const d of days) entries.push(...splitDigest(digests.get(d), d, opts));
   return entries;
@@ -146,7 +316,16 @@ function recencyOf(day, nowDay, halfLife = 3) {
   return Math.pow(0.5, age / halfLife);
 }
 
-/** 相关度 0~1：与当前决策的座位/话题重合度 */
+/**
+ * 相关度 0~1：与当前决策的座位/话题重合度。
+ *
+ * 座位项与词项各占一项权重（等权平均）；query 为空表示"不检索"，直接返回 0，
+ * 这样调用方可以靠 0 分区分"没有线索"与"线索都不命中"。
+ *
+ * @param {{text: string}} entry 记忆条目
+ * @param {{seats?: Set<number>, terms?: string[]}|null} query 决策线索
+ * @returns {number} 0~1 的相关度
+ */
 function relevanceOf(entry, query) {
   if (!query) return 0;
   let hit = 0;
@@ -154,11 +333,13 @@ function relevanceOf(entry, query) {
   if (query.seats && query.seats.size) {
     const s = seatsIn(entry.text);
     total += 1;
+    // 只要条目提到"此刻在盘的任何一个座位"就算命中，不要求全部重合
     if ([...s].some((x) => query.seats.has(x))) hit += 1;
   }
   if (query.terms && query.terms.length) {
     total += 1;
     const t = entry.text.toLowerCase();
+    // 词条任一对上即命中（子串匹配、大小写不敏感）
     if (query.terms.some((w) => w && t.includes(String(w).toLowerCase()))) hit += 1;
   }
   return total ? hit / total : 0;
@@ -177,14 +358,33 @@ function scoreOf(entry, { nowDay, query }) {
   };
 }
 
-/** 排序：分数降序 → 天降序 → 条目序升序（后两者只为消除并列时的歧义） */
+/**
+ * 排序：分数降序 → 天降序 → 条目序升序。
+ *
+ * 三个兜底键只为消除并列时的歧义：同分同天的条目顺序必须每次相同，
+ * 否则 promptHash 命中重放会对不上。
+ *
+ * @param {Array<object>} entries 条目数组
+ * @param {{nowDay: number, query: object|null}} opts 打分参数
+ * @returns {Array<object>} 已排序条目（附加 _i 原始序号与打分明细）
+ */
 function rankEntries(entries, opts) {
-  return entries
-    .map((e, i) => ({ ...e, _i: i, ...scoreOf(e, opts) }))
-    .sort((a, b) => b.score - a.score || b.day - a.day || a.index - b.index || a._i - b._i);
+  // 先记下原始序号 _i：它是最后一级兜底键
+  const scored = entries.map((e, i) => ({ ...e, _i: i, ...scoreOf(e, opts) }));
+  // 分数降序 → 天降序 → 条目序升序 → 原始序升序
+  return scored.sort((a, b) => b.score - a.score || b.day - a.day || a.index - b.index || a._i - b._i);
 }
 
-/** 按天分组渲染（保持与既有格式一致，便于对读） */
+/**
+ * 按天分组渲染（保持与既有格式一致，便于对读）。
+ *
+ * 输出形状是提示词契约的一部分：天升序、每天一行标题 + 若干 `- ` 前缀条目，
+ * 天之间以换行相接。任何"看起来更整齐"的改动都会改变模型看到的字节。
+ *
+ * @param {Array<object>} entries 条目数组
+ * @param {{locale?: string}} [opts] 渲染选项（en-US 用英文标题）
+ * @returns {string} 渲染后的纪要文本（无条目时为空串）
+ */
 function renderByDay(entries,opts={}) {
   const byDay = new Map();
   for (const e of entries) {
@@ -192,8 +392,11 @@ function renderByDay(entries,opts={}) {
     byDay.get(e.day).push(e.text);
   }
   const parts = [];
-  for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
+  // 天数升序输出：保证同一批条目每次渲染出的字节完全一致
+  const days = [...byDay.keys()].sort((a, b) => a - b);
+  for (const day of days) {
     const lines = byDay.get(day);
+    // 每条前缀 "- "：与重构前的纪要行格式逐字一致（模型见过这个格式）
     parts.push((opts.locale==='en-US'?`◆ Day ${day} summary:\n`:`◆ 第${day}天纪要：\n`)+lines.map((t) => '- ' + t).join('\n'));
   }
   return parts.join('\n');
@@ -210,7 +413,173 @@ const MEMORY_HEADER = '──── 早期记忆纪要（AI 自述·可能失真
 const MEMORY_HEADER_EN = '──── Earlier self-reported memories (may be wrong; authoritative facts are in the current snapshot) ────';
 
 /**
+ * 单条条目的预算开销。
+ *
+ * 口径必须与 renderByDay 一致：条目行本身 + 它所属"当天纪要"标题行
+ * （标题按天只算一次，这里按条计费是刻意的保守估计，改口径就会改变取舍结果）。
+ *
+ * @param {{text: string, day: number}} e 条目
+ * @param {boolean} en 是否英文（决定标题字节数）
+ * @returns {number} 估算 token 数
+ */
+function entryCost(e, en) {
+  return estimateTokens(`- ${e.text}\n`+(en?`◆ Day ${e.day} summary:\n`:`◆ 第${e.day}天纪要：\n`));
+}
+
+/**
+ * 检索标注行：写清保留/省略了多少条，以及"一条完整条目都装不下"的保底情形。
+ *
+ * 三种口径都必须显式说明，否则读上下文的人（和 AI）会把"被裁剪过的记忆"当成全部。
+ *
+ * @param {number} keptCount 实际保留条数
+ * @param {number} total 条目总数
+ * @param {boolean} noFit 是否处于"预算不足以容纳任何完整条目"的保底分支
+ * @param {boolean} en 是否英文
+ * @returns {string} 标注行文本
+ */
+function memoryNote(keptCount, total, noFit, en) {
+  if (!keptCount) {
+    return en
+      ? `(No complete memory entry fits this budget; omitted all ${total}.)`
+      : `（已按相关度检索：预算不足，未保留任何完整记忆；省略 ${total} 条。）`;
+  }
+  if (en) {
+    return noFit
+      ? `(Relevant memories: the budget cannot fit a complete entry; kept one whole entry of ${total}.)`
+      : `(Relevant memories: kept ${keptCount} of ${total}; omitted ${total-keptCount}.)`;
+  }
+  return noFit
+    ? `（已按相关度检索：预算不足以容纳任何完整条目，只保留了最重要的一条；共 ${total} 条记忆）`
+    : `（已按相关度检索：保留 ${keptCount} / 共 ${total} 条，省略 ${total - keptCount} 条较不相关的记忆）`;
+}
+
+/**
+ * 组装记忆区文本：标题 + 检索标注 + 按天渲染的条目。
+ *
+ * @param {{header: string, total: number, en: boolean, opts: object}} meta 渲染元信息（标题/总条数/语言/选项）
+ * @param {Array<object>} kept 保留的条目
+ * @param {boolean} noFit 是否保底分支
+ * @returns {string} 记忆区文本
+ */
+function buildMemoryText(meta, kept, noFit) {
+  return `${meta.header}\n${memoryNote(kept.length, meta.total, noFit, meta.en)}\n${renderByDay(kept, meta.opts)}`;
+}
+
+/**
+ * 逐条按预算放入。
+ *
+ * 约定：严格预算下**跳过**装不下的条目继续尝试后面的（保住更多条）；
+ * 非严格下第一条就装不下时不再往后试，保底留一条完整条目——
+ * 留一条完整的，总比把记忆切成半句话强。
+ *
+ * @param {Array<object>} ranked 已排序条目
+ * @param {{budgetTokens: number, baseTokens: number, strict: boolean}} limits 预算、固定开销与是否严格
+ * @param {(e: object) => number} costOf 单条开销函数
+ * @returns {{kept: Array<object>, noFit: boolean}} 保留条目与"装不下"标记
+ */
+function collectWithinBudget(ranked, limits, costOf) {
+  const kept = [];
+  let used = limits.baseTokens;
+  let noFit = false;
+  for (const e of ranked) {
+    if (used + costOf(e) > limits.budgetTokens) {
+      if (limits.strict) continue;
+      if (kept.length) break;
+      noFit = true; // 第一条就装不下：保留完整的一条
+    }
+    kept.push(e);
+    used += costOf(e);
+  }
+  if (!kept.length) noFit = true;
+  return { kept, noFit };
+}
+
+/**
+ * 逐条回退直到标注行也装得下（标注行本身也占预算）。
+ *
+ * 至少保留 1 条：0 条的语义由调用方另行判定，不在这里悄悄发生。
+ *
+ * @param {Array<object>} kept 候选保留条目
+ * @param {(arr: Array<object>) => string} build 文本构造函数
+ * @param {number} budgetTokens 预算
+ * @returns {{kept: Array<object>, text: string}} 回退后的条目与文本
+ */
+function shrinkToBudget(kept, build, budgetTokens) {
+  let arr = kept;
+  let text = build(arr);
+  while (estimateTokens(text) > budgetTokens && arr.length > 1) {
+    arr = arr.slice(0, -1);
+    text = build(arr);
+  }
+  return { kept: arr, text };
+}
+
+/**
+ * 严格预算下"一条都留不下"的统一返回：不返回记忆文本，但明确标记检索发生过
+ * （retrieved=true 是"不虚报"的另一面：确实尝试过检索，只是装不下）。
+ *
+ * @param {number} total 条目总数
+ * @returns {{text: string, kept: number, total: number, omitted: number, tokens: number, retrieved: boolean, noFit: boolean}} 结果
+ */
+function emptyMemoryResult(total) {
+  return { text: '', kept: 0, total, omitted: total, tokens: 0, retrieved: true, noFit: true };
+}
+
+/**
+ * "未发生取舍"的返回：retrieved 必须为 false。
+ *
+ * 不许把"其实全给了"标成"检索过"——那会让人以为做了取舍。
+ *
+ * @param {string} fullText 全量记忆文本
+ * @param {number} total 条目总数
+ * @param {number} fullTokens 全量 token 数
+ * @returns {{text: string, kept: number, total: number, omitted: number, tokens: number, retrieved: boolean}} 结果
+ */
+function fullMemoryResult(fullText, total, fullTokens) {
+  return { text: fullText, kept: total, total, omitted: 0, tokens: fullTokens, retrieved: false };
+}
+
+/**
+ * 预算取值：缺省 = 不设限。
+ *
+ * Infinity 表示"装得下就全给"，**不是 0**；把它当成 0 会让短局凭空开始检索。
+ *
+ * @param {{budgetTokens?: number}} opts 调用选项
+ * @returns {number} 预算 token 数
+ */
+function budgetOf(opts) {
+  return opts.budgetTokens != null ? opts.budgetTokens : Infinity;
+}
+
+/**
+ * 严格预算下是否连标题都放不下（放不下就一条记忆都不返回）。
+ *
+ * @param {{strictBudget?: boolean}} opts 调用选项
+ * @param {number} budgetTokens 预算
+ * @param {number} headerTokens 标题开销
+ * @returns {boolean} true 表示必须放弃全部记忆
+ */
+function headerExceedsBudget(opts, budgetTokens, headerTokens) {
+  return !!opts.strictBudget && budgetTokens <= headerTokens;
+}
+
+/**
+ * 严格预算下最终文本是否仍然超预算（超了就放弃全部记忆，而不是交出超预算的文本）。
+ *
+ * @param {{strictBudget?: boolean}} opts 调用选项
+ * @param {string} text 候选文本
+ * @param {number} budgetTokens 预算
+ * @returns {boolean} true 表示必须放弃全部记忆
+ */
+function stillOverBudget(opts, text, budgetTokens) {
+  return !!opts.strictBudget && estimateTokens(text) > budgetTokens;
+}
+
+/**
  * 记忆检索主入口。
+ *
+ * 三段式：装得下 → 原样全量（retrieved=false）；超预算 → 按相关度检索并显式标注取舍；
+ * 严格预算下连一条完整条目都装不下 → 返回空文本但 retrieved=true、noFit=true。
  *
  * @param {Map<number,string>} digests  day → 纪要文本
  * @param {object} opts  { nowDay, query, budgetTokens, label }
@@ -218,7 +587,7 @@ const MEMORY_HEADER_EN = '──── Earlier self-reported memories (may be wr
  */
 function selectMemory(digests, opts = {}) {
   const nowDay = opts.nowDay || 0;
-  const budgetTokens = opts.budgetTokens != null ? opts.budgetTokens : Infinity;
+  const budgetTokens = budgetOf(opts);
   const entries = toEntries(digests, opts);
   const en=opts.locale==='en-US',header = en?MEMORY_HEADER_EN:MEMORY_HEADER;
   if (!entries.length) return { text: '', kept: 0, total: 0, omitted: 0, tokens: 0, retrieved: false };
@@ -226,52 +595,32 @@ function selectMemory(digests, opts = {}) {
   // 约束 2：装得下就原样全给（与重构前逐字一致，短局零行为变化）
   const fullText = `${header}\n${renderByDay(entries,opts)}`;
   const fullTokens = estimateTokens(fullText);
-  if (fullTokens <= budgetTokens) {
-    return { text: fullText, kept: entries.length, total: entries.length, omitted: 0, tokens: fullTokens, retrieved: false };
-  }
+  if (fullTokens <= budgetTokens) return fullMemoryResult(fullText, entries.length, fullTokens);
 
   // 超预算 → 按相关度检索，逐条放入直到装不下
   const ranked = rankEntries(entries, { nowDay, query: opts.query });
-  const costOf = (e) => estimateTokens(`- ${e.text}\n`+(en?`◆ Day ${e.day} summary:\n`:`◆ 第${e.day}天纪要：\n`));
-  const noteOf = (arr, noFit) => !arr.length?(en
-    ? `(No complete memory entry fits this budget; omitted all ${entries.length}.)`
-    : `（已按相关度检索：预算不足，未保留任何完整记忆；省略 ${entries.length} 条。）`):en?(noFit
-    ? `(Relevant memories: the budget cannot fit a complete entry; kept one whole entry of ${entries.length}.)`
-    : `(Relevant memories: kept ${arr.length} of ${entries.length}; omitted ${entries.length-arr.length}.)`):(noFit
-    ? `（已按相关度检索：预算不足以容纳任何完整条目，只保留了最重要的一条；共 ${entries.length} 条记忆）`
-    : `（已按相关度检索：保留 ${arr.length} / 共 ${entries.length} 条，省略 ${entries.length - arr.length} 条较不相关的记忆）`);
-  const build = (arr, noFit) => `${header}\n${noteOf(arr, noFit)}\n${renderByDay(arr,opts)}`;
-  if (opts.strictBudget && budgetTokens <= estimateTokens(header)) {
-    return { text: '', kept: 0, total: entries.length, omitted: entries.length, tokens: 0, retrieved: true, noFit: true };
-  }
-  let kept = [];
-  let used = estimateTokens(header);
-  let noFit = false;
-  for (const e of ranked) {
-    if (used + costOf(e) > budgetTokens) {
-      if (opts.strictBudget) continue;
-      if (kept.length) break;
-      noFit = true; // 第一条就装不下：保留完整的一条，总比把记忆切成半句话强
-    }
-    kept.push(e);
-    used += costOf(e);
-  }
-  if(!kept.length)noFit=true;
-  // 标注行本身也要占预算：逐条回退直到真的装得下
-  let text = build(kept, noFit);
-  while (estimateTokens(text) > budgetTokens && kept.length > 1) {
-    kept = kept.slice(0, -1);
-    text = build(kept, noFit);
-  }
-  if (opts.strictBudget && estimateTokens(text) > budgetTokens) {
-    return { text: '', kept: 0, total: entries.length, omitted: entries.length, tokens: 0, retrieved: true, noFit: true };
-  }
+  const headerTokens = estimateTokens(header);
+  if (headerExceedsBudget(opts, budgetTokens, headerTokens)) return emptyMemoryResult(entries.length);
+  // 渲染元信息：标题、总条数、语言与渲染选项，供标注行与按天渲染共用
+  const meta = { header, total: entries.length, en, opts };
+  // 单条开销口径与最终文本一致：预算判断与实际渲染不能各算各的
+  const cost = (e) => entryCost(e, en);
+  const limits = { budgetTokens, baseTokens: headerTokens, strict: !!opts.strictBudget };
+  const picked = collectWithinBudget(ranked, limits, cost);
+  // 标注行也占预算：按同一份标题/标注重建文本，直到真的装得下
+  const built = shrinkToBudget(picked.kept, (arr) => buildMemoryText(meta, arr, picked.noFit), budgetTokens);
+  if (stillOverBudget(opts, built.text, budgetTokens)) return emptyMemoryResult(entries.length);
   // 一条都没省下来时不许标"已检索"——那会让人以为做了取舍（不静默降级的反面同样是"不虚报"）
-  if (kept.length === entries.length) {
-    return { text: fullText, kept: entries.length, total: entries.length, omitted: 0, tokens: fullTokens, retrieved: false };
-  }
-  const omitted = entries.length - kept.length;
-  return { text, kept: kept.length, total: entries.length, omitted, tokens: estimateTokens(text), retrieved: true, noFit };
+  if (built.kept.length === entries.length) return fullMemoryResult(fullText, entries.length, fullTokens);
+  return {
+    text: built.text,
+    kept: built.kept.length,
+    total: entries.length,
+    omitted: entries.length - built.kept.length,
+    tokens: estimateTokens(built.text),
+    retrieved: true,
+    noFit: picked.noFit,
+  };
 }
 
 module.exports = {
