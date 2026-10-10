@@ -218,35 +218,138 @@ function pickKnown(src, ref) {
   return out;
 }
 
-/** 规则 → 中文生效描述（AI 提示词与本局规则页共用） */
-function describeRules(rules, board) {
-  const lines = [];
-  lines.push(`警长竞选：${rules.sheriff ? '有（首夜后进行）' : '无（本局无警长）'}`);
+/**
+ * 警长相关的生效描述行（没开警长时只有一行）。
+ * 约定：第一行永远给出"有/无警长"；开了警长才追加吞警徽模式与票权说明；
+ * 票权数值直接取本局 rules，不做四舍五入或单位换算。
+ *
+ * @param {object} rules 生效规则
+ * @returns {string[]} 描述行（1 行或 3 行）
+ */
+function describeSheriffLines(rules) {
+  const lines = [`警长竞选：${rules.sheriff ? '有（首夜后进行）' : '无（本局无警长）'}`];
   if (rules.sheriff) {
     lines.push(`吞警徽：${{ off: '自爆不影响竞选', single: '竞选阶段狼人自爆一次即取消警长', double: '竞选阶段狼人自爆两次才取消警长（双爆吞警徽）' }[rules.badgeSwallow]}`);
     lines.push(`警长票权：放逐投票中警长算 ${rules.sheriffVoteWeight} 票；警长每天决定发言方向并压轴最后发言`);
   }
-  lines.push(`女巫自救：${{ never: '全程不可自救', firstNight: '仅第一夜可以用解药自救', noFirstNight: '仅第一夜不可自救，之后每晚都可以', always: '全程可自救' }[rules.witchSelfSave]}`);
-  lines.push(`同守同救：${{ die: '守卫守护与解药同夜作用于同一人时，该玩家死亡（奶穿，视同被狼袭）', cancel: '守卫与解药互相抵消，目标存活', guardDies: '若同守同救目标正是守卫，守卫死亡；否则目标存活' }[rules.milkThrough]}`);
-  lines.push(`守卫连守：${rules.guardNoRepeat ? '不能连续两晚守护同一人' : '可以连续守护同一人'}`);
-  lines.push(`狼人空刀：${rules.allowEmptyKill ? '允许' : '不允许（每晚必须袭击一人）'}`);
-  lines.push(`狼队讨论：每夜 ${rules.wolfChatRounds} 轮，按座位顺序轮流发言（轮到人类狼可选发言或跳过；AI 狼给建议刀口并说明理由）`);
-  lines.push(`狼人自爆：${rules.allowSelfExplode ? '允许（轮到自己白天发言时可自爆立即天黑）' : '不允许'}`);
+  return lines;
+}
+
+/**
+ * 女巫与守卫相关的生效描述行（自救口径、同守同救、连守限制）。
+ * 约定：固定按"女巫自救 → 同守同救 → 守卫连守"三行输出，模式代号一律翻译成人话，
+ * 不做省略也不随板子变化（这三条对所有板子都生效）。
+ *
+ * @param {object} rules 生效规则
+ * @returns {string[]} 描述行
+ */
+function describeWitchGuardLines(rules) {
+  return [
+    `女巫自救：${{ never: '全程不可自救', firstNight: '仅第一夜可以用解药自救', noFirstNight: '仅第一夜不可自救，之后每晚都可以', always: '全程可自救' }[rules.witchSelfSave]}`,
+    `同守同救：${{ die: '守卫守护与解药同夜作用于同一人时，该玩家死亡（奶穿，视同被狼袭）', cancel: '守卫与解药互相抵消，目标存活', guardDies: '若同守同救目标正是守卫，守卫死亡；否则目标存活' }[rules.milkThrough]}`,
+    `守卫连守：${rules.guardNoRepeat ? '不能连续两晚守护同一人' : '可以连续守护同一人'}`,
+  ];
+}
+
+/**
+ * 狼人相关的生效描述行（空刀、讨论轮数、自爆与自爆遗言）。
+ * 约定：固定按"空刀 → 讨论轮数 → 自爆"输出；自爆遗言行只在允许自爆时追加——
+ * 不允许自爆时谈遗言没有意义，多写一行会让人以为该开关仍生效。
+ *
+ * @param {object} rules 生效规则
+ * @returns {string[]} 描述行
+ */
+function describeWolfLines(rules) {
+  const lines = [
+    `狼人空刀：${rules.allowEmptyKill ? '允许' : '不允许（每晚必须袭击一人）'}`,
+    `狼队讨论：每夜 ${rules.wolfChatRounds} 轮，按座位顺序轮流发言（轮到人类狼可选发言或跳过；AI 狼给建议刀口并说明理由）`,
+    `狼人自爆：${rules.allowSelfExplode ? '允许（轮到自己白天发言时可自爆立即天黑）' : '不允许'}`,
+  ];
   if (rules.allowSelfExplode) lines.push(`自爆遗言：${rules.explodeLastWords === 'firstDay' ? '仅首日自爆有遗言' : '自爆没有遗言'}`);
-  lines.push(`死亡翻牌：${rules.revealOnDeath ? '玩家死亡时公开身份' : '暗牌局，死亡不公开身份'}`);
+  return lines;
+}
+
+/**
+ * 与板子相关的生效描述行（死亡翻牌、乌鸦诅咒、隐狼夜刀）。
+ * 约定：死亡翻牌行永远输出；乌鸦与隐狼两行只在"未指定板子"或"板子确实含该角色"时输出——
+ * 板子里没有的角色不该出现在本局规则说明里，否则玩家会以为本局有这些角色。
+ *
+ * @param {object} rules 生效规则
+ * @param {object} [board] 板子角色数量表
+ * @returns {string[]} 描述行
+ */
+function describeBoardLines(rules, board) {
+  const lines = [`死亡翻牌：${rules.revealOnDeath ? '玩家死亡时公开身份' : '暗牌局，死亡不公开身份'}`];
   if (!board || board.crow) lines.push(`乌鸦诅咒：次日放逐额外+${rules.crowVoteBonus}票；${rules.crowNoRepeat ? '不可连续两晚同目标' : '允许连续同目标'}，竞选不加票`);
   if (!board || board.hiddenwolf) lines.push(`隐狼夜刀：${rules.hiddenWolfTakeover ? '其他狼人全出局后接刀；此前不知刀口' : '全局不接刀（旧版变体）'}`);
-  lines.push(`遗言：首夜死者${rules.lastWords.night1 ? '有' : '无'}遗言；被放逐者${rules.lastWords.exiled ? '有' : '无'}遗言；被枪带走者${rules.lastWords.shotVictim ? '有' : '无'}遗言`);
-  const stepNames = { admirer: '暗恋者', gravedigger: '守墓人', guard: '守卫', dreamer: '摄梦人', gargoyle: '石像鬼', wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦' };
-  // 判断夜晚顺序里的某一步在当前板子下是否真的有角色可执行
-  const hasStep = (s) => {
-    if (!board) return true;
+  return lines;
+}
+
+/**
+ * 遗言开关的生效描述行。
+ * 约定：一行内按"首夜死者 → 被放逐者 → 被枪带走者"给出"有/无"，用分号连接，不拆成多行。
+ *
+ * @param {object} rules 生效规则
+ * @returns {string} 描述行
+ */
+function describeLastWordsLine(rules) {
+  return `遗言：首夜死者${rules.lastWords.night1 ? '有' : '无'}遗言；被放逐者${rules.lastWords.exiled ? '有' : '无'}遗言；被枪带走者${rules.lastWords.shotVictim ? '有' : '无'}遗言`;
+}
+
+/** 夜晚步骤代号 → 中文名（板子过滤后展示用；未知代号由调用方原样输出） */
+const NIGHT_STEP_NAMES = {
+  admirer: '暗恋者', gravedigger: '守墓人', guard: '守卫', dreamer: '摄梦人', gargoyle: '石像鬼',
+  wolf: '狼人', wolfbeauty: '狼美人', seer: '预言家', witch: '女巫', crow: '乌鸦',
+};
+
+/**
+ * 判断夜晚顺序里的某一步在当前板子下是否真的有角色可执行。
+ * 约定：未指定板子时一律算"有"（说明按全量步骤输出）；狼人步骤只要板子里存在任一狼阵营角色
+ * 就算存在（含狼王/白狼王/狼美人/隐狼/石像鬼），其余步骤按该角色数量是否大于 0 判定。
+ *
+ * @param {object} [board] 板子角色数量表
+ * @param {string} s 夜晚步骤代号
+ * @returns {boolean} 该步骤本局是否会执行
+ */
+function nightStepExists(board, s) {
+  if (!board) return true;
   // 狼人步骤：板子上存在任一狼阵营角色即算存在
-    if (s === 'wolf') return Object.keys(board).some((k) => ['wolf', 'wolfking', 'whitewolfking', 'wolfbeauty', 'hiddenwolf', 'gargoyle'].includes(k) && board[k] > 0);
-    return (board[s] || 0) > 0;
-  };
+  if (s === 'wolf') return Object.keys(board).some((k) => ['wolf', 'wolfking', 'whitewolfking', 'wolfbeauty', 'hiddenwolf', 'gargoyle'].includes(k) && board[k] > 0);
+  return (board[s] || 0) > 0;
+}
+
+/**
+ * 夜晚行动顺序的生效描述行。
+ * 约定：按 rules.nightOrder 的既定顺序，只列出本板子实际会执行的步骤（过滤掉没有角色的步骤），
+ * 代号一律翻成中文名、用 ` → ` 连接；表里没有的代号原样输出，不猜中文名。
+ *
+ * @param {object} rules 生效规则
+ * @param {object} [board] 板子角色数量表
+ * @returns {string} 描述行
+ */
+function describeNightOrderLine(rules, board) {
   // 夜晚顺序行：只列出本板子实际会执行的步骤（过滤掉无角色的步骤）
-  lines.push(`夜晚顺序：${rules.nightOrder.filter(hasStep).map((s) => stepNames[s] || s).join(' → ')}`);
+  return `夜晚顺序：${rules.nightOrder.filter((s) => nightStepExists(board, s)).map((s) => NIGHT_STEP_NAMES[s] || s).join(' → ')}`;
+}
+
+/**
+ * 规则 → 中文生效描述（AI 提示词与本局规则页共用）。
+ * 约定：行顺序固定为 警长 → 女巫/守卫 → 狼人 → 死亡翻牌/乌鸦/隐狼 → 遗言 → 夜晚顺序；
+ * 每行统一加 `· ` 项目符号后用换行符连接（不追加结尾换行）；未传 board 时按全量角色输出。
+ *
+ * @param {object} rules 已合并的生效规则
+ * @param {object} [board] 板子角色数量表（可选；缺失时不筛角色相关行）
+ * @returns {string} 多行中文说明
+ */
+function describeRules(rules, board) {
+  const lines = [
+    ...describeSheriffLines(rules),
+    ...describeWitchGuardLines(rules),
+    ...describeWolfLines(rules),
+    ...describeBoardLines(rules, board),
+    describeLastWordsLine(rules),
+    describeNightOrderLine(rules, board),
+  ];
   // 统一加上项目符号，便于直接展示给人看
   return lines.map((l) => '· ' + l).join('\n');
 }

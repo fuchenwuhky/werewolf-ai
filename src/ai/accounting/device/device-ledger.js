@@ -9,7 +9,8 @@
  *
  * 记账口径（累加、去重、revision、原子写与失败关闭语义）不因拆分而改变：
  * - 模块级纯助手 resolveInMatch / createPendingRow / normalizeSettleStatus / outcomeKeyOf /
- *   normalizeExternalStatus / externalMeta / externalResult 只做取值归一，不碰状态；
+ *   normalizeExternalStatus / externalRequestFields / externalOutcomeFields / resolveExternalInMatch
+ *   只做取值归一，不碰状态；
  * - 类内 _assertCanBegin / _commitBegin / _persistBeginOrRollback / _applyOutcome / _usageFor
  *   是把原方法体按原有先后次序切出的写入步骤，调用顺序与拆分前逐行一致。
  */
@@ -106,28 +107,29 @@ function normalizeExternalStatus(status) {
 }
 
 /**
- * 归一化外部结算的元数据字段
- * 约定：缺省值与"未显式给出"同义（undefined 才取缺省，显式 null 原样保留），
- * 并保持 at 早于 endedAt 的取值次序。
+ * 归一化外部结算入参的请求侧字段（原签名的前五个）
+ * 约定：缺省值只在字段为 undefined 时生效，显式 null 原样保留；
+ * 之所以按"原签名前五个 / 后五个"切两段，是为了让属性读取次序、缺省值口径，
+ * 以及缺参调用时的报错行为都与原实现逐字一致（两段合起来仍按原顺序读完全部字段）。
  *
- * @param {object} [opts={}] - 外部结算入参
- * @returns {{category: string, model: string, inMatch: *, gameId: *, at: number}} 归一化元数据
+ * @param {object} opts - 外部结算入参
+ * @returns {{category: string, model: string, inMatch: *, gameId: *, status: string}} 归一化后的请求侧字段
  */
-function externalMeta(opts = {}) {
-  const { category = 'decision', model = 'unknown', inMatch = true, gameId = null, at = Date.now() } = opts;
-  return { category, model, inMatch, gameId, at };
+function externalRequestFields(opts) {
+  const { category = 'decision', model = 'unknown', inMatch = true, gameId = null, status = 'success' } = opts;
+  return { category, model, inMatch, gameId, status };
 }
 
 /**
- * 归一化外部结算的结果字段
- * 约定：缺省值仅在字段为 undefined 时生效，显式 null 原样保留，保持与旧参数默认值完全一致。
+ * 归一化外部结算入参的结果侧字段（原签名的后五个）
+ * 约定：同上；at 与 endedAt 的缺省值按先后次序取值，保持"登记时刻不晚于结束时刻"的原有口径。
  *
- * @param {object} [opts={}] - 外部结算入参
- * @returns {{status: string, usage: *, httpStatus: *, errorCode: *, endedAt: number}} 归一化结果
+ * @param {object} opts - 外部结算入参
+ * @returns {{usage: *, httpStatus: *, errorCode: *, at: number, endedAt: number}} 归一化后的结果侧字段
  */
-function externalResult(opts = {}) {
-  const { status = 'success', usage = null, httpStatus = null, errorCode = null, endedAt = Date.now() } = opts;
-  return { status, usage, httpStatus, errorCode, endedAt };
+function externalOutcomeFields(opts) {
+  const { usage = null, httpStatus = null, errorCode = null, at = Date.now(), endedAt = Date.now() } = opts;
+  return { usage, httpStatus, errorCode, at, endedAt };
 }
 
 /**
@@ -326,13 +328,14 @@ class DeviceUsageLedger {
   /**
    * 镜像外部产生的对局内用量记录
    * 约定：外部记录视为已发送，因此同时计入请求数与发送数；写入失败只影响落盘状态，不回滚内存账。
+   * 入参字段与缺省口径与旧签名一致（分类、模型、计入标记、对局、状态、用量、HTTP 状态、错误码、起止时刻）。
    *
-   * @param {object} opts - 外部结算入参（字段缺省口径与 begin／settle 一致）
+   * @param {object} opts - 外部结算入参
    */
-  recordExternalSettlement({ category, model, inMatch, gameId, status, usage, httpStatus, errorCode, at, endedAt }) {
-    const meta = externalMeta({ category, model, inMatch, gameId, at });
-    const result = externalResult({ status, usage, httpStatus, errorCode, endedAt });
-    const { cat, mod } = this._ensureBucket(meta.category, meta.model);
+  recordExternalSettlement(opts) {
+    const input = externalRequestFields(opts);
+    const outcome = externalOutcomeFields(opts);
+    const { cat, mod } = this._ensureBucket(input.category, input.model);
 
     const id = ++this.state.totalRequests;
     this.state.sentRequests++;
@@ -341,19 +344,19 @@ class DeviceUsageLedger {
     this.state.byModel[mod].requests++;
     this.state.byModel[mod].sentRequests++;
 
-    const normStatus = normalizeExternalStatus(result.status);
+    const normStatus = normalizeExternalStatus(input.status);
     this._applyOutcome(cat, mod, outcomeKeyOf(normStatus));
 
-    const { usageValues, usageSource } = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], result.usage);
+    const { usageValues, usageSource } = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], outcome.usage);
     const recordMeta = {
       id,
       category: cat,
-      inMatch: resolveExternalInMatch(meta.inMatch),
-      gameId: meta.gameId ? String(meta.gameId) : null,
+      inMatch: resolveExternalInMatch(input.inMatch),
+      gameId: input.gameId ? String(input.gameId) : null,
       model: mod,
-      at: meta.at,
+      at: outcome.at,
     };
-    const record = createSettledRecord(recordMeta, normStatus, true, usageSource, usageValues, result.httpStatus, result.errorCode, result.endedAt);
+    const record = createSettledRecord(recordMeta, normStatus, true, usageSource, usageValues, outcome.httpStatus, outcome.errorCode, outcome.endedAt);
     recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }

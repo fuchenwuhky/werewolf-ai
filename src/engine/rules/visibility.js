@@ -17,6 +17,9 @@
  *
  * 分类依据不是猜的：用多配置 mock 探针（默认/暗牌/无警长/禁自爆…）跑出来的实际形态，
  * 见 docs/upgrade-plan.md §8 P2-3。少数规则相关或罕见类型按代码语义登记并注明。
+ *
+ * 判据本身（谁能看到什么）一律不动：本文件的结构拆分只为把单函数圈复杂度压回门槛内，
+ * 所有校验的**顺序、条件与错误文案逐字保持不变**。
  */
 'use strict';
 
@@ -85,12 +88,41 @@ const EVENT_VISIBILITY = {
 const describe = (v) => (v === undefined ? '未提供' : v === 'all' ? "'all'" : v === 'god' ? "'god'" : Array.isArray(v) ? `[${v.join(',')}]` : String(v));
 
 /**
- * 校验一次 emit 的可见性。抛错即 fail-closed。
- * @param {string} type 事件类型
- * @param {'all'|'god'|number[]|undefined} visibleTo
- * @param {number} [playerCount] 给出时会校验座位号范围（防"座位 0 / 越界"这类笔误）
+ * "只允许本人可见"的事件类型 → 语义审计出问题时的告警文案前缀。
+ * 约定：三种类型的文案刻意不同（deal/投票保密/思考提示），测试直接按原文匹配，不要统一措辞。
  */
-function assertEventVisibility(type, visibleTo, playerCount) {
+const SELF_ONLY_LABELS = Object.freeze({
+  deal: 'deal 可见性异常',
+  vote_cast: '投票保密性被破坏',
+  ai_thinking: '思考提示可见性异常',
+});
+
+/** 狼队频道事件类型：可见范围必须非空且**全部**是狼（判定用角色表 team，不硬编码角色名） */
+const WOLF_CHANNEL_TYPES = Object.freeze(['teammates', 'wolf_propose', 'wolf_kill', 'wolf_kill_vote']);
+
+/** 角色专属结果事件 → 唯一有权看到的角色代号（结果只给本人，给错人就是信息泄漏） */
+const PRIVATE_ROLE_RULES = Object.freeze({
+  seer_check: 'seer',
+  witch_info: 'witch',
+  witch_action: 'witch',
+  night_guard: 'guard',
+  night_dream: 'dreamer',
+  wolfbeauty_charm: 'wolfbeauty',
+  crow_curse: 'crow',
+  admirer_crush: 'admirer',
+  gargoyle_check: 'gargoyle',
+  gravedigger_info: 'gravedigger',
+});
+
+/**
+ * 取事件类型登记的可见性模式。
+ * 约定：未登记的类型**直接抛错**（fail-closed），错误文案必须指出登记位置——
+ * 这是"新增事件忘了登记就在第一次 emit 时炸掉，而不是悄悄公开"的唯一防线。
+ *
+ * @param {string} type 事件类型
+ * @returns {'public'|'private'|'god'|'mixed'} 登记的模式
+ */
+function visibilityModeOf(type) {
   const mode = EVENT_VISIBILITY[type];
   if (!mode) {
     throw new Error(
@@ -98,6 +130,19 @@ function assertEventVisibility(type, visibleTo, playerCount) {
       + `（public / private / god / mixed）。这是 fail-closed 设计——宁可现在报错，也不要默认公开而泄漏。`,
     );
   }
+  return mode;
+}
+
+/**
+ * 校验 `visibleTo` 的**形态**（与事件类型无关的那一半判定）。
+ * 约定：只有 undefined / 'all' / 'god' / 整数座位数组四种合法形态；数组必须是"全整数"
+ * （字符串座位算类型错误）。非法形态在这里就抛错，返回值把三个判定结果带给后续步骤复用。
+ *
+ * @param {string} type 事件类型（只用于拼错误文案）
+ * @param {'all'|'god'|number[]|undefined} visibleTo 待校验的可见范围
+ * @returns {{isPublic: boolean, isGod: boolean, isSeats: boolean}} 形态判定结果
+ */
+function assertVisibleToShape(type, visibleTo) {
   const isPublic = visibleTo === 'all' || visibleTo === undefined;
   const isGod = visibleTo === 'god';
   const isSeats = isSeatArray(visibleTo);
@@ -107,12 +152,26 @@ function assertEventVisibility(type, visibleTo, playerCount) {
   if (Array.isArray(visibleTo) && !isSeats) {
     throw new Error(`事件 '${type}' 的 visibleTo 必须是整数座位数组，当前：${describe(visibleTo)}`);
   }
+  return { isPublic, isGod, isSeats };
+}
+
+/**
+ * 按事件类型登记的模式校验 `visibleTo`。
+ * 约定：public 省略即可但**不许**定向；private 必须给座位数组（省略即视为泄漏入口，直接拒绝）；
+ * god 只能给 'god'；mixed 必须显式声明、不允许走默认值；登记了表外的模式按内部错误抛出。
+ *
+ * @param {string} type 事件类型
+ * @param {string} mode 登记的模式
+ * @param {'all'|'god'|number[]|undefined} visibleTo 待校验的可见范围
+ * @param {{isPublic: boolean, isGod: boolean, isSeats: boolean}} flags 形态判定结果
+ */
+function assertModeMatches(type, mode, visibleTo, flags) {
   switch (mode) {
     case 'public':
-      if (!isPublic) throw new Error(`公开事件 '${type}' 不允许定向可见（当前 ${describe(visibleTo)}）`);
+      if (!flags.isPublic) throw new Error(`公开事件 '${type}' 不允许定向可见（当前 ${describe(visibleTo)}）`);
       break;
     case 'private':
-      if (!isSeats) {
+      if (!flags.isSeats) {
         throw new Error(
           `私密事件 '${type}' 必须显式给出座位数组，当前 ${describe(visibleTo)}。`
           + '这正是"忘记声明就被当成公开发出去"的泄漏入口，因此这里直接拒绝。',
@@ -120,7 +179,7 @@ function assertEventVisibility(type, visibleTo, playerCount) {
       }
       break;
     case 'god':
-      if (!isGod) throw new Error(`上帝事件 '${type}' 只能 visibleTo: 'god'，当前 ${describe(visibleTo)}`);
+      if (!flags.isGod) throw new Error(`上帝事件 '${type}' 只能 visibleTo: 'god'，当前 ${describe(visibleTo)}`);
       break;
     case 'mixed':
       if (visibleTo === undefined) {
@@ -130,77 +189,140 @@ function assertEventVisibility(type, visibleTo, playerCount) {
     default:
       throw new Error(`事件 '${type}' 登记了未知模式 '${mode}'`);
   }
-  if (isSeats) {
-    if (!visibleTo.length) throw new Error(`事件 '${type}' 的 visibleTo 不能是空数组（空数组等于谁都看不到，几乎总是笔误）`);
-    for (const s of visibleTo) {
-      if (s < 1 || (playerCount != null && s > playerCount)) {
-        throw new Error(`事件 '${type}' 的 visibleTo 含非法座位 ${s}（合法范围 1..${playerCount == null ? '?' : playerCount}）`);
-      }
+}
+
+/**
+ * 校验座位数组的**内容**：非空，且每个座位都在 1..playerCount 之内。
+ * 约定：playerCount 未给出（null/undefined）时只校验下界 1，错误文案里的上界显示为 '?'；
+ * 空数组单独报错——"谁都看不到"几乎总是笔误，不该被当成合法定向。
+ *
+ * @param {string} type 事件类型（只用于拼错误文案）
+ * @param {number[]} seats 已经过形态校验的座位数组
+ * @param {number} [playerCount] 本局人数
+ */
+function assertSeatRange(type, seats, playerCount) {
+  if (!seats.length) throw new Error(`事件 '${type}' 的 visibleTo 不能是空数组（空数组等于谁都看不到，几乎总是笔误）`);
+  for (const s of seats) {
+    if (s < 1 || (playerCount != null && s > playerCount)) {
+      throw new Error(`事件 '${type}' 的 visibleTo 含非法座位 ${s}（合法范围 1..${playerCount == null ? '?' : playerCount}）`);
     }
   }
+}
+
+/**
+ * 校验一次 emit 的可见性。抛错即 fail-closed。
+ * 约定：判定顺序固定为"类型是否登记 → visibleTo 形态 → 是否匹配登记模式 → 座位范围"，
+ * 前一步不通过就不看后一步；全部通过返回 true（调用方只按断言使用，不依赖返回值内容）。
+ *
+ * @param {string} type 事件类型
+ * @param {'all'|'god'|number[]|undefined} visibleTo 可见范围
+ * @param {number} [playerCount] 给出时会校验座位号范围（防"座位 0 / 越界"这类笔误）
+ * @returns {boolean} 恒为 true；不合法时抛错
+ */
+function assertEventVisibility(type, visibleTo, playerCount) {
+  const mode = visibilityModeOf(type);
+  const flags = assertVisibleToShape(type, visibleTo);
+  assertModeMatches(type, mode, visibleTo, flags);
+  if (flags.isSeats) assertSeatRange(type, visibleTo, playerCount);
   return true;
 }
 
 /**
+ * 取事件的可见范围数组；非数组（'all'/'god'/undefined）返回 null。
+ * 约定：调用方用 null 区分"没有定向名单"与"名单为空数组"这两种形态。
+ *
+ * @param {object} e 事件
+ * @returns {number[]|null} 座位数组或 null
+ */
+function seatsOf(e) {
+  return Array.isArray(e.visibleTo) ? e.visibleTo : null;
+}
+
+/**
+ * "只给本人"类事件的语义判定（deal / vote_cast / ai_thinking）。
+ * 约定：可见范围必须恰好一个座位、且就是事件的 actor；否则按传入文案前缀报问题。
+ * 前缀由类型决定，本函数只负责补上 seq，便于按事件流定位。
+ *
+ * @param {object} e 事件
+ * @param {number[]|null} seats 可见范围
+ * @param {string} label 该类型的问题文案前缀
+ * @returns {string|null} 问题文案；通过为 null
+ */
+function auditSelfOnly(e, seats, label) {
+  if (seats && seats.length === 1 && seats[0] === e.actor) return null;
+  return `${label} seq=${e.seq}`;
+}
+
+/**
+ * 狼队频道事件的语义判定（teammates / wolf_propose / wolf_kill / wolf_kill_vote）。
+ * 约定：可见范围必须非空，且**每一个**座位都是狼队成员（按角色表 team 判定，不硬编码角色名）；
+ * 只要出现一个非狼座位就报泄漏，文案带上可见范围便于直接定位。
+ *
+ * @param {object} e 事件
+ * @param {number[]|null} seats 可见范围
+ * @param {(seat: number) => boolean} isWolfSeat 座位→是否狼队成员
+ * @returns {string|null} 问题文案；通过为 null
+ */
+function auditWolfChannel(e, seats, isWolfSeat) {
+  // 逐个座位确认是狼：任一非狼即视为频道泄漏
+  if (seats && seats.length && !seats.some((s) => !isWolfSeat(s))) return null;
+  return `狼队私密事件泄漏 seq=${e.seq} type=${e.type} vis=${describe(e.visibleTo)}`;
+}
+
+/**
+ * 角色专属结果事件的语义判定（seer_check / witch_info / night_guard…）。
+ * 约定：可见范围必须恰好是该角色本人——座位存在、长度为 1、且该座位**当前**角色等于期望角色；
+ * 问题文案写明"应只给 X"，方便测试与排查直接比对角色代号。
+ *
+ * @param {object} e 事件
+ * @param {number[]|null} seats 可见范围
+ * @param {string} want 唯一有权看到的角色代号
+ * @param {(seat: number) => string|null} role 座位→角色代号
+ * @returns {string|null} 问题文案；通过为 null
+ */
+function auditRoleOnly(e, seats, want, role) {
+  if (seats && seats.length === 1 && role(seats[0]) === want) return null;
+  return `${e.type} 结果泄漏 seq=${e.seq} vis=${describe(e.visibleTo)}（应只给 ${want}）`;
+}
+
+/**
+ * 单个事件的语义审计：按类型分派到上面三条判定，返回问题文案或 null。
+ * 约定：三条判定的类型集合互不重叠，因此分派顺序不影响结果；
+ * ai_reasoning 是上帝事件、本就不该出现在玩家可见流里，故不参与判定（与原 switch 的空分支等价）。
+ *
+ * @param {object} e 事件
+ * @param {{role: Function, isWolfSeat: Function}} ctx 座位→角色/狼队身份的取值器
+ * @returns {string|null} 问题文案；通过为 null
+ */
+function auditOneEvent(e, ctx) {
+  const seats = seatsOf(e);
+  if (Object.hasOwn(SELF_ONLY_LABELS, e.type)) return auditSelfOnly(e, seats, SELF_ONLY_LABELS[e.type]);
+  if (WOLF_CHANNEL_TYPES.includes(e.type)) return auditWolfChannel(e, seats, ctx.isWolfSeat);
+  const want = PRIVATE_ROLE_RULES[e.type];
+  if (want) return auditRoleOnly(e, seats, want, ctx.role);
+  return null;
+}
+
+/**
  * 语义审计（把原来只在测试/模拟里跑的 auditIsolation 提升为可随时调用的运行时断言）。
- * 结构校验（上面那个）看的是"有没有声明"，这里看的是"声明得对不对"：
+ * 结构校验（assertEventVisibility）看的是"有没有声明"，这里看的是"声明得对不对"：
  * 比如 seer_check 只能给预言家本人，vote_cast 只能给投票者本人。
  * 返回问题列表（空 = 通过）；调用方决定是抛错还是记录。
+ *
+ * @param {object} game 对局（需提供 player(seat) 与 events）
+ * @returns {string[]} 问题文案列表；空数组表示通过
  */
 function auditEventSemantics(game) {
   const { ROLES } = require('./roles');
-  const problems = [];
   // 取该座位的角色（座位不存在时 null）
   const role = (s) => (game.player(s) ? game.player(s).role : null);
   // 该座位是否为狼队成员（按角色表的 team 判定，不硬编码角色名）
   const isWolfSeat = (s) => !!ROLES[role(s)] && ROLES[role(s)].team === 'wolf';
-  // 事件的可见范围数组；非数组（如 all）返回 null，调用方据此区分两种形态
-  const seatsOf = (e) => (Array.isArray(e.visibleTo) ? e.visibleTo : null);
-  const PRIVATE_ROLE_RULES = {
-    seer_check: 'seer',
-    witch_info: 'witch',
-    witch_action: 'witch',
-    night_guard: 'guard',
-    night_dream: 'dreamer',
-    wolfbeauty_charm: 'wolfbeauty',
-    crow_curse: 'crow',
-    admirer_crush: 'admirer',
-    gargoyle_check: 'gargoyle',
-    gravedigger_info: 'gravedigger',
-  };
+  const ctx = { role, isWolfSeat };
+  const problems = [];
   for (const e of game.events) {
-    const seats = seatsOf(e);
-    switch (e.type) {
-      case 'deal':
-        if (!seats || seats.length !== 1 || seats[0] !== e.actor) problems.push(`deal 可见性异常 seq=${e.seq}`);
-        break;
-      case 'teammates':
-      case 'wolf_propose':
-      case 'wolf_kill':
-      case 'wolf_kill_vote':
-  // 狼队频道事件：可见范围必须非空且**全部**是狼
-        if (!seats || !seats.length || seats.some((s) => !isWolfSeat(s))) {
-          problems.push(`狼队私密事件泄漏 seq=${e.seq} type=${e.type} vis=${describe(e.visibleTo)}`);
-        }
-        break;
-      case 'vote_cast':
-        if (!seats || seats.length !== 1 || seats[0] !== e.actor) problems.push(`投票保密性被破坏 seq=${e.seq}`);
-        break;
-      case 'ai_thinking':
-      case 'ai_reasoning':
-        if (e.type === 'ai_thinking' && (!seats || seats.length !== 1 || seats[0] !== e.actor)) {
-          problems.push(`思考提示可见性异常 seq=${e.seq}`);
-        }
-        break;
-      default:
-        if (PRIVATE_ROLE_RULES[e.type]) {
-          const want = PRIVATE_ROLE_RULES[e.type];
-          if (!seats || seats.length !== 1 || role(seats[0]) !== want) {
-            problems.push(`${e.type} 结果泄漏 seq=${e.seq} vis=${describe(e.visibleTo)}（应只给 ${want}）`);
-          }
-        }
-        break;
-    }
+    const p = auditOneEvent(e, ctx);
+    if (p) problems.push(p);
   }
   return problems;
 }

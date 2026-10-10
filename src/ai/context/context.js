@@ -209,7 +209,7 @@ function makeTrimCtx(game, player, request, ...rest) {
     digestsText: P.digestsText,
     transcriptText: P.transcriptText,
     memory: P.memory,
-    essential: '',
+    essential: null,
     fixedTokens: 0,
     avail: 0,
     minimumTokens: 0,

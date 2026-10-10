@@ -586,13 +586,29 @@ function isDeadlineExpired(env, ctx) {
  * @returns {never} 不返回：总是抛出
  */
 function failAttempt(env, ctx, err) {
-  const code = ctx.scope.signal.reason?.code || env.attemptScope.signal.reason?.code || err.code;
-  env.failureCode = /^LLM_[A-Z_0-9]{1,40}$/.test(code || '') ? code : 'LLM_REQUEST_FAILED';
+  env.failureCode = failureCodeOf(env, ctx, err);
   settleAttempt(env, ctx);
   if (ctx.scope.signal.aborted) throw abortReason(ctx.scope.signal);
   if (isDeadlineExpired(env, ctx)) throw deadlineError();
   if (env.attemptScope.signal.aborted) throw abortReason(env.attemptScope.signal);
   throw err;
+}
+
+/**
+ * 归一化失败错误码（供审计与统计）
+ *
+ * 约定：只接受 `LLM_*` 形态的码（取消、超时、协议回退等自研码），其余一律归一为 LLM_REQUEST_FAILED；
+ * 取值优先看调用方作用域的中止原因，其次本次尝试作用域，最后才看原始错误——这样"被取消"与"服务商报错"
+ * 在账本上不会混为一谈，也不会让任意运行时错误码污染统计口径。
+ *
+ * @param {object} env - 尝试环境（取本次尝试作用域的中止原因）
+ * @param {object} ctx - 静态请求上下文（取调用方作用域的中止原因）
+ * @param {Error} err - 本次尝试抛出的原始错误
+ * @returns {string} 归一化后的失败码
+ */
+function failureCodeOf(env, ctx, err) {
+  const code = ctx.scope.signal.reason?.code || env.attemptScope.signal.reason?.code || err.code;
+  return /^LLM_[A-Z_0-9]{1,40}$/.test(code || '') ? code : 'LLM_REQUEST_FAILED';
 }
 
 /**
