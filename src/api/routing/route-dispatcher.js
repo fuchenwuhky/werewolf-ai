@@ -128,7 +128,9 @@ function dispatchProfileRoutes(api, req, res, pathname, query, method, mgmt) {
     if (!mgmt || !isTrustedOrigin(req)) return api._denyManagement(res);
     return (async () => {
       const r = await retryImportRecoveries(api);
-      return api.json(res, 200, { cleaned: r.cleaned, remaining: r.kept.length, kept: r.kept });
+      // 状态由被调方决定：目录读不到时必须 5xx，不能把"不知道有没有残留"渲染成 200／remaining=0
+      if (r.status !== 200) return api.json(res, r.status, r.body);
+      return api.json(res, 200, { cleaned: r.body.cleaned, remaining: r.body.kept.length, kept: r.body.kept });
     })();
   }
 

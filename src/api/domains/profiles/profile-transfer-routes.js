@@ -137,17 +137,30 @@ function listImportRecoveries(api) {
 }
 
 /**
- * 重试清理历史导入残留
+ * 重试清理历史导入残留。
+ *
+ * 返回 `{ status, body }`（与 `listImportRecoveries`／`importApplyRes` 同一约定），
+ * 而不是只返回清理计数：**目录读不到时，调用方必须能区分"没有残留"与"不知道有没有残留"**。
+ *
+ * 目录级失败的分类与 GET 列表**完全一致**（同一份判据，不另立一套）：
+ *   - `ENOENT`（首次运行还没有 saves 目录）＝「没有待清理记录」→ 200，cleaned=0；
+ *   - 其它 IO 故障（`EACCES`／`EPERM`／`EIO`…）＝真实故障 → **5xx**，文案经 `sanitizeRecoveryError` 脱敏。
+ *
+ * 旧实现是 `catch (_) { return { cleaned: 0, kept: [] } }`，把两类混为一谈：管理端会看到
+ * 200／remaining=0 而以为残留已清空，实际是**根本读不到目录**（ACC R1-01）。
  *
  * @param {import('../../api').Api} api API 服务器实例
- * @returns {Promise<{ cleaned: number, kept: Array<{ file: string, reason: string, code?: string }> }>} 清理结果
+ * @returns {Promise<{ status: number, body: { cleaned?: number, kept?: Array<{ file: string, reason: string, code?: string }>, error?: string } }>}
+ *          HTTP 状态与响应体（成功时含 cleaned／kept）
  */
 async function retryImportRecoveries(api) {
   let files = [];
   try {
     files = fs.readdirSync(api.saveDir).filter((f) => f.startsWith('.import-recovery-') && f.endsWith('.json'));
-  } catch (_) {
-    return { cleaned: 0, kept: [] };
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return { status: 200, body: { cleaned: 0, kept: [] } };
+    const detail = sanitizeRecoveryError(e && e.message) || (e && e.code) || 'UNKNOWN';
+    return { status: 500, body: { error: `无法读取保存目录中的导入恢复记录：${detail}` } };
   }
   const kept = [];
   let cleaned = 0;
@@ -212,7 +225,7 @@ async function retryImportRecoveries(api) {
       kept.push({ file: name, reason: 'residue' });
     }
   }
-  return { cleaned, kept };
+  return { status: 200, body: { cleaned, kept } };
 }
 
 /**
@@ -291,7 +304,16 @@ async function importApplyRes(api, pkg) {
         fs.existsSync(path.join(api.saveDir, `${id}.json`))
       ).length;
       const body = { ok: true, profileId: prof.id, imported: importedGames, gameMap, importedNotes };
-      if (retry.kept.length) body.pendingRecoveries = retry.kept;
+      // 导入本身已经成功（数据已落盘），所以这里不把整体响应改成 5xx —— 那会让客户端重试并重复导入。
+      // 但**清理结果无法确认**时必须显式说出来，不能让调用方以为"没有残留"：
+      //   · 重试成功且仍有残留 → 如实列 pendingRecoveries；
+      //   · 重试失败（读不到目录）→ 标记 recoveryUnconfirmed ＋ 脱敏原因，表示"不知道有没有残留"。
+      if (retry.status === 200) {
+        if (retry.body.kept.length) body.pendingRecoveries = retry.body.kept;
+      } else {
+        body.recoveryUnconfirmed = true;
+        body.recoveryError = retry.body.error;
+      }
       return { status: 200, body };
     } catch (writeErr) {
       const targets = [...written, ...tmps];
@@ -404,6 +426,11 @@ function dispatchProfileTransfer(api, req, res, pathname, method, mgmt, preloade
           importedNotes: out.body.importedNotes || 0,
         };
         if (Array.isArray(out.body.pendingRecoveries)) clean.pendingRecoveries = out.body.pendingRecoveries;
+        // 清理结果无法确认时必须透传，否则调用方只看到 ok:true，会以为"没有残留"（ACC R1-01 的另一半）
+        if (out.body.recoveryUnconfirmed) {
+          clean.recoveryUnconfirmed = true;
+          if (out.body.recoveryError) clean.recoveryError = out.body.recoveryError;
+        }
         return api.json(res, 200, clean);
       }
       return api.json(res, out.status, out.body);

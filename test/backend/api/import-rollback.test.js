@@ -155,11 +155,14 @@ test('R05 幂等复验：正常重试清理后记录消化，再次重试零副�
     const recName = out.body.recoveryFile;
     fs.unlinkSync = realUnlink;
     delete api.annotations.put;
+    // RF-B1 起 `retryImportRecoveries` 返回 { status, body }（与 GET 列表同一约定），
+    // 这样"目录读不到"才能与"没有残留"区分开。成功语义本身未变：仍是消化计数 ＋ 保留清单。
     const r1 = await api._retryImportRecoveries();
-    assert.strictEqual(r1.cleaned, 1, '首次重试消化记录');
+    assert.strictEqual(r1.status, 200, '可读目录必须成功');
+    assert.strictEqual(r1.body.cleaned, 1, '首次重试消化记录');
     assert.strictEqual(fs.readdirSync(savesDir).filter((f) => f.startsWith('.import-recovery-')).length, 0);
     const r2 = await api._retryImportRecoveries();
-    assert.deepStrictEqual(r2, { cleaned: 0, kept: [] }, '再次重试零副作用');
+    assert.deepStrictEqual(r2, { status: 200, body: { cleaned: 0, kept: [] } }, '再次重试零副作用');
     assert.ok(!fs.existsSync(path.join(savesDir, recName)));
     // 残留存档确已被清理（重试不是只删记录）
     assert.strictEqual(fs.readdirSync(savesDir).filter((f) => f.endsWith('.json') && f !== 'experiences.json').length, 0,
