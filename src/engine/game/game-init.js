@@ -37,8 +37,10 @@ function initGameInstance(g, opts) {
   g.parallelLlm = !!opts.parallelLlm;
   g.seed = opts.seed != null ? opts.seed : (seedFrom(opts.id || 'ww') ^ (Date.now() & 0xffffffff)) >>> 0;
   g.rng = makeRng(g.seed);
+  // 对外暴露的随机入口：转发到可快照的 rng（**不要**改成直接调用，否则锚点恢复会失效）
   g.rnd = () => g.rng();
   g.promptNonce = null;
+  // 逐座位建立玩家对象（座位号从 1 起算）
   g.players = opts.players.map((p, i) => ({
     seat: i + 1,
     name: sanitizeInline(p.name || `${i + 1}号玩家`, 20),
@@ -50,6 +52,7 @@ function initGameInstance(g, opts) {
     lostVote: false, isSheriff: false, everRanSheriff: false,
   }));
   g.agentFactory = opts.agentFactory || null;
+  // 未注入 logger 时给一个空实现，保证调用方无需判空（debug/info/warn/error 四件套）
   g.logger = opts.logger || { debug() {}, info() {}, warn() {}, error() {} };
 
   g.events = [];
@@ -109,6 +112,7 @@ function dealGameRoles(g, shuffleFn) {
     data: { code: 'setup', params: { count: g.players.length }, title: `游戏开始（${g.players.length}人局）` },
     text: '游戏开始，身份牌随机发放。',
   });
+  // 逐座位补齐运行时字段（身份、存活、警长等）
   g.players.forEach((p, i) => {
     p.role = deck[i];
     p.originalRole = deck[i];
@@ -119,10 +123,12 @@ function dealGameRoles(g, shuffleFn) {
     g.emit('deal', { actor: p.seat, visibleTo: [p.seat], data: { role: p.role }, text: `${p.seat}号获得身份` });
   });
   for (const w of g.wolves()) {
+  // 狼队同伴的座位号列表（用于私密信息下发）
     const mates = g.matesOf(w).map((p) => p.seat);
     g.emit('teammates', { actor: w.seat, visibleTo: [w.seat], data: { seats: mates }, text: `${w.seat}号获知狼队` });
   }
   g.started = true;
+  // 发牌完成日志：列出每个座位的角色名，便于排查对局构成
   g.logger.info('engine', `发牌完成：${g.players.map((p) => `${p.seat}=${ROLES[p.role].name}`).join(' ')}`);
 }
 
