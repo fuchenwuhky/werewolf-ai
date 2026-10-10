@@ -121,28 +121,13 @@ function fillEventData(e, raw, d, source) {
  * 未登记的类型视为不可结构化。
  */
 const EVENT_DATA_BUILDERS = new Map([
-  ['phase', phaseData],
-  ['night_step', nightStepData],
-  ['speech', speechData],
-  ['system', systemData],
-  ['deaths', deathsData],
-  ['role_reveal', roleRevealData],
-  ['sheriff_run', sheriffRunData],
-  ['withdraw', emptyData],
-  ['sheriff_none', emptyData],
-  ['ai_status', emptyData],
-  ['sheriff_elected', sheriffElectedData],
-  ['badge_pass', badgePassData],
-  ['direction', directionData],
-  ['vote_reveal', voteRevealData],
-  ['vote_progress', voteProgressData],
-  ['claim', claimData],
-  ['idiot_save', idiotSaveData],
-  ['duel', shotData],
-  ['explode', shotData],
-  ['shoot', shotData],
-  ['game_over', gameOverData],
-  ['game_paused', gamePausedData],
+  ['phase', phaseData], ['night_step', nightStepData], ['speech', speechData], ['system', systemData],
+  ['deaths', deathsData], ['role_reveal', roleRevealData], ['sheriff_run', sheriffRunData],
+  ['withdraw', emptyData], ['sheriff_none', emptyData], ['ai_status', emptyData],
+  ['sheriff_elected', sheriffElectedData], ['badge_pass', badgePassData], ['direction', directionData],
+  ['vote_reveal', voteRevealData], ['vote_progress', voteProgressData], ['claim', claimData],
+  ['idiot_save', idiotSaveData], ['duel', shotData], ['explode', shotData], ['shoot', shotData],
+  ['game_over', gameOverData], ['game_paused', gamePausedData],
 ]);
 
 /**
@@ -408,14 +393,14 @@ function claimData(d, raw) {
 }
 
 /**
- * idiot_save 事件：只有座位号合法（含 0 以外的正整数）才算可结构化。
+ * idiot_save 事件：座位号必须是非 0 的合法值才算可结构化；0 与非法值都按不可读处理。
  *
  * @param {object} d 投影目标副本
  * @param {object} raw 事件原始 data
  * @returns {boolean} 可结构化返回 true
  */
 function idiotSaveData(d, raw) {
-  // 被救座位号
+  // 被救座位号（0 不是有效座位，视为不可读）
   field(d, raw, 'seat', seat);
   return !!d.seat;
 }
