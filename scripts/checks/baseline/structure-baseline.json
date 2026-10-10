@@ -1355,48 +1355,6 @@
     },
     {
       "rule": "ast:complexity",
-      "rel": "src/platform/config/config.js",
-      "detail": "第 198 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/config/config.js\u0000第 N 行 Function 'migrateConfig' has a complexity of 15. Maximum allowed is 10.",
-      "value": 15
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/platform/config/config.js",
-      "detail": "第 240 行 Method 'save' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/config/config.js\u0000第 N 行 Method 'save' has a complexity of 11. Maximum allowed is 10.",
-      "value": 11
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/platform/observability/log.js",
-      "detail": "第 33 行 Method 'log' has a complexity of 13. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/observability/log.js\u0000第 N 行 Method 'log' has a complexity of 13. Maximum allowed is 10.",
-      "value": 13
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/platform/persistence/game-creation.js",
-      "detail": "第 34 行 Function 'valid' has a complexity of 18. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/persistence/game-creation.js\u0000第 N 行 Function 'valid' has a complexity of 18. Maximum allowed is 10.",
-      "value": 18
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/platform/persistence/tmp-files.js",
-      "detail": "第 68 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/persistence/tmp-files.js\u0000第 N 行 Function 'cleanupStaleTmp' has a complexity of 11. Maximum allowed is 10.",
-      "value": 11
-    },
-    {
-      "rule": "ast:complexity",
-      "rel": "src/platform/security/auth.js",
-      "detail": "第 179 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10.",
-      "fingerprint": "ast:complexity\u0000src/platform/security/auth.js\u0000第 N 行 Function 'isTrustedHostHeader' has a complexity of 15. Maximum allowed is 10.",
-      "value": 15
-    },
-    {
-      "rule": "ast:complexity",
       "rel": "src/profiles/avatar/avatar.js",
       "detail": "第 82 行 Function 'walkPng' has a complexity of 20. Maximum allowed is 10.",
       "fingerprint": "ast:complexity\u0000src/profiles/avatar/avatar.js\u0000第 N 行 Function 'walkPng' has a complexity of 20. Maximum allowed is 10.",
@@ -2142,13 +2100,6 @@
       "rel": "src/engine/rules/visibility.js",
       "detail": "第 193 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
       "fingerprint": "ast:max-depth\u0000src/engine/rules/visibility.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "value": 4
-    },
-    {
-      "rule": "ast:max-depth",
-      "rel": "src/platform/security/auth.js",
-      "detail": "第 191 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
-      "fingerprint": "ast:max-depth\u0000src/platform/security/auth.js\u0000第 N 行 Blocks are nested too deeply (4). Maximum allowed is 3.",
       "value": 4
     },
     {
@@ -3528,46 +3479,6 @@
       "rule": "ast:local/function-comment",
       "rel": "src/engine/rules/visibility.js",
       "count": 5
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/config/config.js",
-      "count": 8
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/errors/errors.js",
-      "count": 3
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/errors/http-error.js",
-      "count": 1
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/observability/log.js",
-      "count": 14
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/persistence/game-creation.js",
-      "count": 16
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/request/handler.js",
-      "count": 2
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/request/scope.js",
-      "count": 19
-    },
-    {
-      "rule": "ast:local/function-comment",
-      "rel": "src/platform/security/auth.js",
-      "count": 8
     },
     {
       "rule": "ast:local/function-comment",

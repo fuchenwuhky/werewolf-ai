@@ -128,6 +128,7 @@ function applyPace(data, pace, explicit = new Set()) {
  */
 function detectPace(data) {
   for (const [id, p] of Object.entries(PACES)) {
+    // 该档位的每个参数都必须与当前配置**完全一致**，才算"当前就是这个档"
     if (Object.entries(p.values).every(([k, v]) => data[k] === v)) return id;
   }
   return 'custom';
@@ -141,6 +142,13 @@ function detectPace(data) {
  * 去重很关键 —— 同一个 Key 填两遍会产生两条"通道"，等于自己撞自己的限流。
  */
 function parseApiKeys(cfg) {
+  /**
+   * 把一段文本里的 Key 收集进 out：按空白/逗号/分号/顿号切分，去空白，跳过脱敏占位。
+   *
+   * @param {*} v 待解析的字符串（非字符串直接忽略）
+   * @param {string[]} out 收集数组（原地追加）
+   * @returns {string[]} 收集数组
+   */
   const collect = (v, out) => {
     if (typeof v !== 'string') return out;
     for (const part of v.split(/[\s,;、]+/)) {
@@ -195,14 +203,52 @@ function canFanOut(cfg) {
   return !(cfg && cfg.adaptiveConcurrency === false);
 }
 
-function migrateConfig(data) {
-  if (LEGACY_MAX_TOKENS.has(Number(data.maxTokens))) data.maxTokens = DEFAULT_CONFIG.maxTokens;
-  if (LEGACY_TIMEOUT_MS.has(Number(data.timeoutMs))) data.timeoutMs = DEFAULT_CONFIG.timeoutMs;
-  if (LEGACY_EFFORT.has(String(data.reasoningEffort))) data.reasoningEffort = DEFAULT_CONFIG.reasoningEffort;
-  if (LEGACY_EFFORT.has(String(data.fastEffort))) data.fastEffort = DEFAULT_CONFIG.fastEffort;
-  // 旧版"上下文压缩阈值"已被分层记忆架构取代（contextBudget）
-  if (data.maxContextTokens !== undefined) delete data.maxContextTokens;
-  delete data.pace; // 档位是**派生**的（detectPace 算出来的），不落盘，避免配置文件里留一个会过期的意图标签
+/**
+ * 「旧版本用过的取值」→ 回落字段表。
+ *
+ * 第三项是该字段的比较口径（有的按数字比、有的按字符串比），必须与旧实现逐字段一致，
+ * 否则会把"看起来像旧值"的新值也误回落。
+ */
+const LEGACY_VALUE_FIELDS = Object.freeze([
+  ['maxTokens', LEGACY_MAX_TOKENS, Number],
+  ['timeoutMs', LEGACY_TIMEOUT_MS, Number],
+  ['reasoningEffort', LEGACY_EFFORT, String],
+  ['fastEffort', LEGACY_EFFORT, String],
+]);
+
+/**
+ * 把"旧版本用过的取值"回落成当前默认值（逐字段口径见 LEGACY_VALUE_FIELDS）。
+ *
+ * 为什么按"取值"而不是"版本号"判断：用户可能手工填过旧默认值，
+ * 也可能是从旧版升级上来；两种情况的处置相同——那个取值现在没有意义了，回落即可。
+ *
+ * @param {object} data 配置（就地修改）
+ * @returns {void}
+ */
+function resetLegacyValues(data) {
+  for (const [field, legacy, coerce] of LEGACY_VALUE_FIELDS) {
+    if (legacy.has(coerce(data[field]))) data[field] = DEFAULT_CONFIG[field];
+  }
+}
+
+/**
+ * 把配置迁移到当前版本（旧字段清理 ＋ 缺省/非法值回落）。
+ *
+ * 幂等：对已经是当前版本的配置再跑一次不会有任何变化。
+ *
+ * @param {object} data 原始配置（就地修改并返回）
+ * @returns {object} 迁移后的配置
+ */
+/**
+ * 补齐"缺省与非法值"：没有值的给默认值，取值非法的**回落**默认值（而不是原样留着）。
+ *
+ * 为什么非法值也要回落：配置文件可能被手工改过或来自更早的版本，
+ * 留一个引擎不认识的取值会造成"配了没生效"的静默失效。
+ *
+ * @param {object} data 配置（就地修改）
+ * @returns {void}
+ */
+function fillMissingDefaults(data) {
   if (data.contextBudget === undefined) data.contextBudget = DEFAULT_CONFIG.contextBudget;
   if (data.fastEffort === undefined) data.fastEffort = DEFAULT_CONFIG.fastEffort;
   if (data.fastMaxTokens === undefined) data.fastMaxTokens = DEFAULT_CONFIG.fastMaxTokens;
@@ -212,9 +258,50 @@ function migrateConfig(data) {
   if (!(Number(data.digestKeep) > 0)) data.digestKeep = DEFAULT_CONFIG.digestKeep;
   if (typeof data.journal !== 'boolean') data.journal = DEFAULT_CONFIG.journal;
   if (typeof data.keepAlive !== 'boolean') data.keepAlive = DEFAULT_CONFIG.keepAlive;
+}
+
+/**
+ * 把配置迁移到当前版本：回落旧取值 → 清理已废弃字段 → 补齐缺省与非法值。
+ *
+ * 幂等：对已经是当前版本的配置再跑一次不会有任何变化。
+ *
+ * @param {object} data 原始配置（就地修改并返回）
+ * @returns {object} 迁移后的配置
+ */
+function migrateConfig(data) {
+  resetLegacyValues(data);
+  // 旧版"上下文压缩阈值"已被分层记忆架构取代（contextBudget）
+  if (data.maxContextTokens !== undefined) delete data.maxContextTokens;
+  delete data.pace; // 档位是**派生**的（detectPace 算出来的），不落盘，避免配置文件里留一个会过期的意图标签
+  fillMissingDefaults(data);
   return data;
 }
 
+/**
+ * 归一化 apiKeys：只接受"字符串数组"，去空白、去空值、去脱敏占位，并去重。
+ *
+ * 为什么必须清洗：前端可能发来换行文本或带空格的粘贴结果；不做这一步就会把
+ * "sk-a\nsk-b" 当成**一把** Key 存下去（看似成功、实际只有一把可用）。
+ * 去重同样重要：同一个 Key 填两遍会产生两条"通道"，等于自己撞自己的限流。
+ *
+ * @param {*} value 原始值（数组或单值）
+ * @returns {string[]} 归一化后的 Key 列表
+ */
+function normalizeApiKeys(value) {
+  const arr = (Array.isArray(value) ? value : [value])
+    // 逐项转字符串并去空白（数字/对象等一律按字符串处理，不猜类型）
+    .map((v) => String(v == null ? '' : v).trim())
+    // 丢掉空值与脱敏占位（**** 是展示值，绝不能当成真 Key 存下去）
+    .filter((v) => v && !v.includes('****'));
+  return [...new Set(arr)];
+}
+
+/**
+ * 创建配置管理器（读写一个 JSON 文件）。
+ *
+ * @param {string} file 配置文件绝对路径
+ * @returns {{data: object, load: Function, get: Function, save: Function}} 配置管理器
+ */
 function createConfig(file) {
   return {
     data: { ...DEFAULT_CONFIG },
@@ -236,21 +323,35 @@ function createConfig(file) {
         return { config: this.data, migrated: false };
       }
     },
+    /**
+     * 取当前配置（**返回内部对象本身**，调用方不得就地改写；需要修改请走 save）。
+     *
+     * @returns {object} 当前配置
+     */
     get() { return this.data; },
+    /**
+     * 合并保存一份"部分配置"：只接受已知字段，且**只覆盖请求里明确给了值的字段**。
+     *
+     * 关键约定：
+     *   · 未给值（undefined/null）的字段保持原样 —— 否则"只改模型名"会把用户手工微调过的参数冲掉；
+     *   · 带脱敏占位（****）的凭据字段一律忽略 —— 那是展示值，回写会覆盖真实 Key；
+     *   · apiKeys 先归一化再存（见 normalizeApiKeys）。
+     *
+     * @param {object} partial 部分配置
+     * @returns {void}
+     */
     save(partial) {
       const known = Object.keys(DEFAULT_CONFIG);
+      // 记录"请求里明确给了值"的字段：节奏档位展开时要避开它们，
+      // 否则"只改模型名＋选了一个档位"会把用户手工调过的参数冲掉。
       const explicit = new Set();
       for (const k of known) {
         if (partial[k] === undefined || partial[k] === null) continue;
         if (k === 'apiKey' && String(partial[k]).includes('****')) continue;
         explicit.add(k);
-        // 凭据字段必须清洗：apiKeys 只接受"字符串数组"，去空、去重、去脱敏占位。
-        // 前端可能发来换行文本或带空格的粘贴结果；不做这一步就会把 "sk-a\nsk-b" 当成一把 Key 存下去。
+        // 凭据字段必须清洗：前端可能发来换行文本或带空格的粘贴结果
         if (k === 'apiKeys') {
-          const arr = (Array.isArray(partial[k]) ? partial[k] : [partial[k]])
-            .map((v) => String(v == null ? '' : v).trim())
-            .filter((v) => v && !v.includes('****'));
-          this.data[k] = [...new Set(arr)];
+          this.data[k] = normalizeApiKeys(partial[k]);
           continue;
         }
         this.data[k] = partial[k];
