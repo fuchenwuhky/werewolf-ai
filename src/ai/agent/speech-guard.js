@@ -9,6 +9,20 @@ const NEGATION = /(?:并非|不是|没有|还没|未曾|不能说|别说|不代�
 const HISTORY = /(?:昨天|前天|上一轮|上轮|前一轮|之前那轮|此前那轮|上次|上一局|上局|首轮|第一轮|\b(?:yesterday|previous|last round|last game|first ballot|first round|earlier campaign)\b)/i;
 const CURRENT = /(?:本轮|这一轮|这轮|刚才|刚刚|今天|\b(?:this round|today|just)\b)/i;
 
+/**
+ * 剥离引号包装，得到"真正由本人说出"的扫描文本。
+ *
+ * 约定（守卫判据的一部分，不得改动）：
+ *  · 配对引号（英文双引号、中文双引号、直角引号、双直角引号）内的文字，
+ *    只有**转述他人**（前缀带"X号说/声称"或英文 seat N said/claims）或**被反驳的宣称**
+ *    （后缀带"不成立/不符合时间线/is false"）时才整段替换为等长空格，即不参与后续断言判定；
+ *  · 其余配对引号只去掉引号符、内容照旧参与判定（把自己的断言塞进引号不构成豁免）；
+ *  · 未配对的起始引号**不享有豁免**，否则一句没闭合的引号就能把后文全部藏起来。
+ * 替换文本与原文长度相同，保证调用方基于下标计算的偏移量仍然有效。
+ *
+ * @param {string} text 原始发言正文
+ * @returns {string} 长度与输入相同、已去掉引号包装的扫描文本
+ */
 function unquoted(text) {
   // Only balanced quotations are data. An unmatched opener must not mask the remaining speech.
   return text.replace(/"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』/g, (quoted, index) => {
