@@ -149,8 +149,8 @@ function displayMap(doc) {
 
 /**
  * 判断快照请求的三个入参是否非法（座位号、来源摘要、客户端已知的译文修订号）。
- * 约定：返回 true 表示应拒绝；修订号必须是非负安全整数且小于 MAX_SAFE_INTEGER——
- * 上限排除是为了不让"已是最新"的哨兵值混进合法修订号；只读入参、不抛错。
+ * 约定：返回 true 表示应拒绝；修订号必须是非负安全整数且严格小于 MAX_SAFE_INTEGER
+ * （等于上限本身即判非法）；只读入参、不抛错。
  * @param {string} seat 座位号
  * @param {string} hash 客户端持有的来源摘要
  * @param {number} revision 客户端已知的译文修订号

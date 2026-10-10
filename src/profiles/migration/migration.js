@@ -93,8 +93,12 @@ class ProfileMigration {
    */
   _log(msg) { if (this.logger) this.logger.info('migration', msg); }
 
-  /** 默认档案 id（没有则创建）。返回 profileId（异步：create 是原子写） */
-  /** 默认档案 id：持久化到游标（_mark 已有的 done set），改名/重启后不重复创建 */
+  /** 默认档案 id（没有则创建）。返回 profileId（异步：create 是原子写）。
+   *
+   *  约定：依次判定三步 —— ①持久化标记指向的档案仍存在且未归档 → 直接复用；
+   *  ②否则按昵称「默认玩家」找回未归档的同名档案并重新持久化（兼容升级）；
+   *  ③两者都没有才新建。任何一条路径成功解析出的 id 都会落盘，
+   *  因此改名／重启后不会重复创建第二个默认档案（幂等）。 */
   async ensureDefaultProfile() {
     // ① 游标中已记录 → 验证档案存在且未归档
     if (this.defaultId) {
