@@ -154,13 +154,16 @@ const V = {
     if (value.antidote && ex.killTarget === seat && !ex.selfSaveAllowed) return fail('本局规则不允许女巫自救');
     return { ok: true, value };
   },
+  // 上警声明：把 payload.run 归一成布尔（缺省 false）
   sheriffRun: ({ payload }) => ({ ok: true, value: { run: !!payload.run } }),
+  // 警徽移交：目标座位必须存活且是整数
   badgePass: ({ payload, alive, asInt, fail }) => {
     const t = asInt(payload.target || 0);
     if (!Number.isInteger(t) || t === 0) return { ok: true, value: { target: 0 } };
     if (!alive.includes(t)) return fail('警徽只能移交给存活玩家');
     return { ok: true, value: { target: t } };
   },
+  // 发言方向：只接受规则允许的枚举值
   direction: ({ payload, fail }) => {
     if (payload.direction !== 'cw' && payload.direction !== 'ccw') return fail('方向必须是 cw（顺时针）或 ccw（逆时针）');
     return { ok: true, value: { direction: payload.direction } };
@@ -172,6 +175,7 @@ const V = {
     if (!alive.includes(t)) return fail('开枪目标不合法');
     return { ok: true, value: { target: t } };
   },
+  // 纯确认类任务：只回 confirmed 布尔（无 payload 视为 false）
   confirmOnly: ({ payload }) => ({ ok: true, value: { confirmed: !payload || payload.confirmed !== false } }),
 };
 
@@ -227,8 +231,11 @@ function validatePayload(task, payload, req, game, seat) {
     game,
     noneOk: !!req.allowNone,
     payload: payload && typeof payload === 'object' ? payload : {},
+  // 统一的失败出口：所有校验失败都走同一种返回形状
     fail: (error) => ({ ok: false, error }),
+  // 目标是否在候选座位内（整数 + 属于候选列表）
     inCand: (t) => Number.isInteger(t) && cand.includes(t),
+  // 转整数：非整数返回 NaN（由调用方决定如何拒绝）
     asInt: (v) => { const n = Number(v); return Number.isInteger(n) ? n : NaN; },
   };
   const validator = TASK_VALIDATORS[task];
