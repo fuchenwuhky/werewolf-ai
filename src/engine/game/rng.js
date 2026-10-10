@@ -24,6 +24,7 @@ function seedFrom(str) {
 /** mulberry32：小、快、分布够用；返回函数带 state()/restore() 以便快照 */
 function makeRng(seed = 1) {
   let s = (Number(seed) >>> 0) || 1;
+  // 取下一个 [0,1) 浮点数：每次调用推进一次内部状态（**调用次数与顺序即语义**，不可合并或提前）
   const rng = () => {
     s = (s + 0x6d2b79f5) >>> 0;
     let t = s;
@@ -31,7 +32,9 @@ function makeRng(seed = 1) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // 导出当前内部状态，供锚点快照保存
   rng.state = () => s;
+  // 从快照恢复内部状态并返回自身（0 视作非法，回落到 1，与构造时同一口径）
   rng.restore = (v) => { s = (Number(v) >>> 0) || 1; return rng; };
   return rng;
 }
