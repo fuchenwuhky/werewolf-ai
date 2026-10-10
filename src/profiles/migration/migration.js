@@ -58,14 +58,39 @@ class ProfileMigration {
     try { this.defaultId = fs.readFileSync(path.join(this.dir, 'default-profile-id'), 'utf8').trim() || null; } catch (_) { this.defaultId = null; }
   }
 
+  /**
+   * 读游标文件（"已完成哪些步骤"的唯一来源）。
+   *
+   * 约定：只认 JSON；文件缺失、损坏或不可读时一律当作"什么都没做过"（返回空对象），
+   * 于是重跑会从第一步继续 —— 每一步自身幂等，重复执行不会产生第二份数据。
+   *
+   * @returns {object} 游标内容；不可读时为空对象
+   */
   _readCursor() {
     try { return JSON.parse(fs.readFileSync(this.cursorFile, 'utf8')); } catch (_) { return {}; }
   }
+
+  /**
+   * 把某一步记入游标并落盘（内存 done 集合与磁盘游标一起更新）。
+   *
+   * 约定：写的是**全量** done 列表而不是增量，磁盘游标因此始终是"做过哪些步骤"的完整答案；
+   * 先记内存再写文件，写失败会抛给调用方（迁移失败即保留现场，重跑从游标继续）。
+   *
+   * @param {string} step 步骤名（backup／default／own-tag／exp／exp-owner／done）
+   * @returns {void}
+   */
   _mark(step) {
     this.done.add(step);
     fs.mkdirSync(this.dir, { recursive: true });
     fs.writeFileSync(this.cursorFile, JSON.stringify({ cursor: CURSOR, done: [...this.done], at: new Date().toISOString() }, null, 2));
   }
+
+  /**
+   * 打一条迁移日志；logger 缺省（未注入）时静默跳过，不影响迁移流程。
+   *
+   * @param {string} msg 日志正文
+   * @returns {void}
+   */
   _log(msg) { if (this.logger) this.logger.info('migration', msg); }
 
   /** 默认档案 id（没有则创建）。返回 profileId（异步：create 是原子写） */
@@ -83,7 +108,7 @@ class ProfileMigration {
       // 为空时**直接 return**，那个失效的 id 原封不动留在磁盘上，每次启动都被重读一遍。
       this._clearDefaultId();
     }
-    // ② 按昵称查找（兼容升级）
+    // ② 按昵称查找（兼容升级）：只认未归档的同名档案，命中即复用它而不是新建
     const profiles = this.store.list({ includeArchived: true });
     const legacy = profiles.find((p) => p.nickname === '默认玩家' && !p.archivedAt);
     if (legacy) {
@@ -183,30 +208,49 @@ class ProfileMigration {
   /** 为无归属存档写入 owner 字段（返回处理数量）。
    *  FIX-11：旧签名 `_tagSaves(defaultId, defaultNickname)` 的第二个形参**从未被使用**——
    *  ownerNicknameSnapshot 一律取自存档里的人类玩家名（见下方 human.name），传什么昵称都不影响结果，
-   *  纯粹是误导读代码的人，故删除形参。 */
+   *  纯粹是误导读代码的人，故删除形参。
+   *
+   *  约定：只处理 saves/ 下的 .json（跳过旧经验池 experiences.json）；saves/ 不存在时返回 0；
+   *  已带 ownerProfileId 的存档一律不动（绝不清除／覆盖已有归属），写盘走临时文件 + rename 的原子写。
+   *
+   *  @param {string} defaultId 归属档案 UUID（无归属存档统一打到这份档案上）
+   *  @returns {number} 本次真正补写归属的存档数量 */
   _tagSaves(defaultId) {
     let n = 0;
     if (!fs.existsSync(this.savesDir)) return n;
     for (const f of fs.readdirSync(this.savesDir)) {
       if (!f.endsWith('.json') || f === 'experiences.json') continue;
-      const file = path.join(this.savesDir, f);
-      let doc;
-      try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { continue; }
-      if (!doc || typeof doc !== 'object' || !doc.game) continue;
-      if (doc.ownerProfileId) continue; // 已有归属：绝不清除/覆盖
-      const human = (doc.game.players || []).find((p) => p.isHuman);
-      doc.ownerProfileId = defaultId;
-      doc.ownerNicknameSnapshot = human ? human.name : null;
-      doc.ownerHumanSeat = human ? human.seat : null;
-      doc.profileSchemaVersion = 1;
-      // 临时文件命名统一走 src/tmp-files.js（FIX-12）：旧实现用 `<file>.migtmp`，
-      // 既不在启动清理的识别范围内，也不好在数据目录里一眼看出归属。
-      const tmp = tmpPathFor(file);
-      fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
-      fs.renameSync(tmp, file);
-      n++;
+      if (this._tagOneSave(path.join(this.savesDir, f), defaultId)) n++;
     }
     return n;
+  }
+
+  /** 给单份存档补写归属字段（原子写），返回是否真的改动了它。
+   *
+   *  约定：读不出／不是存档对象（缺 game）／已有归属的存档都返回 false 且**不写盘**，
+   *  于是重跑不会重复改写同一份存档（可重入）；归属快照（昵称、人类座位）一律取自
+   *  存档自身的人类玩家，与调用方传入的昵称无关。
+   *
+   *  @param {string} file 存档绝对路径
+   *  @param {string} defaultId 归属档案 UUID
+   *  @returns {boolean} true = 本次写入了归属字段 */
+  _tagOneSave(file, defaultId) {
+    let doc;
+    try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return false; }
+    if (!doc || typeof doc !== 'object' || !doc.game) return false;
+    if (doc.ownerProfileId) return false; // 已有归属：绝不清除/覆盖
+    // 归属快照取自存档里的人类玩家（座位/昵称），不采用调用方传入的昵称
+    const human = (doc.game.players || []).find((p) => p.isHuman);
+    doc.ownerProfileId = defaultId;
+    doc.ownerNicknameSnapshot = human ? human.name : null;
+    doc.ownerHumanSeat = human ? human.seat : null;
+    doc.profileSchemaVersion = 1;
+    // 临时文件命名统一走 src/tmp-files.js（FIX-12）：旧实现用 `<file>.migtmp`，
+    // 既不在启动清理的识别范围内，也不好在数据目录里一眼看出归属。
+    const tmp = tmpPathFor(file);
+    fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
+    fs.renameSync(tmp, file);
+    return true;
   }
 
   /** 执行迁移（幂等）。返回 {steps: 实际执行列表, defaultId, taggedSaves} */
