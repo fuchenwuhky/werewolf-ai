@@ -20,6 +20,7 @@ const { ROLES } = require('../rules/roles');
  */
 function getMatesOf(wolves, player) {
   if (player.role === 'gargoyle') return [];
+  // 逐个狼人判断是否满足「可刀」条件（存活、非特殊限制等，见函数体判据）
   return wolves.filter((w) => {
     if (w.seat === player.seat) return false;
     if (w.role === 'gargoyle') return false;
@@ -36,8 +37,10 @@ function getMatesOf(wolves, player) {
  * @returns {Array<object>} 执行今夜狼刀的玩家列表
  */
 function getNightWolves(aliveWolves, rules) {
+  // 普通狼：既不是隐狼也不是石像鬼
   const ordinary = aliveWolves.filter(p => p.role !== 'hiddenwolf' && p.role !== 'gargoyle');
   if (ordinary.length) return ordinary;
+  // 可代为出刀者：石像鬼，以及（按规则开启时）隐狼
   const takers = aliveWolves.filter(p => p.role === 'gargoyle' || (p.role === 'hiddenwolf' && rules.hiddenWolfTakeover));
   return takers.length ? takers : [];
 }
@@ -76,11 +79,14 @@ function getFactionOf(p, crush, playerGetter) {
  * @returns {{winner: string, reason: string}|null}
  */
 function checkGameWin(alivePlayers, crush, playerGetter) {
+  // 阵营为狼的存活玩家
   const wolves = alivePlayers.filter((p) => getCategoryOf(p, crush, playerGetter) === 'wolf');
   if (wolves.length === 0) {
     return { winner: 'good', reason: '所有狼人已出局，好人阵营获胜！' };
   }
+  // 阵营为神的存活玩家
   const gods = alivePlayers.filter((p) => getCategoryOf(p, crush, playerGetter) === 'god');
+  // 阵营为民的存活玩家
   const villagers = alivePlayers.filter((p) => getCategoryOf(p, crush, playerGetter) === 'villager');
   if (gods.length === 0) {
     return { winner: 'wolf', reason: '所有神职出局，狼人屠边成功！' };
