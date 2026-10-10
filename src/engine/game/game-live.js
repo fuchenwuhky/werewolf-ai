@@ -73,6 +73,7 @@ function endLiveEntry(lives, currentLive, entry) {
   if (!e || !e.key || lives.get(e.key) !== e) return currentLive;
   lives.delete(e.key);
   if (currentLive === e) {
+  // 取最近开始的那条（startedAt 降序的第一个）；没有活跃条目则返回 null
     return [...lives.values()].sort((x, y) => y.startedAt - x.startedAt)[0] || null;
   }
   return currentLive;
@@ -87,8 +88,10 @@ function endLiveEntry(lives, currentLive, entry) {
 function getLiveForViewer(lives, viewer) {
   const all = [...lives.values()];
   if (!all.length) return null;
+  // 可见性：上帝视角看全部；本人看自己座位；public 的看所有人
   const visible = all.filter((l) => viewer === 'god' || l.seat === Number(viewer) || l.public);
   if (!visible.length) return null;
+  // 取其中 updatedAt 最新的一条（最近有增量的那条）
   const l = visible.reduce((best, x) => (x.updatedAt > best.updatedAt ? x : best));
   if (viewer === 'god') return l;
   return {
