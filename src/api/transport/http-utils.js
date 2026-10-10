@@ -49,6 +49,7 @@ function json(res, code, data) {
  */
 function etagMatches(ifNoneMatch, etag) {
   if (!ifNoneMatch || !etag) return false;
+  // 逐个候选项比对：支持 `*` 通配、强匹配、以及 `W/` 弱校验前缀
   return String(ifNoneMatch).split(',').some((t) => {
     const s = t.trim();
     return s === '*' || s === etag || s === `W/${etag}`;
@@ -85,10 +86,12 @@ async function readBody(req, limit = 2 * 1024 * 1024) {
   if (ctype && !ctl.includes('application/json') && !ctl.includes('text/plain')) {
     throw Object.assign(new Error('Content-Type 必须是 application/json'), { code: 415 });
   }
+  // Promise 执行器：按流式累积分片，超限立刻拒绝并停止累积（不把超大体积留在内存里）
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     let over = false;
+    // 数据分片回调：累加体积；一旦超限只拒绝一次，之后不再收分片
     req.on('data', (c) => {
       size += c.length;
       if (size > limit && !over) {
@@ -98,6 +101,7 @@ async function readBody(req, limit = 2 * 1024 * 1024) {
       }
       if (!over) chunks.push(c);
     });
+    // 结束回调：已超限则什么都不做（避免"先 reject 后 resolve"的重复结算）；空体按空对象处理
     req.on('end', () => {
       if (over) return;
       if (!chunks.length) return resolve({});
@@ -122,10 +126,12 @@ async function readAvatarBody(req) {
   if (ctype !== AVATAR_MIME) {
     throw Object.assign(new Error(`Content-Type 必须是 ${AVATAR_MIME}`), { code: 415 });
   }
+  // Promise 执行器：头像走二进制路径，与 JSON 路径的区别是不做解析且上限更小
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     let over = false;
+    // 数据分片回调：累加体积；超限只拒绝一次并停止累积
     req.on('data', (c) => {
       size += c.length;
       if (size > MAX_AVATAR_BYTES && !over) {
@@ -135,6 +141,7 @@ async function readAvatarBody(req) {
       }
       if (!over) chunks.push(c);
     });
+    // 结束回调：已超限则不重复结算；0 字节视为用户错误（400）而不是服务端故障
     req.on('end', () => {
       if (over) return;
       if (!size) return reject(Object.assign(new Error('头像数据为空（0 字节）'), { code: 400 }));

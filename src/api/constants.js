@@ -54,6 +54,11 @@ const ROLE_ASSETS_DIR = path.join(__dirname, '..', '..', 'web', 'assets', 'roles
 
 /**
  * 扫描已存在的角色卡图片（.png/.webp/.svg），png 优先级最高
+ *
+ * 约定：只收 `角色ID.png|webp|svg` 且角色 ID 必须在规则书的 ROLES 目录里；
+ * 同一角色存在多种格式时按 rank 取优先级最高的一个（png > webp > svg）。
+ * 素材目录不存在（例如尚未生成）时静默返回空字典，调用方以"无原画"降级。
+ *
  * @returns {Record<string, string>} 角色ID到文件扩展名的映射字典
  */
 function roleArtMap() {
@@ -62,10 +67,11 @@ function roleArtMap() {
   try {
     for (const f of fs.readdirSync(ROLE_ASSETS_DIR)) {
       const m = f.match(/^([a-z_]+)\.(png|webp|svg)$/i);
-      if (m && ROLES[m[1]]) {
-        const ext = '.' + m[2].toLowerCase();
-        if (!map[m[1]] || rank[ext] > rank[map[m[1]]]) map[m[1]] = ext;
-      }
+      // 先过滤掉不合规文件名与未知角色，避免继续下探造成多一层嵌套（等价于原先的 if 包裹）
+      if (!m || !ROLES[m[1]]) continue;
+      const ext = '.' + m[2].toLowerCase();
+      // 同角色多格式时保留优先级更高的扩展名；map 里已有的更低优先级不会被覆盖
+      if (!map[m[1]] || rank[ext] > rank[map[m[1]]]) map[m[1]] = ext;
     }
   } catch (_) { /* 目录不存在时静默跳过 */ }
   return map;
@@ -92,6 +98,10 @@ function keyBindingOf(cfg) {
 
 /**
  * 调度器的 Key 池快照（"实际可用并发数"的唯一可信来源，见 /api/config 的 pool 字段）
+ *
+ * 约定：本函数是只读投影，不修改调度器状态；返回结构里 `keys`/`slots` 是逐项复制出来的
+ * 纯数据，调用方（HTTP 响应序列化）拿到后再改动不会反向影响调度器内部状态。
+ *
  * @returns {object} 包含各通道与 slot 槽位状态的快照对象
  */
 function poolSnapshot() {
@@ -103,6 +113,7 @@ function poolSnapshot() {
     adaptive: s.adaptive,
     rateLimited: s.rateLimited,
     ramps: s.ramps,
+    // 逐槽位映射：只透出对外承诺的字段，保持 /api/config 的 pool.slots 形状稳定
     slots: s.slots.map((x) => ({
       slot: x.slot,
       limit: x.limit,

@@ -46,11 +46,14 @@ function handleMeta(api, req, res) {
     names: NAME_POOL,
     namesByLocale: {
       'zh-CN': NAME_POOL,
+      // 英文名由共享模块按同一份名字池映射得到：保持中英一一对应，避免两边名单漂移
       'en-US': NAME_POOL.map((name) => require('../../../../web/ai-cast').displayName(name, 'en-US')),
     },
+    // 只投影前端需要的三个字段（id/name/tag）：人格模板的其余内部字段不下发
     personas: PERSONALITIES.map((p) => ({ id: p.id, name: p.name, tag: p.tag })),
     roleStrategies: STRATEGY_TEMPLATES,
     roleArt: roleArtMap(),
+    // 档位以"id + 展示文案 + 参数值"三元组下发，前端据此显示且不重复维护一份参数表
     paces: Object.entries(PACES).map(([id, p]) => ({ id, label: p.label, desc: p.desc, values: p.values })),
   });
 }
