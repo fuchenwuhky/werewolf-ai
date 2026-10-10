@@ -36,8 +36,12 @@ const { consumeSse } = require('./llm-stream');
  * 执行一次单轮请求尝试
  *
  * 约定：本函数只跑**一次**物理请求；要不要重试、退避多久、总共能跑几次，由 `llm.js` 的循环与
- * scheduler 预算决定。无论成功、失败还是被取消，都先结算审计（成功／取消／失败三态）再关闭尝试作用域；
- * 结算失败不影响原始错误的抛出。
+ * scheduler 预算决定。HTTP 非 2xx 一律走失败分类（可能触发协议降级重试，也可能直接致命）；
+ * 读到的正文／思考／用量先写入尝试环境，供**中途失败**时估算已经发生的费用；回复为空时由截断策略
+ * 决定是重试还是判失败。任何退出路径都先结算审计（成功／取消／失败三态）再关闭尝试作用域。
+ *
+ * 注意：这里的每一步 await 都留在**同一个 async 帧**内，是为了让失败与审计结算发生在与重构前
+ * 完全相同的微任务位置（少一层 await 就会让结算晚于调用方观察到的拒绝）。
  *
  * @param {object} ctx - 静态请求上下文（端点、密钥、配置、消息、预算与作用域等）
  * @param {object} state - 动态跨尝试状态（token 预算、降档标记、物理尝试计数等）
@@ -46,7 +50,20 @@ const { consumeSse } = require('./llm-stream');
 async function performAttempt(ctx, state) {
   const env = createAttemptEnv(ctx);
   try {
-    const out = await runAttempt(env, ctx, state);
+    buildPayload(env, ctx, state);
+    const res = await sendRequest(env, ctx, state);
+    env.httpStatus = res.status;
+    if (!res.ok) await failResponse(env, ctx, state, res);
+    await adoptJsonInsteadOfSse(env, ctx, res);
+    assertReadableStream(env, ctx, state, res);
+    const body = await readSuccessBody(env, ctx, res);
+    env.observedContent = typeof body.content === 'string' ? body.content : '';
+    env.observedReasoning = body.reasoning;
+    env.rawUsage = body.usage || env.rawUsage;
+    assertUsableContent(env, ctx, state, body);
+    warnUsageEstimated(state, ctx, body.usage);
+    env.resultUsage = normalizeUsage(body.usage, estimateUsage(ctx.messages, body.content, body.reasoning, env.rf));
+    const out = buildOutcome(env, ctx, state, body);
     logAttemptSuccess(env, ctx, state, out);
     env.succeeded = true;
     return out;
@@ -80,35 +97,6 @@ function createAttemptEnv(ctx) {
     observedContent: '', observedReasoning: '', resultUsage: null,
     succeeded: false, failureCode: 'LLM_REQUEST_FAILED', settled: false,
   };
-}
-
-/**
- * 执行一次请求并读回可用的回复内容
- *
- * 约定：HTTP 非 2xx 一律走失败分类（可能触发协议降级重试，也可能直接致命）；
- * 读到的正文／思考／用量先写入尝试环境，供**中途失败**时估算已经发生的费用；
- * 回复为空时由截断策略决定是重试还是判失败。整条路径不改写发给模型的内容。
- *
- * @param {object} env - 尝试环境
- * @param {object} ctx - 静态请求上下文
- * @param {object} state - 动态跨尝试状态
- * @returns {Promise<object>} 结果包
- */
-async function runAttempt(env, ctx, state) {
-  buildPayload(env, ctx, state);
-  const res = await sendRequest(env, ctx, state);
-  env.httpStatus = res.status;
-  if (!res.ok) await failResponse(env, ctx, state, res);
-  await adoptJsonInsteadOfSse(env, ctx, res);
-  assertReadableStream(env, ctx, state, res);
-  const body = await readSuccessBody(env, ctx, res);
-  env.observedContent = typeof body.content === 'string' ? body.content : '';
-  env.observedReasoning = body.reasoning;
-  env.rawUsage = body.usage || env.rawUsage;
-  assertUsableContent(env, ctx, state, body);
-  warnUsageEstimated(state, ctx, body.usage);
-  env.resultUsage = normalizeUsage(body.usage, estimateUsage(ctx.messages, body.content, body.reasoning, env.rf));
-  return buildOutcome(env, ctx, state, body);
 }
 
 /**
@@ -146,9 +134,9 @@ function buildPayload(env, ctx, state) {
  * @param {object} env - 尝试环境（写入审计登记号）
  * @param {object} ctx - 静态请求上下文
  * @param {object} state - 动态跨尝试状态
- * @returns {Promise<Response>} fetch 响应
+ * @returns {Promise<Response>} fetch 响应（原样返回，不多套一层 async 帧）
  */
-async function sendRequest(env, ctx, state) {
+function sendRequest(env, ctx, state) {
   // 物理出口：登记审计 → 核对截止 → 记账 → 发起唯一一次 HTTP 请求（入队与并发由 llm.js／scheduler 决定）
   return env.attemptScope.run(() => {
     env.requestId = ctx.accounting?.begin({ seat: ctx.meta.seat, retry: state.physicalAttempts > 0 || !!ctx.meta.retry, protocolFallback: state.fallbackNext }) ?? null;
@@ -187,10 +175,7 @@ async function sendRequest(env, ctx, state) {
 async function failResponse(env, ctx, state, res) {
   const text = await env.attemptScope.run(res.text());
   try { env.rawUsage = completionBody(JSON.parse(text))?.usage || null; } catch (_) { /* 非 JSON 错误体（网关 HTML 页）：用量保持缺失，不臆造 */ }
-  const rejection = (res.status === 400 || res.status === 422)
-    ? rejectedFeature(text, env.useStream, env.rf, !!(env.payload.reasoning_effort || env.payload.thinking))
-    : null;
-  handleProtocolDowngrade(rejection, {
+  handleProtocolDowngrade(rejectionOf(env, res, text), {
     capability: ctx.capability, capabilities: ctx.capabilities, sentStreamMode: env.sentStreamMode, sentStructuredMode: env.sentStructuredMode,
     useStream: env.useStream, rf: env.rf, structForced: ctx.structForced, state, logger: ctx.logger, label: ctx.label, meta: ctx.meta, status: res.status,
   });
@@ -200,6 +185,22 @@ async function failResponse(env, ctx, state, res) {
     throwFatal(cls, res.status);
   }
   throwRetryable(cls, `LLM HTTP ${res.status}: ${(cls.message || text).slice(0, 500)}`, res.status);
+}
+
+/**
+ * 识别"高级特性被服务商拒绝"的信号
+ *
+ * 约定：只有 400／422 才可能携带参数级拒绝信号（其余状态码不猜测）；判断依据是本次真正发出去的
+ * 请求体（是否带了思考参数）与响应文本，识别结果交给协议降级逻辑决定是否换一种发法重试。
+ *
+ * @param {object} env - 尝试环境（取本次实际发出的请求体）
+ * @param {Response} res - 非 2xx 响应（取状态码）
+ * @param {string} text - 响应文本
+ * @returns {string|null} 被拒特性标识；不适用时为 null
+ */
+function rejectionOf(env, res, text) {
+  if (res.status !== 400 && res.status !== 422) return null;
+  return rejectedFeature(text, env.useStream, env.rf, !!(env.payload.reasoning_effort || env.payload.thinking));
 }
 
 /**
@@ -279,9 +280,9 @@ function assertReadableStream(env, ctx, state, res) {
  * @param {object} env - 尝试环境
  * @param {object} ctx - 静态请求上下文
  * @param {Response} res - 2xx 响应
- * @returns {Promise<{content: *, reasoning: string, usage: object|null, finishReason: *, ttftMs: number|null}>} 读取结果
+ * @returns {Promise<{content: *, reasoning: string, usage: object|null, finishReason: *, ttftMs: number|null}>} 读取结果（原样返回，不多套一层 async 帧）
  */
-async function readSuccessBody(env, ctx, res) {
+function readSuccessBody(env, ctx, res) {
   return env.useStream ? readSseBody(env, ctx, res) : readJsonBody(env, ctx, res);
 }
 
@@ -420,8 +421,9 @@ function assertUsableContent(env, ctx, state, body) {
  * @returns {void} 不返回：命中截断时抛出带重试语义的错误
  */
 function handleTruncatedReply(ctx, state, finishReason) {
+  if (finishReason !== 'length') return;
   const { logger, label, meta, baseMaxTokens, escalationCap } = ctx;
-  if (finishReason === 'length' && !state.downgraded && baseMaxTokens < escalationCap) {
+  if (!state.downgraded && baseMaxTokens < escalationCap) {
     state.downgraded = true;
     const fromEffort = state.curEffort;
     state.curEffort = lowerEffort(ctx.useModel, state.curEffort);
@@ -431,7 +433,7 @@ function handleTruncatedReply(ctx, state, finishReason) {
     err.retryable = true; err.noBackoff = true; err.downgraded = true;
     throw err;
   }
-  if (finishReason === 'length' && state.tokenBudget < escalationCap) {
+  if (state.tokenBudget < escalationCap) {
     const from = state.tokenBudget;
     state.tokenBudget = Math.min(Math.max(state.tokenBudget, 1000) * 2, escalationCap);
     if (logger) logger.warn('llm', `${label} 回复被截断（降档后仍不足，预算 ${from}）→ 提升至 ${state.tokenBudget} 重试`, { task: meta.task, seat: meta.seat });
@@ -439,11 +441,22 @@ function handleTruncatedReply(ctx, state, finishReason) {
     err.retryable = true; err.noBackoff = true;
     throw err;
   }
-  if (finishReason === 'length') {
-    const err = new Error(`已达最大输出预算 ${state.tokenBudget} 仍被思考耗尽（模型无法收敛到答案），请调大 max_tokens 或更换模型`);
-    err.code = 'LLM_OUTPUT_LIMIT'; err.retryable = false;
-    throw err;
-  }
+  throwOutputLimit(state);
+}
+
+/**
+ * 抛出"已达输出预算上限仍被思考耗尽"的错误
+ *
+ * 约定：这是**不可重试**的终止态——预算已经顶到硬上限，再试只是重复付费而不会收敛；
+ * 错误码 `LLM_OUTPUT_LIMIT` 供上层识别为"模型无法收敛"而非网络或配额问题。
+ *
+ * @param {object} state - 动态跨尝试状态（读当前 token 预算用于提示）
+ * @returns {never} 不返回：总是抛出
+ */
+function throwOutputLimit(state) {
+  const err = new Error(`已达最大输出预算 ${state.tokenBudget} 仍被思考耗尽（模型无法收敛到答案），请调大 max_tokens 或更换模型`);
+  err.code = 'LLM_OUTPUT_LIMIT'; err.retryable = false;
+  throw err;
 }
 
 /**

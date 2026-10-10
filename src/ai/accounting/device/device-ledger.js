@@ -6,6 +6,12 @@
  * - 明确区分是否计入对局内用量（inMatch）；
  * - 严密追踪用量来源（provider, estimated, partial, unknown），未返回用量的失败请求严格计为 unknownUsageRequests；
  * - 提供崩溃恢复机制，并在系统重启后恢复未决请求并标记为 uncertain。
+ *
+ * 记账口径（累加、去重、revision、原子写与失败关闭语义）不因拆分而改变：
+ * - 模块级纯助手 resolveInMatch / createPendingRow / normalizeSettleStatus / outcomeKeyOf /
+ *   normalizeExternalStatus / externalMeta / externalResult 只做取值归一，不碰状态；
+ * - 类内 _assertCanBegin / _commitBegin / _persistBeginOrRollback / _applyOutcome / _usageFor
+ *   是把原方法体按原有先后次序切出的写入步骤，调用顺序与拆分前逐行一致。
  */
 'use strict';
 
@@ -28,6 +34,112 @@ const {
 const {
   DeviceLedgerStore: BaseDeviceLedgerStore,
 } = require('./device-ledger-store');
+
+/**
+ * 归一化"是否计入对局内用量"标记
+ * 约定：调用方显式给出的布尔值优先；未给出（或给出非布尔）时沿用任务分类自身的默认口径。
+ *
+ * @param {*} inMatch - 调用方传入的标记
+ * @param {string} cat - 已归一化的任务分类键
+ * @returns {boolean} 最终计入标记
+ */
+function resolveInMatch(inMatch, cat) {
+  return typeof inMatch === 'boolean' ? inMatch : (CATEGORIES[cat]?.inMatch ?? false);
+}
+
+/**
+ * 构造一条在途（pending）请求行
+ * 约定：行内记录分类、计入标记、对局标识（空值统一落为 null）与登记时刻，初始为未发送。
+ *
+ * @param {number} id - 已分配的请求 ID
+ * @param {string} cat - 已归一化的任务分类键
+ * @param {string} mod - 已归一化的模型名
+ * @param {{inMatch: boolean, gameId: *}} meta - 归一化后的元数据
+ * @returns {object} 待入队的在途请求行
+ */
+function createPendingRow(id, cat, mod, meta) {
+  return {
+    id,
+    category: cat,
+    inMatch: meta.inMatch,
+    gameId: meta.gameId ? String(meta.gameId) : null,
+    model: mod,
+    at: Date.now(),
+    status: 'pending',
+    sent: false,
+  };
+}
+
+/**
+ * 归一化结算状态
+ * 约定：未真正发出的预留一律记为 notSent；已发出的只接受成功／失败／取消三种，其余归为失败。
+ *
+ * @param {object} row - 已出队的在途请求行
+ * @param {string} status - 调用方上报的状态
+ * @returns {string} 最终状态
+ */
+function normalizeSettleStatus(row, status) {
+  if (!row.sent) return 'notSent';
+  return ['success', 'failed', 'cancelled'].includes(status) ? status : 'failed';
+}
+
+/**
+ * 把最终状态映射为账本计数键
+ * 约定：四种最终状态各对应一个计数键；未知状态兜底计入失败，避免静默丢账。
+ *
+ * @param {string} status - 最终状态
+ * @returns {string} 计数键（succeeded／failed／cancelled／notSent）
+ */
+function outcomeKeyOf(status) {
+  return { success: 'succeeded', failed: 'failed', cancelled: 'cancelled', notSent: 'notSent' }[status] || 'failed';
+}
+
+/**
+ * 归一化外部上报的结算状态
+ * 约定：外部镜像的请求被视为已发出，因此只接受四种最终状态，其余一律按成功处理。
+ *
+ * @param {string} status - 外部上报的状态
+ * @returns {string} 最终状态
+ */
+function normalizeExternalStatus(status) {
+  return ['success', 'failed', 'cancelled', 'notSent'].includes(status) ? status : 'success';
+}
+
+/**
+ * 归一化外部结算的元数据字段
+ * 约定：缺省值与"未显式给出"同义（undefined 才取缺省，显式 null 原样保留），
+ * 并保持 at 早于 endedAt 的取值次序。
+ *
+ * @param {object} [opts={}] - 外部结算入参
+ * @returns {{category: string, model: string, inMatch: *, gameId: *, at: number}} 归一化元数据
+ */
+function externalMeta(opts = {}) {
+  const { category = 'decision', model = 'unknown', inMatch = true, gameId = null, at = Date.now() } = opts;
+  return { category, model, inMatch, gameId, at };
+}
+
+/**
+ * 归一化外部结算的结果字段
+ * 约定：缺省值仅在字段为 undefined 时生效，显式 null 原样保留，保持与旧参数默认值完全一致。
+ *
+ * @param {object} [opts={}] - 外部结算入参
+ * @returns {{status: string, usage: *, httpStatus: *, errorCode: *, endedAt: number}} 归一化结果
+ */
+function externalResult(opts = {}) {
+  const { status = 'success', usage = null, httpStatus = null, errorCode = null, endedAt = Date.now() } = opts;
+  return { status, usage, httpStatus, errorCode, endedAt };
+}
+
+/**
+ * 归一化外部结算的"是否计入对局"标记
+ * 约定：显式布尔值优先，其余（含显式 null）一律按计入对局处理。
+ *
+ * @param {*} inMatch - 外部上报的标记
+ * @returns {boolean} 最终计入标记
+ */
+function resolveExternalInMatch(inMatch) {
+  return typeof inMatch === 'boolean' ? inMatch : true;
+}
 
 /**
  * 设备级请求用量账本核心类
@@ -83,44 +195,94 @@ class DeviceUsageLedger {
   }
 
   /**
-   * 开始登记新请求并预分配槽位
-   * @param {object} [opts]
-   * @returns {number} 分配的请求 ID
+   * 准入校验：额度用尽或账本容量／计数器触顶时失败关闭
+   * 约定：抛错即代表"一个模型请求都没有发出"，错误码区分额度用尽与账本不可用两种原因。
+   *
+   * @param {string} cat - 已归一化的任务分类键
+   * @param {number} limit - 该分类的请求额度（0 表示不限）
    */
-  begin({ category = 'decision', model = 'unknown', inMatch = null, gameId = null, limit = 0 } = {}) {
-    const { cat, mod } = this._ensureBucket(category, model);
-    const resolvedInMatch = typeof inMatch === 'boolean' ? inMatch : (CATEGORIES[cat]?.inMatch ?? false);
-
+  _assertCanBegin(cat, limit) {
     if (limit > 0 && this.state.byCategory[cat].requests >= limit) {
       throw failure('LLM_TASK_CALL_LIMIT');
     }
     if (this.state.pending.length >= PENDING_LIMIT || this.state.totalRequests >= Number.MAX_SAFE_INTEGER) {
       throw failure();
     }
+  }
 
-    const id = ++this.state.totalRequests;
-    const row = {
-      id,
-      category: cat,
-      inMatch: resolvedInMatch,
-      gameId: gameId ? String(gameId) : null,
-      model: mod,
-      at: Date.now(),
-      status: 'pending',
-      sent: false,
-    };
-
+  /**
+   * 把新预留写入账本：入队、推进 revision 并累计分类／模型请求数
+   *
+   * @param {object} row - 待入队的在途请求行
+   * @param {string} cat - 已归一化的任务分类键
+   * @param {string} mod - 已归一化的模型名
+   */
+  _commitBegin(row, cat, mod) {
     this.state.pending.push(row);
     this.state.revision++;
     this.state.byCategory[cat].requests++;
     this.state.byModel[mod].requests++;
+  }
 
+  /**
+   * 持久化新预留；写入失败时把该预留按未发送结算后再把错误抛给调用方
+   * 约定：失败关闭——写盘失败绝不留一条"看似已占用额度"的悬空预留。
+   *
+   * @param {number} id - 已分配的请求 ID
+   */
+  _persistBeginOrRollback(id) {
     try {
       this.persist();
     } catch (err) {
       this.settle(id, { status: 'notSent' });
       throw err;
     }
+  }
+
+  /**
+   * 累计一次结算结果：全局、分类、模型三处计数同步推进并递增 revision
+   *
+   * @param {string} cat - 已归一化的任务分类键
+   * @param {string} mod - 已归一化的模型名
+   * @param {string} outcomeKey - 结果计数键
+   */
+  _applyOutcome(cat, mod, outcomeKey) {
+    this.state[outcomeKey]++;
+    this.state.byCategory[cat][outcomeKey]++;
+    this.state.byModel[mod][outcomeKey]++;
+    this.state.revision++;
+  }
+
+  /**
+   * 归集一次结算的 Token 用量
+   * 约定：只有真正发出过的请求才计用量；未发出的预留恒为"无用量"（来源 none + 全零），
+   * 因此失败关闭不会凭空产生费用。
+   *
+   * @param {object} row - 已出队的在途请求行
+   * @param {string} cat - 已归一化的任务分类键
+   * @param {string} mod - 已归一化的模型名
+   * @param {object|null} usage - 原始用量数据
+   * @returns {{usageValues: object, usageSource: string}} 用量明细与来源
+   */
+  _usageFor(row, cat, mod, usage) {
+    if (!row.sent) return { usageValues: emptyTokens(), usageSource: 'none' };
+    return accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], usage);
+  }
+
+  /**
+   * 开始登记新请求并预分配槽位
+   * @param {object} [opts]
+   * @returns {number} 分配的请求 ID
+   */
+  begin({ category = 'decision', model = 'unknown', inMatch = null, gameId = null, limit = 0 } = {}) {
+    const { cat, mod } = this._ensureBucket(category, model);
+    const resolvedInMatch = resolveInMatch(inMatch, cat);
+    this._assertCanBegin(cat, limit);
+
+    const id = ++this.state.totalRequests;
+    const row = createPendingRow(id, cat, mod, { inMatch: resolvedInMatch, gameId });
+    this._commitBegin(row, cat, mod);
+    this._persistBeginOrRollback(id);
     return id;
   }
 
@@ -129,6 +291,7 @@ class DeviceUsageLedger {
    * @param {number} id - 请求 ID
    */
   sent(id) {
+    // 只在仍未结算的在途行里查找：同一预留重复标记不重复计数
     const row = this.state.pending.find(item => item.id === id);
     if (row && !row.sent) {
       row.sent = true;
@@ -145,45 +308,32 @@ class DeviceUsageLedger {
    * @param {object} [opts] - 结果属性
    */
   settle(id, { status = 'failed', usage = null, httpStatus = null, errorCode = null } = {}) {
+    // 未登记的预留直接忽略：结算必须幂等，重复结算不重复记账
     const index = this.state.pending.findIndex(row => row.id === id);
     if (index < 0) return;
     const [row] = this.state.pending.splice(index, 1);
     const { cat, mod } = this._ensureBucket(row.category, row.model);
 
-    status = row.sent
-      ? (['success', 'failed', 'cancelled'].includes(status) ? status : 'failed')
-      : 'notSent';
+    const finalStatus = normalizeSettleStatus(row, status);
+    this._applyOutcome(cat, mod, outcomeKeyOf(finalStatus));
 
-    const outcomeKey = { success: 'succeeded', failed: 'failed', cancelled: 'cancelled', notSent: 'notSent' }[status] || 'failed';
-    this.state[outcomeKey]++;
-    this.state.byCategory[cat][outcomeKey]++;
-    this.state.byModel[mod][outcomeKey]++;
-    this.state.revision++;
-
-    let usageSource = 'none';
-    let usageValues = emptyTokens();
-
-    if (row.sent) {
-      const acc = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], usage);
-      usageValues = acc.usageValues;
-      usageSource = acc.usageSource;
-    }
-
-    const record = createSettledRecord(row, status, row.sent, usageSource, usageValues, httpStatus, errorCode);
+    const { usageValues, usageSource } = this._usageFor(row, cat, mod, usage);
+    const record = createSettledRecord(row, finalStatus, row.sent, usageSource, usageValues, httpStatus, errorCode);
     recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }
 
   /**
    * 镜像外部产生的对局内用量记录
-   * @param {object} opts
+   * 约定：外部记录视为已发送，因此同时计入请求数与发送数；写入失败只影响落盘状态，不回滚内存账。
+   *
+   * @param {object} opts - 外部结算入参（字段缺省口径与 begin／settle 一致）
    */
-  recordExternalSettlement({
-    category = 'decision', model = 'unknown', inMatch = true, gameId = null,
-    status = 'success', usage = null, httpStatus = null, errorCode = null,
-    at = Date.now(), endedAt = Date.now(),
-  }) {
-    const { cat, mod } = this._ensureBucket(category, model);
+  recordExternalSettlement({ category, model, inMatch, gameId, status, usage, httpStatus, errorCode, at, endedAt }) {
+    const meta = externalMeta({ category, model, inMatch, gameId, at });
+    const result = externalResult({ status, usage, httpStatus, errorCode, endedAt });
+    const { cat, mod } = this._ensureBucket(meta.category, meta.model);
+
     const id = ++this.state.totalRequests;
     this.state.sentRequests++;
     this.state.byCategory[cat].requests++;
@@ -191,16 +341,19 @@ class DeviceUsageLedger {
     this.state.byModel[mod].requests++;
     this.state.byModel[mod].sentRequests++;
 
-    const normStatus = ['success', 'failed', 'cancelled', 'notSent'].includes(status) ? status : 'success';
-    const outcomeKey = { success: 'succeeded', failed: 'failed', cancelled: 'cancelled', notSent: 'notSent' }[normStatus];
-    this.state[outcomeKey]++;
-    this.state.byCategory[cat][outcomeKey]++;
-    this.state.byModel[mod][outcomeKey]++;
-    this.state.revision++;
+    const normStatus = normalizeExternalStatus(result.status);
+    this._applyOutcome(cat, mod, outcomeKeyOf(normStatus));
 
-    const { usageValues, usageSource } = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], usage);
-    const meta = { id, category: cat, inMatch: typeof inMatch === 'boolean' ? inMatch : true, gameId: gameId ? String(gameId) : null, model: mod, at };
-    const record = createSettledRecord(meta, normStatus, true, usageSource, usageValues, httpStatus, errorCode, endedAt);
+    const { usageValues, usageSource } = accumulateTokens(this.state, this.state.byCategory[cat], this.state.byModel[mod], result.usage);
+    const recordMeta = {
+      id,
+      category: cat,
+      inMatch: resolveExternalInMatch(meta.inMatch),
+      gameId: meta.gameId ? String(meta.gameId) : null,
+      model: mod,
+      at: meta.at,
+    };
+    const record = createSettledRecord(recordMeta, normStatus, true, usageSource, usageValues, result.httpStatus, result.errorCode, result.endedAt);
     recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }
@@ -243,6 +396,7 @@ class DeviceLedgerStore extends BaseDeviceLedgerStore {
  */
 function accountingForDevice(deviceLedger, { category = 'decision', model = 'unknown', inMatch = null, gameId = null, limit = 0 } = {}) {
   return {
+    // 单次调用的元数据优先，缺项回落到本包装器的默认元数据；额度只由外层配置决定
     begin(meta = {}) {
       return deviceLedger.begin({
         category: meta.category || category,
@@ -253,9 +407,11 @@ function accountingForDevice(deviceLedger, { category = 'decision', model = 'unk
         ...meta,
       });
     },
+    // 转发"已发送"标记：未登记或已结算的预留由账本自行忽略
     sent(id) {
       deviceLedger.sent(id);
     },
+    // 转发结算结果：最终状态由账本按自身在途状态判定，包装器不加工
     settle(id, result) {
       deviceLedger.settle(id, result);
     },
