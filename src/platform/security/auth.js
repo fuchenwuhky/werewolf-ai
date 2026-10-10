@@ -24,6 +24,14 @@ const MAX_CODE_FAILURES = 5;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_SESSIONS = 8;
 
+/**
+ * 字符串的 sha256 十六进制摘要。
+ *
+ * 用于会话与配对码的**存储侧**：内存里只留摘要，原文不落地（配对码明文只在回环查询时展示）。
+ *
+ * @param {*} s 输入（会先转成字符串）
+ * @returns {string} 十六进制摘要
+ */
 function sha256(s) {
   return crypto.createHash('sha256').update(String(s)).digest('hex');
 }
@@ -35,6 +43,15 @@ function isLoopbackAddress(remoteAddress) {
   return addr === '127.0.0.1' || addr === '::1';
 }
 
+/**
+ * 常量时间比较两个字符串（防时序侧信道）。
+ *
+ * 长度不同时**也要做一次比较**再返回 false —— 否则响应时长会泄漏「长度对不对」这一位信息。
+ *
+ * @param {*} a 待比较值
+ * @param {*} b 待比较值
+ * @returns {boolean} 是否相等
+ */
 function timingSafeEqualStr(a, b) {
   const ba = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
@@ -47,6 +64,9 @@ function timingSafeEqualStr(a, b) {
 }
 
 class AuthManager {
+  /**
+   * @param {{logger?: object|null, enabled?: boolean}} [opts] enabled 只应在绑定非回环地址时为 true（server.js 决定）
+   */
   constructor({ logger = null, enabled = false } = {}) {
     this.logger = logger;
     this.enabled = !!enabled;          // 只有绑定非回环地址时才置 true（server.js 决定）
@@ -78,6 +98,14 @@ class AuthManager {
     return this.verifySession(sid);
   }
 
+  /**
+   * 从 Cookie 头里取出本项目的会话 id（ww_session）。
+   *
+   * 手工解析而不引依赖：只认 ww_session=，取不到返回 null（调用方据此判定未配对）。
+   *
+   * @param {import('node:http').IncomingMessage} req 请求
+   * @returns {string|null} 会话 id
+   */
   sessionIdFrom(req) {
     const header = req.headers && req.headers.cookie;
     if (!header) return null;
@@ -130,10 +158,19 @@ class AuthManager {
     return this.issueSession(now);
   }
 
+  /**
+   * 签发一个新会话（调用方负责把 sessionId 写进 Cookie）。
+   *
+   * 存储侧只留摘要；超过上限时**淘汰配对时间最早的那个**（先来先出）。
+   *
+   * @param {number} [now] 当前时间（可注入）
+   * @returns {string} 新会话 id（明文只在此刻返回一次）
+   */
   issueSession(now = Date.now()) {
     const sessionId = crypto.randomBytes(32).toString('hex');
     // 数量上限：最旧的先过期
     if (this.sessions.size >= MAX_SESSIONS) {
+      // 按配对时间升序取第一个（即最早配对的）
       const oldest = [...this.sessions.entries()].sort((a, b) => a[1].pairedAt - b[1].pairedAt)[0];
       if (oldest) this.sessions.delete(oldest[0]);
     }
@@ -141,6 +178,13 @@ class AuthManager {
     return sessionId;
   }
 
+  /**
+   * 校验会话是否有效；**过期的顺手删除**（惰性清理，不需要定时器）。
+   *
+   * @param {string} sessionId 会话 id（明文）
+   * @param {number} [now] 当前时间（可注入）
+   * @returns {boolean} 是否有效
+   */
   verifySession(sessionId, now = Date.now()) {
     if (!sessionId) return false;
     const rec = this.sessions.get(sha256(String(sessionId)));
@@ -149,6 +193,12 @@ class AuthManager {
     return true;
   }
 
+  /**
+   * 吊销一个会话（幂等：不存在也不报错）。
+   *
+   * @param {string} sessionId 会话 id（明文）
+   * @returns {void}
+   */
   revoke(sessionId) {
     this.sessions.delete(sha256(String(sessionId || '')));
   }
@@ -175,25 +225,57 @@ function isTrustedOrigin(req) {
   return false;
 }
 
-/** Host 头白名单：localhost/回环/本机所有网卡地址（含端口剥离）。rebind 域名不在表内 */
+/**
+ * 把 Host 头归一成「可比较的主机名」：小写、去空白、去端口与 IPv6 方括号。
+ *
+ * 出现 @ 即判为非法（user-info 形式 user@host 是经典绕过手法），返回 null。
+ *
+ * @param {string} host 原始 Host 头
+ * @returns {string|null} 归一化主机名；非法时 null
+ */
+function normalizeHostHeader(host) {
+  const h = String(host).trim().toLowerCase();
+  if (h.includes('@')) return null; // user-info 形式直接拒绝
+  if (h.startsWith('[')) { const end = h.indexOf(']'); return end === -1 ? h : h.slice(1, end); }
+  return h.replace(/:[0-9]+$/, '');
+}
+
+/**
+ * 本机所有网卡地址的集合（**缓存 5 秒**，避免每个请求都枚举一次网卡）。
+ *
+ * 枚举失败时返回空集合（宁严勿松：拿不到就只认 localhost/回环）。
+ *
+ * @param {number} now 当前时间
+ * @returns {Set<string>} 小写的地址集合
+ */
+function localInterfaceSet(now) {
+  if (isTrustedHostHeader._ifs && now - isTrustedHostHeader._ifs.at <= 5000) return isTrustedHostHeader._ifs.set;
+  const set = new Set();
+  try {
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const it of list || []) set.add(String(it.address).toLowerCase());
+    }
+  } catch (_) { /* 枚举失败：只认 localhost/回环 */ }
+  isTrustedHostHeader._ifs = { at: now, set };
+  return set;
+}
+
+/**
+ * Host 头白名单：localhost／回环／本机所有网卡地址（含端口剥离）。
+ *
+ * 这是 **DNS rebinding 防护**：恶意域名 rebind 到 127.0.0.1 时，请求源地址确实是回环，
+ * 但 Host 是攻击者域名 —— 不在白名单内即拒绝。
+ *
+ * @param {string} host Host 头原文
+ * @param {number} [now] 当前时间（可注入，便于测试缓存行为）
+ * @returns {boolean} 是否可信
+ */
 function isTrustedHostHeader(host, now = Date.now()) {
   if (!host) return true; // 非浏览器客户端（curl、Electron 主进程、HTTP/1.0）
-  let h = String(host).trim().toLowerCase();
-  if (h.includes('@')) return false; // user-info 形式直接拒绝
-  if (h.startsWith('[')) { const end = h.indexOf(']'); if (end !== -1) h = h.slice(1, end); }
-  else h = h.replace(/:[0-9]+$/, '');
+  const h = normalizeHostHeader(host);
+  if (h === null) return false;
   if (h === 'localhost' || h === '127.0.0.1' || h === '::1') return true;
-  // 本机网卡地址（缓存 5s，避免每请求枚举）
-  if (!isTrustedHostHeader._ifs || now - isTrustedHostHeader._ifs.at > 5000) {
-    const set = new Set();
-    try {
-      for (const list of Object.values(os.networkInterfaces())) {
-        for (const it of list || []) set.add(String(it.address).toLowerCase());
-      }
-    } catch (_) { /* ignore */ }
-    isTrustedHostHeader._ifs = { at: now, set };
-  }
-  return isTrustedHostHeader._ifs.set.has(h);
+  return localInterfaceSet(now).has(h);
 }
 
 module.exports = { AuthManager, isLoopbackAddress, isTrustedOrigin, isTrustedHostHeader, sha256, resolveListenHost };

@@ -60,23 +60,45 @@ function tmpPathFor(finalFile, stamp = Date.now()) {
 }
 
 /**
+ * 判断目录里某个条目**是否应当被清理**：是临时文件、是常规文件、且已过年龄门。
+ *
+ * 三个条件必须同时成立，任何一项不成立都**不动它**：
+ *   · 名字命中临时文件判据（各族边界见文件头注释）；
+ *   · `statSync` 拿得到且是常规文件 —— 目录与符号链接一律不碰；
+ *   · 年龄超过阈值 —— 新鲜的临时文件可能是**另一个进程正在写**，删了会制造"写了一半的存档"。
+ *
+ * @param {string} dir 目标目录
+ * @param {string} name 条目名
+ * @param {number} maxAgeMs 年龄阈值（毫秒）
+ * @param {number} now 当前时间（可注入）
+ * @returns {boolean} 是否应当删除
+ */
+function shouldRemoveStaleTmp(dir, name, maxAgeMs, now) {
+  if (!isTmpFileName(name)) return false;
+  let stat = null;
+  try { stat = fs.statSync(path.join(dir, name)); } catch (_) { return false; }
+  if (!stat.isFile()) return false; // 目录/符号链接等一律不动
+  return now - stat.mtimeMs >= maxAgeMs;
+}
+
+/**
  * 清理一个目录**顶层**的陈旧临时文件。
+ *
+ * 只扫顶层、不递归；单个文件删不掉只跳过（清理失败绝不影响启动）。
+ *
  * @param {string} dir 目标目录（不递归）
  * @param {{maxAgeMs?: number, now?: number}} opts 年龄门（now 仅为测试可注入）
  * @returns {string[]} 实际删除的文件名
  */
 function cleanupStaleTmp(dir, { maxAgeMs = STALE_TMP_MS, now = Date.now() } = {}) {
   let entries = [];
-  try { entries = fs.readdirSync(dir); } catch (_) { return []; } // 目录不可读/不存在：不影响启动
+  // 目录不可读/不存在：视为"没有可清理的"，不影响启动
+  try { entries = fs.readdirSync(dir); } catch (_) { return []; }
   const removed = [];
   for (const name of entries) {
-    if (!isTmpFileName(name)) continue;
-    const full = path.join(dir, name);
-    let stat = null;
-    try { stat = fs.statSync(full); } catch (_) { continue; }
-    if (!stat.isFile()) continue; // 目录/符号链接等一律不动
-    if (now - stat.mtimeMs < maxAgeMs) continue; // 新鲜：可能是别的进程正在写，留着
-    try { fs.rmSync(full, { force: true }); removed.push(name); } catch (_) { /* 删不掉不影响启动 */ }
+    if (!shouldRemoveStaleTmp(dir, name, maxAgeMs, now)) continue;
+    // 删不掉（被占用、权限）只跳过：清理是尽力而为，不能影响启动
+    try { fs.rmSync(path.join(dir, name), { force: true }); removed.push(name); } catch (_) { /* 删不掉不影响启动 */ }
   }
   return removed;
 }
