@@ -249,6 +249,7 @@ function createCallPlan(cfg, messages, opts) {
     cfg, messages,
     logger: opts.logger, accounting: opts.accounting, requestBudget: opts.requestBudget,
     signal: opts.signal, deadlineAt: opts.deadlineAt, onDelta: opts.onDelta, onStart: opts.onStart,
+    onStatus: opts.onStatus,
     priority: opts.priority != null ? opts.priority : PRIORITY.decision,
   });
   plan.status = makeStatusReporter(plan);
