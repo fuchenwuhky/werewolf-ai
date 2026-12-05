@@ -85,6 +85,20 @@ function isNightDamage(cause) {
   return !!(r && r.night);
 }
 
+/** 判定狼刀是否最终生效；生效返回 'wolf_kill'，否则 null */
+function resolveWolfKill(n, guardActions, rules) {
+  const wolfKill = n.wolfKill || 0;
+  if (wolfKill <= 0) return null;
+  const guarded = isGuardedBy(guardActions, wolfKill);
+  if (n.saved && guarded) {
+    // 同守同救：按板规开关判定
+    if (rules.milkThrough === 'die') return 'wolf_kill';
+    if (rules.milkThrough === 'guardDies') return isSelfGuarded(guardActions, wolfKill) ? 'wolf_kill' : null;
+    return null; // cancel：无人死
+  }
+  return !n.saved && !guarded ? 'wolf_kill' : null;
+}
+
 /**
  * ① 采集夜间伤害。只产出"谁被什么打中"，不做任何存活判定。
  * 守卫/解药/同守同救的判定在这里完成（它们决定狼刀是否进入队列）。
@@ -92,26 +106,9 @@ function isNightDamage(cause) {
 function collectNightDamage(game) {
   const n = game.night || {};
   const queue = [];
-  const wolfKill = n.wolfKill || 0;
-  const guardActions = n.guardActions || [];
-  const poisonTargets = n.poisonTargets || [];
-  if (wolfKill > 0) {
-    const guarded = isGuardedBy(guardActions, wolfKill);
-    if (n.saved && guarded) {
-      // 同守同救：按板规开关判定
-      if (game.rules.milkThrough === 'die') {
-        queue.push({ seat: wolfKill, cause: 'wolf_kill' });
-      } else if (game.rules.milkThrough === 'guardDies') {
-        // 只有"守卫自守被刀又被救"时才死
-        const selfGuard = isSelfGuarded(guardActions, wolfKill);
-        if (selfGuard) queue.push({ seat: wolfKill, cause: 'wolf_kill' });
-      } // cancel：无人死
-    } else if (!n.saved && !guarded) {
-      queue.push({ seat: wolfKill, cause: 'wolf_kill' });
-    }
-    // 被救未守 / 被守未救 → 存活
-  }
-  for (const pt of poisonTargets) queue.push({ seat: pt, cause: 'poison' });
+  const wolfCause = resolveWolfKill(n, n.guardActions || [], game.rules);
+  if (wolfCause) queue.push({ seat: n.wolfKill, cause: wolfCause });
+  for (const pt of n.poisonTargets || []) queue.push({ seat: pt, cause: 'poison' });
   return queue;
 }
 

@@ -64,7 +64,7 @@ const OUT_OF_SCOPE = Object.freeze([
   ['release', '打包产物'],
   ['design', '设计素材'],
   ['content', '内容数据（声明式）'],
-  ['eval', '评测基线数据（声明式）'],
+  ['eval', '评测基线数据与评测脚本：RF-C7 C 延后到 C03，见 DEC-20261205-005'],
   ['artifacts', '验收证据（含夹具源码，不是产品代码）'],
   ['docs', '文档'],
   ['migrations', '运行时数据目录（已 gitignore）'],

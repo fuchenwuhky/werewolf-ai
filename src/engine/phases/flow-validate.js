@@ -36,6 +36,35 @@ function clipSpeech(game, seat, raw) {
   return t.slice(0, SPEECH_MAX_CHARS);
 }
 
+/** 女巫解药部分校验 */
+function validateWitchAntidote(payload, ex, fail) {
+  if (!payload.antidote) return { ok: true, value: false };
+  if (!ex.canAntidote) return fail('解药不可用（已用完或今晚无人被袭击）');
+  return { ok: true, value: true };
+}
+
+/** 女巫毒药部分校验 */
+function validateWitchPoison({ payload, ex, alive, asInt, fail }) {
+  const poison = asInt(payload.poison || 0);
+  if (!Number.isInteger(poison) || poison <= 0) return { ok: true, value: 0 };
+  if (!ex.canPoison) return fail('毒药已用完');
+  if (!alive.includes(poison)) return fail('毒药目标不合法');
+  return { ok: true, value: poison };
+}
+
+/** 女巫用药：每晚最多一瓶，且受板规限制（能否自救等） */
+function validateWitch({ payload, req, seat, alive, asInt, fail }) {
+  const ex = req.extra || {};
+  const antidote = validateWitchAntidote(payload, ex, fail);
+  if (!antidote.ok) return antidote;
+  const poison = validateWitchPoison({ payload, ex, alive, asInt, fail });
+  if (!poison.ok) return poison;
+  const value = { antidote: antidote.value, poison: poison.value };
+  if (value.antidote && value.poison) return fail('每晚最多使用一瓶药');
+  if (value.antidote && ex.killTarget === seat && !ex.selfSaveAllowed) return fail('本局规则不允许女巫自救');
+  return { ok: true, value };
+}
+
 const V = {
   /** 白天发言（含竞选发言与 PK 发言）：可附带自爆意图 */
   speech: ({ payload, req, p, game, asInt, inCand, fail, task, seat }) => {
@@ -137,23 +166,7 @@ const V = {
     return { ok: true, value: { target: t } };
   },
   /** 女巫用药：每晚最多一瓶，且受板规限制（能否自救等） */
-  witch: ({ payload, req, seat, alive, asInt, fail }) => {
-    const ex = req.extra || {};
-    const value = { antidote: false, poison: 0 };
-    if (payload.antidote) {
-      if (!ex.canAntidote) return fail('解药不可用（已用完或今晚无人被袭击）');
-      value.antidote = true;
-    }
-    const poison = asInt(payload.poison || 0);
-    if (Number.isInteger(poison) && poison > 0) {
-      if (!ex.canPoison) return fail('毒药已用完');
-      if (!alive.includes(poison)) return fail('毒药目标不合法');
-      value.poison = poison;
-    }
-    if (value.antidote && value.poison) return fail('每晚最多使用一瓶药');
-    if (value.antidote && ex.killTarget === seat && !ex.selfSaveAllowed) return fail('本局规则不允许女巫自救');
-    return { ok: true, value };
-  },
+  witch: validateWitch,
   // 上警声明：把 payload.run 归一成布尔（缺省 false）
   sheriffRun: ({ payload }) => ({ ok: true, value: { run: !!payload.run } }),
   // 警徽移交：目标座位必须存活且是整数
@@ -208,16 +221,19 @@ const TASK_VALIDATORS = {
   shoot: V.shoot,
 };
 
+/** 归一化调用参数：支持对象入参或历史位置参数 */
+function normalizeValidateArgs(args) {
+  if (args.length === 1 && args[0] && typeof args[0] === 'object' && Object.hasOwn(args[0], 'task')) return args[0];
+  return { task: args[0], payload: args[1], req: args[2], game: args[3], seat: args[4] };
+}
+
 /**
  * 校验某任务的行动载荷
- * @param {string} task - 任务名称
- * @param {object} payload - 原始载荷
- * @param {object} req - 任务请求
- * @param {object} game - 对局实例
- * @param {number} seat - 座位号
+ * 支持两种调用：validatePayload({ task, payload, req, game, seat }) 或历史位置参数。
  * @returns {{ok: boolean, value?: object, error?: string, code?: string}}
  */
-function validatePayload(task, payload, req, game, seat) {
+function validatePayload(...args) {
+  const { task, payload, req, game, seat } = normalizeValidateArgs(args);
   const p = game.player(seat);
   if (!p.isHuman) {
     if (payload?._evidenceError) return { ok: false, error: payload._evidenceError, code: 'AI_OUTPUT_EVIDENCE_INVALID' };

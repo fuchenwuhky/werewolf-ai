@@ -78,7 +78,7 @@ function handleTransportFailure({ game, seat, req, error, attempt }) {
 
 /** 校验一次输出；成功返回 value，失败返回下一轮重试提示 */
 function validateAttempt({ game, seat, req, raw, attempt, wasCheap }) {
-  const v = validatePayload(req.task, raw, req, game, seat);
+  const v = validatePayload({ task: req.task, payload: raw, req, game, seat });
   if (v.ok) return { ok: true, value: v.value };
   const feedback = v.code === 'AI_OUTPUT_EVIDENCE_INVALID' && !/\p{Script=Han}/u.test(v.error) ? v.error : '';
   game.logger.warn('ai', `${seat}号 ${req.task} 输出不合法：${JSON.stringify(raw).slice(0, 200)} — ${v.error}`);

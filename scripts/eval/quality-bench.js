@@ -61,7 +61,7 @@ function evaluatePayload(scenario, payload, meta = {}) {
   const text = isSpeech && typeof payload?.text === 'string' ? payload.text.trim() : '';
 
   // 1. 结构与 flow 动作合法性
-  const flowCheck = validatePayload(contract.task, payload, scenario.req, scenario.game, scenario.player.seat);
+  const flowCheck = validatePayload({ task: contract.task, payload, req: scenario.req, game: scenario.game, seat: scenario.player.seat });
   const flowValid = flowCheck.ok;
 
   // 2. 证据契约校验

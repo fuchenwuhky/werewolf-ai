@@ -254,6 +254,13 @@ for (const role of catalog.roles) {
     aliasesZh: role.aliasesZh || [], evidenceStatus: role.status, sourceIds: role.sourceIds });
 }
 
+/** 校验并汇总单个板子角色项；非法项写入 errors 并返回 null */
+function countBoardRole(id, count, errors) {
+  if (!ROLES[id]) { errors.push(`未知角色：${id}`); return null; }
+  if (!Number.isInteger(count) || count < 0) { errors.push(`${ROLES[id].name} 数量非法`); return null; }
+  return { count, isWolf: ROLES[id].team === 'wolf' };
+}
+
 /** 校验自定义板子：角色合法、总数 >= 4、至少 1 狼、好人 >= 2 */
 function validateBoard(boardRoles) {
   const errors = [];
@@ -261,10 +268,10 @@ function validateBoard(boardRoles) {
   let wolves = 0;
   let goods = 0;
   for (const [id, count] of Object.entries(boardRoles || {})) {
-    if (!ROLES[id]) { errors.push(`未知角色：${id}`); continue; }
-    if (!Number.isInteger(count) || count < 0) { errors.push(`${ROLES[id].name} 数量非法`); continue; }
-    total += count;
-    if (ROLES[id].team === 'wolf') wolves += count; else goods += count;
+    const info = countBoardRole(id, count, errors);
+    if (!info) continue;
+    total += info.count;
+    if (info.isWolf) wolves += info.count; else goods += info.count;
   }
   if (total < 4) errors.push('总人数至少 4 人');
   if (wolves < 1) errors.push('至少需要 1 名狼人');

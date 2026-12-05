@@ -13,17 +13,8 @@ const { makeRng, seedFrom } = require('./rng');
 const { sanitizeInline } = require('../render/text');
 const { normalizeLocale } = require('../../../web/shared/locale-state');
 
-/**
- * 初始化 Game 实例属性与默认状态
- * @param {object} g - Game 实例
- * @param {object} opts - 构造参数
- */
-function initGameInstance(g, opts) {
-  const boardRoles = opts.board;
-  const check = validateBoard(boardRoles);
-  if (!check.ok) throw new Error('板子不合法：' + check.errors.join('；'));
-  if (opts.players.length !== check.total) throw new Error(`玩家数(${opts.players.length})与板子人数(${check.total})不一致`);
-
+/** 初始化身份、规则、随机源与玩家对象 */
+function applyInitialConfig(g, opts, boardRoles) {
   g.id = opts.id;
   const contentLocale = opts.contentLocale === undefined ? 'zh-CN' : normalizeLocale(opts.contentLocale);
   if (!contentLocale) throw new TypeError('Invalid content locale');
@@ -54,7 +45,10 @@ function initGameInstance(g, opts) {
   g.agentFactory = opts.agentFactory || null;
   // 未注入 logger 时给一个空实现，保证调用方无需判空（debug/info/warn/error 四件套）
   g.logger = opts.logger || { debug() {}, info() {}, warn() {}, error() {} };
+}
 
+/** 初始化对局运行状态与统计容器 */
+function applyInitialState(g) {
   g.events = [];
   g.seq = 0;
   g.day = 0;
@@ -97,6 +91,21 @@ function initGameInstance(g, opts) {
     ttftMsTotal: 0, ttftCount: 0, ttftMsMax: 0, streamedCalls: 0,
     latencyMsTotal: 0, latencyMsMax: 0, latencies: [],
   };
+  g.stepPauseMs = 2000;
+}
+
+/**
+ * 初始化 Game 实例属性与默认状态
+ * @param {object} g - Game 实例
+ * @param {object} opts - 构造参数
+ */
+function initGameInstance(g, opts) {
+  const boardRoles = opts.board;
+  const check = validateBoard(boardRoles);
+  if (!check.ok) throw new Error('板子不合法：' + check.errors.join('；'));
+  if (opts.players.length !== check.total) throw new Error(`玩家数(${opts.players.length})与板子人数(${check.total})不一致`);
+  applyInitialConfig(g, opts, boardRoles);
+  applyInitialState(g);
   g.stepPauseMs = opts.stepPauseMs != null ? opts.stepPauseMs : 2000;
 }
 

@@ -23,6 +23,23 @@ function pause(game, error) {
   game.pause({ kind: error.kind || 'storage', code: error.code, message: error.message });
   throw new GamePaused(game.paused);
 }
+/** 语义请求哈希：剔除下划线开头的内部字段（`_allowDead` 例外） */
+function semanticRequestHash(request) {
+  const semantic = {};
+  for (const [key, value] of Object.entries(request)) {
+    if (!key.startsWith('_') || key === '_allowDead') semantic[key] = value;
+  }
+  return digest(semantic);
+}
+
+/** 是否具备记录决策历史的前提（有智能体且 journal 已启用） */
+function canRecordHistory(game, seat) {
+  if (typeof game.agentFor !== 'function') return false;
+  if (!game.agentFactory && !game._agents?.has(seat)) return false;
+  const store = game.agentFor(seat).journal;
+  return !!(store?.enabled && typeof store.accepted === 'function');
+}
+
 /**
  * 开启一次决策历史记录：登记决策点并返回 `replay()` / `accept()` 两个入口。
  *
@@ -35,16 +52,13 @@ function pause(game, error) {
  * @returns {{point: object, replay: Function, accept: Function}|null} 记录句柄或 null
  */
 function begin(game, seat, request) {
-  if (typeof game.agentFor !== 'function') return null;
-  if (!game.agentFactory && !game._agents?.has(seat)) return null;
+  if (!canRecordHistory(game, seat)) return null;
   const agent = game.agentFor(seat), store = agent.journal;
-  if (!store?.enabled || typeof store.accepted !== 'function') return null;
   const cursors = game._decisionCursors ||= new Map(), cursor = `${game.day}/${game.phase}/${seat}/${request.task}`;
-  const ordinal = (cursors.get(cursor) || 0) + 1; cursors.set(cursor, ordinal);
+  const ordinal = (cursors.get(cursor) || 0) + 1;
+  cursors.set(cursor, ordinal);
   const point = { gameId: game.id, day: game.day, phase: game.phase, seat, task: request.task, ordinal, contentLocale: game.contentLocale || 'zh-CN' };
-  // 语义请求：剔除下划线开头的内部字段（`_allowDead` 例外），保证哈希只取决于语义内容
-  const semanticRequest = Object.fromEntries(Object.entries(request).filter(([key]) => !key.startsWith('_') || key === '_allowDead'));
-  const requestHash = digest(semanticRequest), compatibility = contractOf(game, '', null, requestHash), startSeq = game.seq;
+  const requestHash = semanticRequestHash(request), compatibility = contractOf(game, '', null, requestHash), startSeq = game.seq;
   agent._historyUsages = [];
   return {
     point,

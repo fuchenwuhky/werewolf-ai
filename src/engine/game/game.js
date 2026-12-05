@@ -500,7 +500,7 @@ class Game {
     const { validatePayload } = require('../phases/flow');
     const seat = this.pending.seat;
     const ctx = request._ctx || request;
-    const v = validatePayload(request.task, payload, ctx, this, seat);
+    const v = validatePayload({ task: request.task, payload, req: ctx, game: this, seat });
     if (!v.ok) return { ok: false, error: v.error };
     this.pending = null;
     resolve(v.value);
