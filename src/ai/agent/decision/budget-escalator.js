@@ -26,6 +26,27 @@ const EFFORT_TOKEN_BASELINES = {
 const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'max'];
 
 /**
+ * 是否赛点生死轮：第 2 天起存活 ≤5，或存活 ≤4
+ * @param {number} day 当前天数
+ * @param {number} aliveCount 存活人数
+ * @returns {boolean}
+ */
+function isCriticalMoment(day, aliveCount) {
+  return (day >= 2 && aliveCount <= 5) || aliveCount <= 4;
+}
+
+/**
+ * 是否关键决议轮：PK、首日警长竞选，或存活 ≤7
+ * @param {number} day 当前天数
+ * @param {string} phase 当前阶段
+ * @param {number} aliveCount 存活人数
+ * @returns {boolean}
+ */
+function isTenseMoment(day, phase, aliveCount) {
+  return phase === 'pk' || (day === 1 && phase === 'sheriff') || aliveCount <= 7;
+}
+
+/**
  * 评估对局局势紧迫等级
  *
  * @param {object} snapshot - 局面快照
@@ -37,18 +58,14 @@ const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'max'];
  */
 function assessTensionLevel(snapshot) {
   const { day = 1, phase = 'day', aliveCount = 12 } = snapshot || {};
-
-  // 1. 赛点生死轮判定：进入第 2 天且存活人数 <= 5，或存活人数 <= 4
-  if ((day >= 2 && aliveCount <= 5) || aliveCount <= 4) {
-    return 'critical';
-  }
-
-  // 2. 关键决议轮判定：PK 轮、首日警长关键竞选、或存活 <= 7 人
-  if (phase === 'pk' || (day === 1 && phase === 'sheriff') || aliveCount <= 7) {
-    return 'tense';
-  }
-
+  if (isCriticalMoment(day, aliveCount)) return 'critical';
+  if (isTenseMoment(day, phase, aliveCount)) return 'tense';
   return 'normal';
+}
+
+/** 分数降序比较 */
+function descending(a, b) {
+  return b - a;
 }
 
 /**
@@ -73,7 +90,7 @@ function assessSuspicionControversy(suspicionMap, candidates) {
   }
 
   if (scores.length < 2) return false;
-  scores.sort((a, b) => b - a);
+  scores.sort(descending);
 
   // 两个最高嫌疑者的分差在 0.15 以内表明势均力敌、判定困难
   return (scores[0] - scores[1]) <= 0.15;
@@ -99,6 +116,21 @@ function calculateRecommendedEffort(currentEffort, tension, isControversial) {
 
   const targetIdx = Math.min(EFFORT_ORDER.length - 1, curIdx + stepUp);
   return EFFORT_ORDER[targetIdx];
+}
+
+/**
+ * 生成预算升级原因
+ * @param {boolean} escalate 是否升级
+ * @param {string} tension 紧迫等级
+ * @param {boolean} isControversial 是否存在争议
+ * @returns {string}
+ */
+function escalationReason(escalate, tension, isControversial) {
+  if (!escalate) return 'baseline_retained';
+  if (tension === 'critical') return 'match_point_critical_escalation';
+  if (isControversial) return 'controversial_dilemma_escalation';
+  if (tension === 'tense') return 'tense_phase_escalation';
+  return 'baseline_retained';
 }
 
 /**
@@ -135,13 +167,7 @@ function recommendBudgetEscalation(params) {
 
   const curTokens = EFFORT_TOKEN_BASELINES[currentEffort] || 520;
   const recTokens = EFFORT_TOKEN_BASELINES[recommendedEffort] || curTokens;
-
-  let reason = 'baseline_retained';
-  if (escalate) {
-    if (tension === 'critical') reason = 'match_point_critical_escalation';
-    else if (isControversial) reason = 'controversial_dilemma_escalation';
-    else if (tension === 'tense') reason = 'tense_phase_escalation';
-  }
+  const reason = escalationReason(escalate, tension, isControversial);
 
   return {
     escalate,

@@ -31,6 +31,31 @@ function validateCandidateLegal(target, candidates, allowNone = false) {
 }
 
 /**
+ * 读取怀疑度分值；Map 或普通对象都支持，非法值按 0。
+ * @param {Map<number, number>|object} suspicions 怀疑度表
+ * @param {number} seat 座位号
+ * @returns {number}
+ */
+function suspicionScore(suspicions, seat) {
+  if (!suspicions) return 0;
+  const val = typeof suspicions.get === 'function' ? suspicions.get(seat) : suspicions[seat];
+  return typeof val === 'number' && Number.isFinite(val) ? val : 0;
+}
+
+/**
+ * 偏好加减分：优先目标 +50，回避目标 -50。
+ * @param {number} seat 座位号
+ * @param {object} preferences 偏好配置
+ * @returns {number}
+ */
+function preferenceBonus(seat, preferences) {
+  let score = 0;
+  if (Array.isArray(preferences.preferredTargets) && preferences.preferredTargets.includes(seat)) score += 50;
+  if (Array.isArray(preferences.avoidedTargets) && preferences.avoidedTargets.includes(seat)) score -= 50;
+  return score;
+}
+
+/**
  * 根据策略偏好为候选座位计算倾向性得分
  *
  * @param {number} seat - 候选人座位号
@@ -41,25 +66,32 @@ function validateCandidateLegal(target, candidates, allowNone = false) {
  * @returns {number} 综合偏好分
  */
 function scoreCandidateByPreferences(seat, preferences = {}) {
-  let score = 0;
-  const preferred = preferences.preferredTargets || [];
-  const avoided = preferences.avoidedTargets || [];
-  const suspicions = preferences.suspicionMap || {};
+  return preferenceBonus(seat, preferences) + suspicionScore(preferences.suspicionMap, seat) * 10;
+}
 
-  if (Array.isArray(preferred) && preferred.includes(seat)) {
-    score += 50;
+/**
+ * 只保留安全的正整数候选座位
+ * @param {Array<any>} candidates 原始候选
+ * @returns {Array<number>}
+ */
+function validSeats(candidates) {
+  const list = [];
+  if (!Array.isArray(candidates)) return list;
+  for (const c of candidates) {
+    if (Number.isSafeInteger(c) && c > 0) list.push(c);
   }
-  if (Array.isArray(avoided) && avoided.includes(seat)) {
-    score -= 50;
-  }
+  return list;
+}
 
-  // 怀疑度加权
-  const suspVal = typeof suspicions.get === 'function' ? suspicions.get(seat) : suspicions[seat];
-  if (typeof suspVal === 'number' && Number.isFinite(suspVal)) {
-    score += suspVal * 10;
-  }
-
-  return score;
+/**
+ * 比较两个已打分候选：分高在前，同分座位号小在前
+ * @param {{seat:number, score:number}} a 左
+ * @param {{seat:number, score:number}} b 右
+ * @returns {number}
+ */
+function compareScored(a, b) {
+  if (a.score !== b.score) return b.score - a.score;
+  return a.seat - b.seat;
 }
 
 /**
@@ -70,15 +102,55 @@ function scoreCandidateByPreferences(seat, preferences = {}) {
  * @returns {Array<number>} 排序后的候选座位列表
  */
 function filterAndRankCandidates(candidates, preferences = {}) {
-  if (!Array.isArray(candidates) || candidates.length === 0) return [];
-  const list = candidates.slice().filter((c) => Number.isSafeInteger(c) && c > 0);
-  list.sort((a, b) => {
-    const scoreA = scoreCandidateByPreferences(a, preferences);
-    const scoreB = scoreCandidateByPreferences(b, preferences);
-    if (scoreB !== scoreA) return scoreB - scoreA;
-    return a - b; // 同分按座位号升序确定性排序
-  });
-  return list;
+  const list = validSeats(candidates);
+  if (!list.length) return [];
+  const scored = [];
+  for (const seat of list) scored.push({ seat, score: scoreCandidateByPreferences(seat, preferences) });
+  scored.sort(compareScored);
+  const ranked = [];
+  for (const item of scored) ranked.push(item.seat);
+  return ranked;
+}
+
+/**
+ * 提议合法则返回采纳结果，否则返回 null
+ * @param {number|null} proposedTarget 原始提议
+ * @param {Array<number>} candidates 合法候选
+ * @param {boolean} allowNone 是否允许放弃
+ * @returns {object|null}
+ */
+function acceptedProposal(proposedTarget, candidates, allowNone) {
+  if (proposedTarget === null || proposedTarget === undefined) return null;
+  if (!validateCandidateLegal(proposedTarget, candidates, allowNone)) return null;
+  return { target: Number(proposedTarget), isLegal: true, fallbackUsed: false, reason: 'proposed_accepted' };
+}
+
+/**
+ * 生成保底选择结果
+ * @param {Array<number>} ranked 排序后的候选
+ * @param {boolean} allowNone 是否允许放弃
+ * @param {number|null} proposedTarget 原始提议
+ * @param {string} task 动作任务
+ * @returns {object}
+ */
+function fallbackSelection(ranked, allowNone, proposedTarget, task) {
+  if (ranked.length > 0) {
+    return {
+      target: ranked[0],
+      isLegal: true,
+      fallbackUsed: true,
+      reason: proposedTarget != null ? 'illegal_proposed_fallback' : 'deterministic_preference_selected',
+    };
+  }
+  if (allowNone) {
+    return { target: 0, isLegal: true, fallbackUsed: true, reason: 'allow_none_fallback' };
+  }
+  return {
+    target: 0,
+    isLegal: false,
+    fallbackUsed: true,
+    reason: `no_legal_candidates_available_for_${task || 'unknown'}`,
+  };
 }
 
 /**
@@ -102,51 +174,10 @@ function selectLegalCandidate(params) {
     preferences = {},
   } = params || {};
 
-  const cleanCandidates = Array.isArray(candidates)
-    ? candidates.filter((c) => Number.isSafeInteger(c) && c > 0)
-    : [];
-
-  // 1. 若原始提议合法，直接采纳
-  if (proposedTarget !== null && proposedTarget !== undefined) {
-    if (validateCandidateLegal(proposedTarget, cleanCandidates, allowNone)) {
-      return {
-        target: Number(proposedTarget),
-        isLegal: true,
-        fallbackUsed: false,
-        reason: 'proposed_accepted',
-      };
-    }
-  }
-
-  // 2. 原始提议缺失或不合法，进行保底推导
-  const ranked = filterAndRankCandidates(cleanCandidates, preferences);
-  if (ranked.length > 0) {
-    const fallbackTarget = ranked[0];
-    return {
-      target: fallbackTarget,
-      isLegal: true,
-      fallbackUsed: true,
-      reason: proposedTarget != null ? 'illegal_proposed_fallback' : 'deterministic_preference_selected',
-    };
-  }
-
-  // 3. 候选集为空但允许放弃操作
-  if (allowNone) {
-    return {
-      target: 0,
-      isLegal: true,
-      fallbackUsed: true,
-      reason: 'allow_none_fallback',
-    };
-  }
-
-  // 4. 彻底无合法目标，记录非法警告
-  return {
-    target: 0,
-    isLegal: false,
-    fallbackUsed: true,
-    reason: `no_legal_candidates_available_for_${task || 'unknown'}`,
-  };
+  const cleanCandidates = validSeats(candidates);
+  const accepted = acceptedProposal(proposedTarget, cleanCandidates, allowNone);
+  if (accepted) return accepted;
+  return fallbackSelection(filterAndRankCandidates(cleanCandidates, preferences), allowNone, proposedTarget, task);
 }
 
 module.exports = {
