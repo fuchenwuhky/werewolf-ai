@@ -4,7 +4,13 @@
 
 账号采用**本机多玩家档案**，不是云账号：无需密码，不做云同步。支持玩家自定义头像、私人笔记、对局归属、战绩与档案导入导出。
 
-当前版本：`1.5.2`，Android versionCode：`9`。本次为同版本的 2026-10-01 更新构建，不代表此前同名安装包内容相同。交付状态、验证范围和制品摘要见 [本次交付记录](docs/current-delivery-2026-10-01.md)；文档入口见 [文档索引](docs/README.md)。
+当前版本源：`1.5.4`，Android versionCode：`11`。2026-10-08 计划前快照：HEAD 为 `1f9e880`，当时有未提交的拆分和 UI 修改、ESLint 阻断及安装包差异。详情见[状态快照](docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)和[问题上报](docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)；后续进度按 [C01 历史记录](docs/work-items/2026/C01-web-debt/README.md) 及新证据核对，不沿用旧 HEAD 或据此宣称整体通过。
+
+协作入口（2026-12-05 按 GOV-0001 v3.1 重新初始化）：[协作约定](docs/collaboration/GOV-0001-协作约定-v3.1.md)、[当前一件](docs/collaboration/NOW-0001-当前一件.md)、[文档总台账](docs/IDX-0001-文档总台账-v1.0.md)、[初始化记录](docs/initialization/INI-0001-项目初始化记录-v1.0.md)。旧 GOV v1.2、旧文档索引与旧 C01 计划转为历史，不构成当前批准或验收。
+
+当前状态：旧 C01 网页技术债周期未按新约定重新立项；其计划、交付与分支保留原样，是否继续由用户决定（见 [NOW-0001](docs/collaboration/NOW-0001-当前一件.md)）。网页优先、暂停打包的旧周期限制在用户明确解除前继续有效；下文构建命令仅保留使用说明，不代表当前获得打包许可。
+
+## 历史交接记录 2026-10-05
 
 施工交接（2026-10-05）：请从[未完成事项与未来升级施工计划书](docs/remaining-work-and-upgrade-plan-2026-10-05.md)接续，原协作方转为验收。本次源码恢复点收录 B0 至 B1bk 成果、B1bl 手机弹窗修改及接续文档，尚未重新发布安装包。最近最终日志记录全量 2268 项和严格完整 UI 720 条通过；B1bl 最后样式的专门视觉收尾仍待复验，手机发言刷新后丢草稿已列为确定缺陷。先核对恢复点、收口弹窗和草稿，再推进完整英文、玩家旅程、恢复与 AI 质量；声音和官方玩法按后续批次交付。既有[英文系统提示](docs/b1bk-english-system-delivery-2026-10-04.md)、[记忆取消与安全接受](docs/b1bj-reflection-acceptance-delivery-2026-10-04.md)、[点评英文副本](docs/b1bh-review-english-copies-delivery-2026-10-04.md)和[手机来客配置](docs/b1bg-mobile-ai-roster-delivery-2026-10-04.md)继续保留，避免重复建设。
 
@@ -123,7 +129,7 @@ src/engine/               角色、规则、流程、事件和可见性
 src/ai/                   模型客户端、调度、上下文、记忆与提示词
 src/profiles/             本机档案、头像、迁移、导入导出
 src/annotations/          私人笔记与并发控制
-src/request-scope.js      请求绝对截止时间与取消生命周期
+src/platform/request/scope.js      请求绝对截止时间与取消生命周期
 src/api.js                REST 接口与对局生命周期
 web/                      电脑前端及图鉴、AI 名册
 web/m/                    手机前端
