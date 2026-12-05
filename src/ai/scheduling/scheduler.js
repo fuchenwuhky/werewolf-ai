@@ -325,7 +325,7 @@ class LlmScheduler {
   _settle(task, slot, startedAt, ...rest) {
     // 位置契约解构：与旧签名第 4、5 个形参一一对应
     const [ok, err] = rest;
-    recordTaskSettlement(this.stats, this._history, task, slot, startedAt, ok, HISTORY_SIZE);
+    recordTaskSettlement({ stats: this.stats, history: this._history, task, slot, startedAt, ok, historySize: HISTORY_SIZE });
     const k = this._keys[slot];
     if (k) {
       k.inFlight = Math.max(0, k.inFlight - 1);

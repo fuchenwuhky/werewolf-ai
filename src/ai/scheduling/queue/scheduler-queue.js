@@ -55,15 +55,9 @@ function takeNextTask(queue, now, maxAging = MAX_AGING, agingStepMs = AGING_STEP
 
 /**
  * 记录任务执行完成时的统计与历史记录
- * @param {object} stats - 统计汇总对象
- * @param {Array<object>} history - 最近运行历史队列
- * @param {object} task - 执行的任务
- * @param {number} slot - 占用的槽位
- * @param {number} startedAt - 任务启动时间戳
- * @param {boolean} ok - 是否执行成功
- * @param {number} historySize - 最大保留历史条数
+ * @param {object} input - { stats, history, task, slot, startedAt, ok, historySize }
  */
-function recordTaskSettlement(stats, history, task, slot, startedAt, ok, historySize = HISTORY_SIZE) {
+function recordTaskSettlement({ stats, history, task, slot, startedAt, ok, historySize = HISTORY_SIZE }) {
   const runMs = Date.now() - startedAt;
   stats.runMsTotal += runMs;
   if (!ok) stats.failed++;
@@ -78,6 +72,23 @@ function recordTaskSettlement(stats, history, task, slot, startedAt, ok, history
   if (history.length > historySize) {
     history.splice(0, history.length - historySize);
   }
+}
+
+/** 生成 Key 槽位快照 */
+function slotsSnapshot(keys) {
+  const slots = [];
+  for (const k of keys) {
+    slots.push({
+      slot: k.index,
+      limit: k.limit,
+      inFlight: k.inFlight,
+      busy: k.inFlight > 0,
+      disabled: k.disabledUntil > Date.now(),
+      lastError: k.lastError,
+      rateLimited: k.rateLimited,
+    });
+  }
+  return slots;
 }
 
 /**
@@ -105,15 +116,7 @@ function formatSchedulerSnapshot(s) {
     bySlot: { ...s.stats.bySlot },
     rateLimited: s.stats.rateLimited,
     ramps: s.stats.ramps,
-    slots: s._keys.map((k) => ({
-      slot: k.index,
-      limit: k.limit,
-      inFlight: k.inFlight,
-      busy: k.inFlight > 0,
-      disabled: k.disabledUntil > Date.now(),
-      lastError: k.lastError,
-      rateLimited: k.rateLimited,
-    })),
+    slots: slotsSnapshot(s._keys),
   };
 }
 

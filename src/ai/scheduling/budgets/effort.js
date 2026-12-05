@@ -87,13 +87,65 @@ function collectFeatures(game, player, request, lastSeq) {
     if (e.seq > lastSeq && !CHATTER_TYPES.has(e.type)) decisive++;
     if (e.type === 'speech' && e.day === day && e.actor !== seat) speechIndex++;
   }
+  let alive = 0;
+  for (const p of game.players) {
+    if (p.alive) alive++;
+  }
   return {
     task: request.task,
     decisive, // 距我上次决策新增的"决定性事件"数（死亡/投票/翻牌/警徽…）
     day,
-    alive: game.players.filter((p) => p.alive).length,
+    alive,
     speechIndex,
   };
+}
+
+/**
+ * 结构化任务打分：新增决定性事件、关键裁决、终局人数
+ * @param {string} task 任务
+ * @param {object} f 特征
+ * @param {Array<string>} reasons 原因收集
+ * @returns {number}
+ */
+function structuredScore(task, f, reasons) {
+  let score = 0;
+  if (f.decisive >= 4) { score += 1; reasons.push(`新增 ${f.decisive} 条决定性事件`); }
+  if (PIVOTAL_TASKS.has(task)) { score += 1; reasons.push('关键裁决'); }
+  if (f.alive > 0 && f.alive <= 5) { score += 1; reasons.push(`终局仅剩 ${f.alive} 人`); }
+  return score;
+}
+
+/**
+ * 发言任务打分：信息链长度、终局人数、关键节点
+ * @param {string} task 任务
+ * @param {object} f 特征
+ * @param {Array<string>} reasons 原因收集
+ * @returns {number}
+ */
+function speechScore(task, f, reasons) {
+  let score = 2;
+  if (f.decisive >= 12) { score += 2; reasons.push(`新增 ${f.decisive} 条决定性事件（局势剧变）`); }
+  else if (f.decisive >= 5) { score += 1; reasons.push(`新增 ${f.decisive} 条决定性事件`); }
+  if (f.alive > 0 && f.alive <= 6) { score += 2; reasons.push(`终局仅剩 ${f.alive} 人（每句话都定胜负）`); }
+  if (f.day >= 5) { score += 1; reasons.push(`第 ${f.day} 天（后期信息链长）`); }
+  if (PIVOTAL_TASKS.has(task)) { score += 2; reasons.push('关键节点'); }
+  return score;
+}
+
+/**
+ * 应用任务档位上限
+ * @param {string} task 任务
+ * @param {string} tier 原档位
+ * @param {Array<string>} reasons 原因收集
+ * @returns {string}
+ */
+function applyCeiling(task, tier, reasons) {
+  const ceil = TIER_CEILING[task];
+  if (ceil && TIER_ORDER.indexOf(tier) > TIER_ORDER.indexOf(ceil)) {
+    reasons.push(`任务档位封顶于 ${ceil}`);
+    return ceil;
+  }
+  return tier;
 }
 
 /**
@@ -108,31 +160,11 @@ function planTier(task, f = {}) {
     // 未知任务（含跨天反思等）保守取高：宁可多花思考，也不要因为不认识而削弱
     return { tier: 'high', score: 3, reasons: ['未知任务→保守取高'] };
   }
-  const decisive = f.decisive | 0;
-  const alive = f.alive | 0;
-  const day = f.day | 0;
+  const features = { decisive: f.decisive | 0, alive: f.alive | 0, day: f.day | 0 };
   const reasons = [];
-  let score = structured ? 0 : 2; // 发言类基础分：组织语言本身需要一定预算
-
-  if (structured) {
-    if (decisive >= 4) { score += 1; reasons.push(`新增 ${decisive} 条决定性事件`); }
-    if (PIVOTAL_TASKS.has(task)) { score += 1; reasons.push('关键裁决'); }
-    if (alive > 0 && alive <= 5) { score += 1; reasons.push(`终局仅剩 ${alive} 人`); }
-  } else {
-    if (decisive >= 12) { score += 2; reasons.push(`新增 ${decisive} 条决定性事件（局势剧变）`); }
-    else if (decisive >= 5) { score += 1; reasons.push(`新增 ${decisive} 条决定性事件`); }
-    if (alive > 0 && alive <= 6) { score += 2; reasons.push(`终局仅剩 ${alive} 人（每句话都定胜负）`); }
-    if (day >= 5) { score += 1; reasons.push(`第 ${day} 天（后期信息链长）`); }
-    if (PIVOTAL_TASKS.has(task)) { score += 2; reasons.push('关键节点'); }
-  }
-
+  const score = structured ? structuredScore(task, features, reasons) : speechScore(task, features, reasons);
   const table = structured ? STRUCTURED_TIER : SPEECH_TIER;
-  let tier = table[Math.max(0, Math.min(table.length - 1, score))];
-  const ceil = TIER_CEILING[task];
-  if (ceil && TIER_ORDER.indexOf(tier) > TIER_ORDER.indexOf(ceil)) {
-    tier = ceil;
-    reasons.push(`任务档位封顶于 ${ceil}`);
-  }
+  const tier = applyCeiling(task, table[Math.max(0, Math.min(table.length - 1, score))], reasons);
   if (!reasons.length) reasons.push('常规决策（无新增决定性事件/非关键节点）');
   return { tier, score, reasons };
 }

@@ -56,13 +56,16 @@ function createKeySlot(index, limit, maxPerKey) {
  * @returns {Array<object>} 调整后的 Key 列表
  */
 function resizeKeyPool(oldKeys, n, perKeyLimit, maxPerKey) {
-  return Array.from({ length: n }, (_, i) => {
+  const keys = [];
+  for (let i = 0; i < n; i++) {
     if (oldKeys[i]) {
       oldKeys[i].max = maxPerKey;
-      return oldKeys[i];
+      keys.push(oldKeys[i]);
+    } else {
+      keys.push(createKeySlot(i, perKeyLimit, maxPerKey));
     }
-    return createKeySlot(i, perKeyLimit, maxPerKey);
-  });
+  }
+  return keys;
 }
 
 /**
@@ -104,6 +107,20 @@ function applyRateLimited(k, globalStats, logger = null) {
 }
 
 /**
+ * 是否满足加档条件：有排队、连续成功够久、冷却已过且未撞坏档
+ * @param {object} k - Key 状态
+ * @param {number} now - 当前时间戳
+ * @returns {boolean}
+ */
+function canRamp(k, now) {
+  if (!k.hadBacklog) return false;
+  if (k.okStreak < RAMP_AFTER_OK) return false;
+  if (now < k.rampBlockedUntil || now - k.lastRampAt < RAMP_MIN_GAP_MS) return false;
+  if (k.limit + 1 === k.badLimit && now < k.badUntil) return false;
+  return true;
+}
+
+/**
  * 处理任务成功时的加性增长判定
  * @param {object} k - Key 状态对象
  * @param {object} globalStats - 全局统计对象
@@ -117,10 +134,7 @@ function applySuccess(k, globalStats, adaptive, logger = null) {
   k.okStreak++;
   if (!adaptive || k.limit >= k.max) return false;
   const now = Date.now();
-  if (!k.hadBacklog) return false;
-  if (k.okStreak < RAMP_AFTER_OK) return false;
-  if (now < k.rampBlockedUntil || now - k.lastRampAt < RAMP_MIN_GAP_MS) return false;
-  if (k.limit + 1 === k.badLimit && now < k.badUntil) return false;
+  if (!canRamp(k, now)) return false;
   k.limit++;
   k.ramps++;
   if (globalStats) globalStats.ramps++;
@@ -160,6 +174,36 @@ function findFreeSlot(keys, now) {
   return anyFree;
 }
 
+/** 应用每把 Key 的初始并发上限；非法或空值忽略 */
+function applyPerKeyLimit(s, perKey) {
+  if (perKey == null || !(Number(perKey) > 0)) return;
+  const want = Math.max(1, Math.floor(Number(perKey)) || 1);
+  for (const k of s._keys) k.limit = Math.max(k.limit, Math.min(want, k.max));
+}
+
+/** 池容量变化时写一条日志；无变化或无 logger 时不动 */
+function logPoolChange(s, before) {
+  if (s.channels === before || !s.logger) return;
+  s.logger.info('llm', `LLM 调度器：${s._keys.length} 把 Key，当前并发容量 ${before} → ${s.channels}（每把上限 ${s.maxPerKey}${s.adaptive ? '，自适应开' : '，自适应关'}）`);
+}
+
+/** 解析目标 Key 数量；未指定时沿用当前数量 */
+function resolveKeyCount(s, keys) {
+  return keys != null ? Math.max(1, Math.floor(Number(keys)) || 1) : s._keys.length;
+}
+
+/** 应用每把 Key 的全局并发上限，并同步到现有 Key */
+function applyMaxPerKey(s, maxPerKey) {
+  if (maxPerKey != null) s.maxPerKey = Math.max(1, Math.floor(Number(maxPerKey)) || DEFAULT_MAX_PER_KEY);
+  s.maxPerKey = Math.max(1, s.maxPerKey);
+  for (const k of s._keys) k.max = s.maxPerKey;
+}
+
+/** 应用自适应开关；null 表示不改 */
+function applyAdaptive(s, adaptive) {
+  if (adaptive != null) s.adaptive = adaptive !== false;
+}
+
 /**
  * 调整调度器 Key 池配置与并发上限
  * @param {object} s - 调度器实例
@@ -168,19 +212,12 @@ function findFreeSlot(keys, now) {
  */
 function updateSchedulerPool(s, { keys = null, perKey = null, maxPerKey = null, adaptive = null } = {}) {
   const before = s.channels;
-  const n = keys != null ? Math.max(1, Math.floor(Number(keys)) || 1) : s._keys.length;
-  if (maxPerKey != null) s.maxPerKey = Math.max(1, Math.floor(Number(maxPerKey)) || DEFAULT_MAX_PER_KEY);
-  s.maxPerKey = Math.max(1, s.maxPerKey);
-  for (const k of s._keys) k.max = s.maxPerKey;
-  if (adaptive != null) s.adaptive = adaptive !== false;
+  const n = resolveKeyCount(s, keys);
+  applyMaxPerKey(s, maxPerKey);
+  applyAdaptive(s, adaptive);
   s._resize(n, 1);
-  if (perKey != null && Number(perKey) > 0) {
-    const want = Math.max(1, Math.floor(Number(perKey)) || 1);
-    for (const k of s._keys) k.limit = Math.max(k.limit, Math.min(want, k.max));
-  }
-  if (s.channels !== before && s.logger) {
-    s.logger.info('llm', `LLM 调度器：${s._keys.length} 把 Key，当前并发容量 ${before} → ${s.channels}（每把上限 ${s.maxPerKey}${s.adaptive ? '，自适应开' : '，自适应关'}）`);
-  }
+  applyPerKeyLimit(s, perKey);
+  logPoolChange(s, before);
   s._pump();
   return s._keys.length;
 }
