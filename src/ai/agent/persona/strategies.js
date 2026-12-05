@@ -95,11 +95,16 @@ const STRATEGY_TEMPLATES = {
   ],
 };
 
+/** 把一条策略模板格式化成提示词行 */
+function formatStrategy(t) {
+  return `【${t.name}】${t.text}`;
+}
+
 /** 某角色的全部模版格式化成一个提示词段落 */
 function strategyBlockFor(roleId) {
   const list = STRATEGY_TEMPLATES[roleId];
   if (!list || !list.length) return '';
-  return list.map((t) => `【${t.name}】${t.text}`).join('\n');
+  return list.map(formatStrategy).join('\n');
 }
 
 /**
@@ -177,7 +182,9 @@ const BADGE_STRATEGIES = {
   },
 };
 
+/** 某角色持徽期间的打法；没有配置时返回空串 */
 function badgeHoldFor(roleId) { return (BADGE_STRATEGIES[roleId] || {}).hold || ''; }
+/** 某角色死亡时的警徽流转打法；没有配置时返回空串 */
 function badgePassFor(roleId) { return (BADGE_STRATEGIES[roleId] || {}).pass || ''; }
 
 module.exports = { STRATEGY_TEMPLATES, strategyBlockFor, BADGE_STRATEGIES, badgeHoldFor, badgePassFor };

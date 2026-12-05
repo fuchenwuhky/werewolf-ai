@@ -127,25 +127,66 @@ function resolvePersona(input) {
 }
 
 /**
+ * 为单个玩家挑选显式或名册人设；人类玩家返回 null。
+ * @param {object} p 玩家
+ * @returns {object|null}
+ */
+function pickPersona(p) {
+  if (p.isHuman) return null;
+  const profile = profileForName(p.name);
+  return resolvePersona(p.personality) || (profile ? resolvePersona(profile.persona) : null);
+}
+
+/**
+ * 收集已选人设的名字，避免随机撞车。
+ * @param {Array<object|null>} selected 已选人设
+ * @returns {Set<string>}
+ */
+function reservedNames(selected) {
+  const reserved = new Set();
+  for (const p of selected) {
+    if (p) reserved.add(p.name);
+  }
+  return reserved;
+}
+
+/**
+ * 过滤出未被保留的人设；全部被占用时回退全量。
+ * @param {Set<string>} reserved 已保留名字
+ * @returns {Array<object>}
+ */
+function availablePersonas(reserved) {
+  const available = [];
+  for (const p of PERSONALITIES) {
+    if (!reserved.has(p.name)) available.push(p);
+  }
+  return available.length ? available : PERSONALITIES;
+}
+
+/**
+ * Fisher-Yates 原地打乱池子并返回。
+ * @param {Array<object>} pool 池子
+ * @param {Function} rand 随机源
+ * @returns {Array<object>}
+ */
+function shufflePool(pool, rand) {
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool;
+}
+
+/**
  * 给玩家数组分配性格（只处理 AI，人类玩家留空）。
  * 规则：已有 personality 优先；名册昵称匹配默认性格；其余从未分配的池里随机取，池空再循环。
  * 产出三个字段：personality（注入提示词的完整描述）、personaName / personaTag（前端展示用）。
  */
 function applyPersonalities(players, rand = Math.random) {
   // 显式自定义优先；具名 AI 使用名册性格；其余随机。先预留指定的人设，避免随机撞车。
-  const selected = players.map((p) => {
-    if (p.isHuman) return null;
-    const profile = profileForName(p.name);
-    return resolvePersona(p.personality) || (profile ? resolvePersona(profile.persona) : null);
-  });
-  const reserved = new Set(selected.filter(Boolean).map((p) => p.name));
-  const available = PERSONALITIES.filter((p) => !reserved.has(p.name));
-  const pool = (available.length ? available : PERSONALITIES).slice();
-  // Fisher-Yates 打乱
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
+  const selected = players.map(pickPersona);
+  const reserved = reservedNames(selected);
+  const pool = shufflePool(availablePersonas(reserved).slice(), rand);
   let pi = 0;
   for (const [index, p] of players.entries()) {
     if (p.isHuman) { p.personality = ''; p.personaName = ''; p.personaTag = ''; continue; }

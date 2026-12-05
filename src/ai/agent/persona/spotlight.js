@@ -26,8 +26,20 @@ const { sanitizeInline } = require('../../../engine/render/text');
 const NONCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const NONCE_LEN = 6;
 
-const OPEN = (n, locale) => String(locale || '').startsWith('en') ? `[SPEECH:${n}]` : `【玩家发言·${n}】`;
-const CLOSE = (n, locale) => String(locale || '').startsWith('en') ? `[/SPEECH:${n}]` : `【发言结束·${n}】`;
+/** 发言开始标记：英文 [SPEECH:n]，中文【玩家发言·n】 */
+function OPEN(n, locale) { return String(locale || '').startsWith('en') ? `[SPEECH:${n}]` : `【玩家发言·${n}】`; }
+/** 发言结束标记：英文 [/SPEECH:n]，中文【发言结束·n】 */
+function CLOSE(n, locale) { return String(locale || '').startsWith('en') ? `[/SPEECH:${n}]` : `【发言结束·${n}】`; }
+
+/** 英文结构行打码，只保留前 12 个字符提示 */
+function maskStructuralLineEn(m) {
+  return `(Structural line masked: ${m.trim().slice(0, 12)}...)`;
+}
+
+/** 中文结构行打码，只保留前 12 个字符提示 */
+function maskStructuralLineZh(m) {
+  return `（已屏蔽结构行：${m.trim().slice(0, 12)}…）`;
+}
 
 /** 本局校验码：由 id + seed 派生，确定且不消耗随机源，恢复对局后不变 */
 function nonceFor(game) {
@@ -51,13 +63,13 @@ function escapeInside(text, nonce, locale) {
   if (String(locale || '').startsWith('en')) {
     s = s.replace(/\[\/?(?:SPEECH|DATA)[^\]]*\]/gi, '[TAG_ESCAPED]');
     s = s.replace(/\[\s*(?:Game Snapshot|Snapshot|System Instruction|System Notice|Task Instruction|Hard Facts|Identity)[^\]]*\]/gi, '[$1]');
-    s = s.replace(/^\s*[◆─]{2,}.*$/gm, (m) => `(Structural line masked: ${m.trim().slice(0, 12)}...)`);
+    s = s.replace(/^\s*[◆─]{2,}.*$/gm, maskStructuralLineEn);
   } else {
     // 标记字样本身
     s = s.replace(/【\s*(玩家发言|发言结束)[^】]*】/g, '［标记已转义］');
     // 结构行标记：玩家不该有能力伪造"快照/实录/系统指令"这类提示词结构
     s = s.replace(/【\s*(局面快照|系统指令|系统通知|任务指令|硬事实|身份)[^】]*】/g, '［$1］');
-    s = s.replace(/^\s*[◆─]{2,}.*$/gm, (m) => `（已屏蔽结构行：${m.trim().slice(0, 12)}…）`);
+    s = s.replace(/^\s*[◆─]{2,}.*$/gm, maskStructuralLineZh);
   }
   return s;
 }

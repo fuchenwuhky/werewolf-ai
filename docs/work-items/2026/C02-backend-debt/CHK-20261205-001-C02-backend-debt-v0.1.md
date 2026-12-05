@@ -15,7 +15,8 @@
 | P0 | 复核候选基线：C01 旧交付、R1 A/B/C1/C2/C3 证据、当前门禁 | 施工完成 | 未开始 | `RES-20261205-001`；本次 `npm run gate` 退出 0 |
 | P1-1 | `src/ai/accounting` 15/15：`pricing.js` 注释与拆分、`tokens.js` `isWide`、device ledger 拆分与参数对象 | 施工完成 | 未开始 | 两批提交；结构债 164→149；`npm test` 2462/0；lint 通过 |
 | P1-2 | `src/ai/learning`＋`src/ai/gateway/transport/provider-capabilities` 16 项：能力表 6 注释、经验池 4 注释＋1 复杂度、局终教训 5 注释 | 施工完成 | 未开始 | 本次提交；结构债 149→133；`npm test` 2462/0 |
-| P1-3 | `src/ai` 其余子域 72 项 | 未开始 | 未开始 | — |
+| P1-3 | `src/ai/agent/persona` 9 项：`spotlight` 4、`strategies` 3、`personalities` 2 | 施工完成 | 未开始 | 本次提交；结构债 133→124；`npm test` 2462/0 |
+| P1-4 | `src/ai` 其余子域 63 项 | 未开始 | 未开始 | — |
 | P2 | `src/engine` 44 项 | 未开始 | 未开始 | — |
 | P3 | `src/` 根级 7＋`server.js` 3＋test 密度 6 | 未开始 | 未开始 | — |
 | P4 | RF-C7 C：checks＋eval 收口、顶层 scripts 豁免、基线收缩 | 未开始 | 未开始 | — |
@@ -25,12 +26,12 @@
 
 | 范围 | 当前 | 目标 |
 |---|---:|---:|
-| `src/ai` | 72 | 0 |
+| `src/ai` | 63 | 0 |
 | `src/engine` | 44 | 0 |
 | `src/` 根级＋`server.js` | 10 | 0 |
 | `test/` 密度 | 6 | 0 |
 | `scripts/` | 1 | 0 |
-| **合计** | **133** | **0** |
+| **合计** | **124** | **0** |
 
 ## 3 已裁决口径
 
