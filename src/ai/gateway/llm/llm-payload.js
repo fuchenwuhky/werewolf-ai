@@ -75,6 +75,36 @@ function applyEffort(payload, model, effort, capability) {
   }
 }
 
+/** 从错误参数名判断被拒特性 */
+function featureFromParam(parameter, business, text, { rf, useStream, hasEffort }) {
+  if (rf && /^(?:response_format|json_schema|json_object)(?:\.|$)/.test(parameter)) return 'structured';
+  if (useStream && /^stream(?:_options)?(?:\.|$)/.test(parameter)) return 'stream';
+  if (hasEffort && /^(?:reasoning_effort|thinking)(?:\.|$)/.test(parameter)) return 'effort';
+  if (/^max_tokens(?:\.|$)/.test(parameter) && /max_completion_tokens/.test(String(business.message || text).toLowerCase())) return 'max_completion_tokens';
+  return null;
+}
+
+/** 按 [是否启用, 正则, 特性名] 顺序匹配第一个命中项 */
+function matchMessageFeature(message, patterns) {
+  for (const [enabled, re, feature] of patterns) {
+    if (enabled && re.test(message)) return feature;
+  }
+  return null;
+}
+
+/** 从错误文案判断被拒特性 */
+function featureFromMessage(message, business, { rf, useStream, hasEffort }) {
+  const patterns = [
+    [!!rf, /response_format|json_schema|json_object/, 'structured'],
+    [!!useStream, /stream_options|\bstream\b|streaming/, 'stream'],
+    [!!hasEffort, /reasoning_effort|unrecognized parameter: reasoning_effort|extra inputs are not permitted: reasoning_effort|unsupported parameter: reasoning_effort|\bthinking\b/, 'effort'],
+    [true, /max_tokens is not supported.*max_completion_tokens|unsupported parameter: max_tokens|use max_completion_tokens/, 'max_completion_tokens'],
+  ];
+  const matched = matchMessageFeature(message, patterns);
+  if (matched) return matched;
+  return business.code === '1214' && !business.message && !useStream && rf ? 'structured' : null;
+}
+
 /**
  * 检查错误响应中是否包含特定高级特性的拒绝信号（拒绝则触发协议自适应降级）
  * @param {string} text - 响应文本
@@ -89,20 +119,73 @@ function rejectedFeature(text, useStream, rf, hasEffort = false) {
   try {
     parameter = String(JSON.parse(text)?.error?.param || '').toLowerCase();
   } catch (_) { /* Plain-text gateways. */ }
-  if (parameter) {
-    if (rf && /^(?:response_format|json_schema|json_object)(?:\.|$)/.test(parameter)) return 'structured';
-    if (useStream && /^stream(?:_options)?(?:\.|$)/.test(parameter)) return 'stream';
-    if (hasEffort && /^(?:reasoning_effort|thinking)(?:\.|$)/.test(parameter)) return 'effort';
-    if (/^max_tokens(?:\.|$)/.test(parameter) && /max_completion_tokens/.test(String(business.message || text).toLowerCase())) return 'max_completion_tokens';
-    return null;
-  }
-  const message = String(business.message || text).toLowerCase();
-  if (rf && /response_format|json_schema|json_object/.test(message)) return 'structured';
-  if (useStream && /stream_options|\bstream\b|streaming/.test(message)) return 'stream';
-  if (hasEffort && (/reasoning_effort|unrecognized parameter: reasoning_effort|extra inputs are not permitted: reasoning_effort|unsupported parameter: reasoning_effort|\bthinking\b/.test(message))) return 'effort';
-  if (/max_tokens is not supported.*max_completion_tokens|unsupported parameter: max_tokens|use max_completion_tokens/.test(message)) return 'max_completion_tokens';
-  if (business.code === '1214' && !business.message && !useStream && rf) return 'structured';
-  return null;
+  const flags = { rf, useStream, hasEffort };
+  if (parameter) return featureFromParam(parameter, business, text, flags);
+  return featureFromMessage(String(business.message || text).toLowerCase(), business, flags);
+}
+
+/** 抛出协议降级重试错误（统一扣减尝试次数并置 fallbackNext） */
+function throwProtocolDowngrade({ state, logger, label, status, meta, logText, errorText }) {
+  state.attempts--;
+  state.fallbackNext = true;
+  if (logger) logger.warn('llm', logText, { task: meta.task, seat: meta.seat });
+  const derr = new Error(errorText);
+  derr.code = 'LLM_PROTOCOL_FALLBACK';
+  derr.retryable = true;
+  derr.noBackoff = true;
+  throw derr;
+}
+
+/** 流式被拒 → 降为无 stream_options 或非流式 */
+function downgradeStream(rejection, opts) {
+  const { capability, capabilities, sentStreamMode, useStream, state, logger, label, meta, status } = opts;
+  if (rejection !== 'stream' || !useStream || state.streamDown >= 2) return;
+  state.streamDown++;
+  const next = capabilities.downgrade(capability, 'stream', sentStreamMode);
+  throwProtocolDowngrade({
+    state, logger, label, status, meta,
+    logText: `${label} 流式请求被拒（HTTP ${status}）→ 降级为${next === 'off' ? '非流式' : '不带 stream_options 的流式'}并重试`,
+    errorText: `流式不可用，降级重试（HTTP ${status}）`,
+  });
+}
+
+/** 结构化输出被拒 → 降为 json_object 或纯提示词 */
+function downgradeStructured(rejection, opts) {
+  const { capability, capabilities, sentStructuredMode, rf, structForced, state, logger, label, meta, status } = opts;
+  if (rejection !== 'structured' || !rf || structForced || state.structDown >= 2) return;
+  state.structDown++;
+  const next = capabilities.downgrade(capability, 'structured', sentStructuredMode);
+  throwProtocolDowngrade({
+    state, logger, label, status, meta,
+    logText: `${label} 结构化输出被拒（HTTP ${status}）→ 此模型降级为 ${next === 'off' ? '纯提示词模式' : 'json_object'}并重试`,
+    errorText: `结构化输出级别不可用，降级重试（HTTP ${status}）`,
+  });
+}
+
+/** 思考参数被拒 → 关闭思考参数 */
+function downgradeEffort(rejection, opts) {
+  const { capability, capabilities, state, logger, label, meta, status } = opts;
+  if (rejection !== 'effort' || capability.effort === 'off' || state.effortDown >= 2) return;
+  state.effortDown++;
+  const next = capabilities.downgrade(capability, 'effort', 'supported');
+  throwProtocolDowngrade({
+    state, logger, label, status, meta,
+    logText: `${label} 思考参数被拒（HTTP ${status}）→ 降级为关闭思考参数（${next}）并重试`,
+    errorText: `思考参数不可用，降级重试（HTTP ${status}）`,
+  });
+}
+
+/** max_tokens 被拒 → 切换为 max_completion_tokens */
+function downgradeMaxTokens(rejection, opts) {
+  const { capability, state, logger, label, meta, status } = opts;
+  if (rejection !== 'max_completion_tokens' || capability.maxTokensField === 'max_completion_tokens' || state.maxTokensDown >= 2) return;
+  state.maxTokensDown++;
+  capability.maxTokensField = 'max_completion_tokens';
+  throwProtocolDowngrade({
+    state, logger, label, status, meta,
+    logText: `${label} max_tokens 参数被拒（HTTP ${status}）→ 切换为 max_completion_tokens 并重试`,
+    errorText: `max_tokens 不可用，切换为 max_completion_tokens 并重试（HTTP ${status}）`,
+  });
 }
 
 /**
@@ -111,43 +194,25 @@ function rejectedFeature(text, useStream, rf, hasEffort = false) {
  * @param {object} opts - 降级参数上下文
  */
 function handleProtocolDowngrade(rejection, opts) {
-  const { capability, capabilities, sentStreamMode, sentStructuredMode, useStream, rf, structForced, state, logger, label, meta, status } = opts;
-  if (rejection === 'stream' && useStream && state.streamDown < 2) {
-    state.streamDown++;
-    state.attempts--;
-    const next = capabilities.downgrade(capability, 'stream', sentStreamMode);
-    if (logger) logger.warn('llm', `${label} 流式请求被拒（HTTP ${status}）→ 降级为${next === 'off' ? '非流式' : '不带 stream_options 的流式'}并重试`, { task: meta.task, seat: meta.seat });
-    const derr = new Error(`流式不可用，降级重试（HTTP ${status}）`);
-    derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
-    throw derr;
-  }
-  if (rejection === 'structured' && rf && !structForced && state.structDown < 2) {
-    state.structDown++;
-    state.attempts--;
-    const next = capabilities.downgrade(capability, 'structured', sentStructuredMode);
-    if (logger) logger.warn('llm', `${label} 结构化输出被拒（HTTP ${status}）→ 此模型降级为 ${next === 'off' ? '纯提示词模式' : 'json_object'}并重试`, { task: meta.task, seat: meta.seat });
-    const derr = new Error(`结构化输出级别不可用，降级重试（HTTP ${status}）`);
-    derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
-    throw derr;
-  }
-  if (rejection === 'effort' && capability.effort !== 'off' && state.effortDown < 2) {
-    state.effortDown++;
-    state.attempts--;
-    const next = capabilities.downgrade(capability, 'effort', 'supported');
-    if (logger) logger.warn('llm', `${label} 思考参数被拒（HTTP ${status}）→ 降级为关闭思考参数（${next}）并重试`, { task: meta.task, seat: meta.seat });
-    const derr = new Error(`思考参数不可用，降级重试（HTTP ${status}）`);
-    derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
-    throw derr;
-  }
-  if (rejection === 'max_completion_tokens' && capability.maxTokensField !== 'max_completion_tokens' && state.maxTokensDown < 2) {
-    state.maxTokensDown++;
-    state.attempts--;
-    capability.maxTokensField = 'max_completion_tokens';
-    if (logger) logger.warn('llm', `${label} max_tokens 参数被拒（HTTP ${status}）→ 切换为 max_completion_tokens 并重试`, { task: meta.task, seat: meta.seat });
-    const derr = new Error(`max_tokens 不可用，切换为 max_completion_tokens 并重试（HTTP ${status}）`);
-    derr.code = 'LLM_PROTOCOL_FALLBACK'; state.fallbackNext = true; derr.retryable = true; derr.noBackoff = true;
-    throw derr;
-  }
+  downgradeStream(rejection, opts);
+  downgradeStructured(rejection, opts);
+  downgradeEffort(rejection, opts);
+  downgradeMaxTokens(rejection, opts);
+}
+
+/** 单个 token 字段归一化：合法数字用服务商值，否则用兜底值与来源 */
+function normalizeTokenField(value, fallbackValue, fallbackSource) {
+  const reported = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  return {
+    value: reported ? value : fallbackValue || 0,
+    source: reported ? 'provider' : fallbackSource || 'unknown',
+  };
+}
+
+/** 思考 token 数；非法或缺失返回 null */
+function normalizeReasoningTokens(usage) {
+  const r = usage.completion_tokens_details?.reasoning_tokens;
+  return typeof r === 'number' && Number.isSafeInteger(r) && r >= 0 ? r : null;
 }
 
 /**
@@ -166,16 +231,13 @@ function normalizeUsage(u, fallback = null, incomplete = false) {
   };
   const out = { sources: {}, estimated: false, incomplete };
   for (const field of Object.keys(raw)) {
-    const value = raw[field];
-    const reported = typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-    out[field] = reported ? value : fallback?.[field] || 0;
-    out.sources[field] = reported ? 'provider' : fallback?.sources[field] || 'unknown';
-    if (out.sources[field] === 'estimated') out.estimated = true;
+    const normalized = normalizeTokenField(raw[field], fallback?.[field], fallback?.sources[field]);
+    out[field] = normalized.value;
+    out.sources[field] = normalized.source;
+    if (normalized.source === 'estimated') out.estimated = true;
   }
-  const rTokens = usage.completion_tokens_details?.reasoning_tokens;
-  if (typeof rTokens === 'number' && Number.isSafeInteger(rTokens) && rTokens >= 0) {
-    out.reasoningTokens = rTokens;
-  }
+  const reasoningTokens = normalizeReasoningTokens(usage);
+  if (reasoningTokens !== null) out.reasoningTokens = reasoningTokens;
   return out;
 }
 

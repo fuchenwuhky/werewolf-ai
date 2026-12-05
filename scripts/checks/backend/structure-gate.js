@@ -188,6 +188,17 @@ function countOf(actualCounts, entry) {
   return (actualCounts.get(countKey(entry)) || []).length;
 }
 
+/** 数量棘轮规则不逐条比指纹，统一走数量比对 */
+function isCountModeRule(rule) {
+  return COUNT_MODE_RULES.includes(rule);
+}
+
+/** 指纹命中但度量值比基线登记时更大 = 存量恶化 */
+function isWorseThanBaseline(problem, baseValue) {
+  const nowValue = measureOf(problem);
+  return baseValue !== null && nowValue !== null && nowValue > baseValue;
+}
+
 /**
  * 与基线比对，把问题分成「基线内历史」与「基线外新增」。
  *
@@ -212,14 +223,13 @@ function classifyProblems(problems, baseline) {
   const fresh = [];
   const historical = [];
   for (const p of blocking) {
-    if (COUNT_MODE_RULES.includes(p.rule)) continue;
+    if (isCountModeRule(p.rule)) continue;
     const fp = fingerprint(p);
     if (!known.has(fp)) { fresh.push(p); continue; }
     // 指纹命中，但度量值比基线登记时**更大**＝存量恶化。指纹会归一化数字，只比指纹会漏掉这种变差。
     const baseValue = known.get(fp);
-    const nowValue = measureOf(p);
-    if (baseValue !== null && nowValue !== null && nowValue > baseValue) {
-      fresh.push({ ...p, detail: `${p.detail}（基线登记时为 ${baseValue}，现为 ${nowValue}：存量不得恶化）` });
+    if (isWorseThanBaseline(p, baseValue)) {
+      fresh.push({ ...p, detail: `${p.detail}（基线登记时为 ${baseValue}，现为 ${measureOf(p)}：存量不得恶化）` });
       continue;
     }
     historical.push(p);

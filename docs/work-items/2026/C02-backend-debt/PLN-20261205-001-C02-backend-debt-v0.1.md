@@ -28,7 +28,7 @@
 
 目标：以上全部归零；不能归零的逐项写 ISS/CHK 并取得用户 DEC，不得整体豁免。
 
-P2 serialization/flow-ask 批次后（2026-12-05）：合计 **39**（`src/ai` 9、`src/engine` 13、根级＋server 10、test 密度 6、scripts 1）；详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
+P3/P4 第一批后（2026-12-05）：合计 **23**（`src/ai` 4、`src/engine` 13、根级＋server 0、test 密度 6、scripts 0）；详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
 
 ## 3. 范围与不变量
 

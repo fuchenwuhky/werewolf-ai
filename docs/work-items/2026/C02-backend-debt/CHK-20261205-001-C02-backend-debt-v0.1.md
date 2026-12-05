@@ -21,7 +21,11 @@
 | P1-6 | `src/ai/scheduling` 7 项：`effort` 2、`scheduler-keys` 3、`scheduler-queue` 2 | 施工完成 | 未开始 | 本次提交；结构债 95→88；`npm test` 2462/0 |
 | P1-7 | `shadow-adapter` 7、`consistency` 2、`stream` 1、`llm-error` 2，共 12 项 | 施工完成 | 未开始 | 本次提交；结构债 88→76；`npm test` 2462/0 |
 | P1-8 | `prompts.js` 4 项（3 回调＋1 参数对象）＋`agent-json` 2 项（复杂度/嵌套） | 施工完成 | 未开始 | 本次提交；结构债 76→70；`npm test` 2462/0 |
-| P1-9 | `src/ai` 最后 9 项（`taskInstruction` 2、`decision-evidence` 2、`agent-telemetry` 2、`llm-payload` 3） | 未开始 | 未开始 | — |
+| P1-9 | `agent-telemetry` 2、`llm-payload` 3，共 5 项 | 施工完成 | 未开始 | 本次提交；结构债 39→34 |
+| P1-10 | `src/ai` 最后 4 项（`taskInstruction` 2、`decision-evidence` 2） | 未开始 | 未开始 | — |
+| P3-1 | `src/` 根级＋`server.js` 10 项（`server.js` 3、`static.js` 7） | 施工完成 | 未开始 | 本次提交；结构债 34→24 |
+| P3-2 | `test/` 密度 6 项 | 未开始 | 未开始 | — |
+| P4-1 | `scripts/checks/backend/structure-gate.js` 复杂度 1 项 | 施工完成 | 未开始 | 本次提交；结构债 24→23 |
 | P2-1 | `src/engine/resolution/damage` 5 条注释＋`review-assessment` 4 条注释 | 施工完成 | 未开始 | 本次提交；结构债 70→61 |
 | P2-2 | `ruleset` 5、`claims` 5，共 10 项 | 施工完成 | 未开始 | 本次提交；结构债 61→51 |
 | P2-3 | `game-serialization` 7、`flow-ask` 5，共 12 项 | 施工完成 | 未开始 | 本次提交；结构债 51→39 |
@@ -35,12 +39,12 @@
 
 | 范围 | 当前 | 目标 |
 |---|---:|---:|
-| `src/ai` | 9 | 0 |
+| `src/ai` | 4 | 0 |
 | `src/engine` | 13 | 0 |
-| `src/` 根级＋`server.js` | 10 | 0 |
+| `src/` 根级＋`server.js` | 0 | 0 |
 | `test/` 密度 | 6 | 0 |
-| `scripts/` | 1 | 0 |
-| **合计** | **39** | **0** |
+| `scripts/` | 0 | 0 |
+| **合计** | **23** | **0** |
 
 ## 3 已裁决口径
 

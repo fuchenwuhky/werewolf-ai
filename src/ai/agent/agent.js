@@ -422,7 +422,7 @@ class Agent {
       prep.g.emit('ai_reasoning', { actor: seat, visibleTo: 'god', data: { task: request.task, text: out.reasoning.slice(0, 1500) } });
     }
 
-    recordDecisionTelemetry(this, out, plan, built, seat, request);
+    recordDecisionTelemetry({ agent: this, out, plan, built, seat, request });
 
     const payload = this._parsePayload(out, decisionEvidence);
     if (payload == null && this.logger) {

@@ -19,7 +19,9 @@
 |---|---|---|
 | P0 | 复核候选基线：C01 旧交付、R1 A/B/C1/C2/C3 证据、CHK 与当前门禁 | 已由 RES 盘点；开工前抽查 |
 | P1 | `src/ai/**` 结构债：103 项 | 施工中（已清 94 项；AI 剩余 9，总债 70） |
-| P2 | `src/engine/**` 结构债：44 项 | 施工中（已清 31 项；engine 剩余 13，总债 39） |
+| P2 | `src/engine/**` 结构债：44 项 | 施工中（已清 31；剩余 13，总债 23） |
+| P3 | 根级＋`server.js` 10、test 密度 6 | 施工中（根级 10 已清；test 密度 6 未开始） |
+| P4 | RF-C7 C（`scripts/checks`＋`eval`） | 施工中（structure-gate 复杂度 1 已清） |
 | P3 | `src/` 根级 7＋`server.js` 3＋test 密度 6 | 未开始 |
 | P4 | RF-C7 C：`scripts/checks`＋`scripts/eval` 收口、顶层 scripts 豁免、基线收缩 | 未开始 |
 | P5 | R1 DEL/EVD＋独立 R2 ACC | 未开始 |
