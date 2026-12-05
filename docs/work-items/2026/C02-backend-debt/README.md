@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 |---|---|
 | 周期 | C02 |
-| 状态 | **施工完成（含 DEC-20261205-005 限期例外）；R2 独立验收待出** |
+| 状态 | **施工完成（含 DEC-20261205-005 限期例外）；独立 R2 ACC PASS** |
 | 授权 | 计划与开工：[DEC-20261205-004](../../../decisions/DEC-20261205-004-启动C02后端结构债收口决定-v1.0.md)；剩余例外：[DEC-20261205-005](../../../decisions/DEC-20261205-005-C02结构债逐项限期例外-v1.0.md) |
 | 基线 | `codex/c01-backend-debt`，候选基线 `f42f57a`（代码 `e3c3168`） |
 | 计划 | [PLN-20261205-001 v0.1](PLN-20261205-001-C02-backend-debt-v0.1.md) |
@@ -25,7 +25,7 @@
 | P2 | `src/engine/**` 结构债：44 项 | 完成 39；剩 5 项入 DEC-005 |
 | P3 | 根级＋`server.js` 10、test 密度 6 | 根级 10 全清；密度 6 入 DEC-005 |
 | P4 | RF-C7 C：`scripts/checks`＋`scripts/eval` 收口、顶层 scripts 豁免、基线收缩 | checks＋分母完成；eval 入 DEC-005 |
-| P5 | R1 DEL/EVD＋独立 R2 ACC | R1 完成；R2 待独立验收 |
+| P5 | R1 DEL/EVD＋独立 R2 ACC | R1 完成；R2 PASS（[ACC](delivery/review-r2/ACC-20261205-001-C02-backend-debt-v0.1.md)） |
 
 ## 结果
 

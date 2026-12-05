@@ -5,7 +5,7 @@
 | 文档编号 | CHK-20261205-001 |
 | 版本 | v0.1 |
 | 日期 | 2026-12-05，Asia/Shanghai |
-| 状态 | **施工完成（含 DEC-20261205-005 限期例外）；验收待独立 R2 ACC** |
+| 状态 | **施工完成（含 DEC-20261205-005 限期例外）；独立 R2 ACC PASS** |
 | 依据 | [PLN-20261205-001](PLN-20261205-001-C02-backend-debt-v0.1.md)、[DEC-20261205-004](../../../decisions/DEC-20261205-004-启动C02后端结构债收口决定-v1.0.md)、[DEC-20261205-005](../../../decisions/DEC-20261205-005-C02结构债逐项限期例外-v1.0.md) |
 
 ## 1 阶段清单
@@ -33,7 +33,7 @@
 | P2 | `src/engine` 44 项 | 施工完成（含例外） | 未开始 | 39 清＋5 例外 |
 | P3 | 根级＋`server.js` 10、test 密度 6 | 施工完成（含例外） | 未开始 | 根级全清；密度 6 入 DEC-005 |
 | P4 | RF-C7 C：checks＋eval 收口、顶层 scripts 豁免、基线收缩 | 施工完成（checks＋分母；eval 入 DEC-005） | 未开始 | 基线收缩 218+75→15；eval 延后 C03 |
-| P5 | R1 DEL/EVD＋独立 R2 ACC | R1 完成；R2 待独立验收 | 未开始 | [DEL](delivery/DEL-20261205-001-C02-backend-debt-v0.1.md)、[EVD](delivery/EVD-20261205-001-C02-backend-debt-v0.1.md) |
+| P5 | R1 DEL/EVD＋独立 R2 ACC | R1 完成；R2 PASS | 已通过 | [DEL](delivery/DEL-20261205-001-C02-backend-debt-v0.1.md)、[EVD](delivery/EVD-20261205-001-C02-backend-debt-v0.1.md)、[ACC](delivery/review-r2/ACC-20261205-001-C02-backend-debt-v0.1.md) |
 
 ## 2 当前债务
 
