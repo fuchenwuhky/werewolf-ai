@@ -70,6 +70,12 @@ const OFFICIAL_MODEL_PRICING = Object.freeze({
   }),
 });
 
+/**
+ * 解析端点 baseUrl 的主机名。
+ * 缺少协议时按 https 补全；非法或空输入返回空串，不抛错。
+ * @param {string} baseUrl 用户配置的接口地址
+ * @returns {string} 小写主机名，或空串
+ */
 function parseEndpointHost(baseUrl) {
   if (!baseUrl || typeof baseUrl !== 'string') return '';
   try {
@@ -82,6 +88,13 @@ function parseEndpointHost(baseUrl) {
   }
 }
 
+/**
+ * 判断端点是否是该供应商的官方直连地址。
+ * 只有主机名精确命中白名单才返回 true；第三方网关、代理和自定义端点一律 false。
+ * @param {string} baseUrl 接口地址
+ * @param {string} provider 供应商（openai／deepseek）
+ * @returns {boolean}
+ */
 function isOfficialDirectEndpoint(baseUrl, provider) {
   const host = parseEndpointHost(baseUrl);
   if (!host) return false;
@@ -89,6 +102,13 @@ function isOfficialDirectEndpoint(baseUrl, provider) {
   return allowed ? allowed.has(host) : false;
 }
 
+/**
+ * 把金额格式化成用户可读的货币文本。
+ * 非有限数字返回“未知”；0 返回两位小数；极小金额显示小于 0.0001；其余保留四位。
+ * @param {number} amount 金额
+ * @param {string} currency 币种（USD／CNY）
+ * @returns {string}
+ */
 function formatCost(amount, currency) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '未知';
   const symbol = currency === 'USD' ? '$' : currency === 'CNY' ? '¥' : '';
@@ -97,6 +117,18 @@ function formatCost(amount, currency) {
   return `${symbol}${amount.toFixed(4)}`;
 }
 
+/**
+ * 计算一次调用的费用；只有“模型在官方价目表 + 端点是该供应商官方直连”才给已知价。
+ * 未列出的模型、第三方网关或自定义端点返回 unknown，绝不套用官方直连价。
+ * reported 与 estimated 的 token 都会先归一到非负；cachedTokens 不超过 promptTokens。
+ * @param {object} input 输入
+ * @param {string} input.model 模型名
+ * @param {string} input.baseUrl 接口地址
+ * @param {object} [input.reported] 实际用量
+ * @param {object} [input.estimated] 估算用量
+ * @param {number} [input.unknownUsageRequests] 用量未知的请求数
+ * @returns {object} 含 known／status／reason／displayCost 等字段的结果
+ */
 function calculateCost({
   model,
   baseUrl,

@@ -18,17 +18,23 @@
  */
 'use strict';
 
+/** 宽字符区间：CJK 标点、假名、CJK 扩展 A、基本区、兼容表意、全角、扩展 B~F */
+const WIDE_RANGES = Object.freeze([
+  [0x3000, 0x303f],
+  [0x3040, 0x30ff],
+  [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff],
+  [0xf900, 0xfaff],
+  [0xff00, 0xffef],
+  [0x20000, 0x2ebef],
+]);
+
 /** 是否为"一字一 token"的表意文字/全角字符 */
 function isWide(c) {
-  return (
-    (c >= 0x3000 && c <= 0x303f) ||   // CJK 标点
-    (c >= 0x3040 && c <= 0x30ff) ||   // 平假名/片假名
-    (c >= 0x3400 && c <= 0x4dbf) ||   // CJK 扩展 A
-    (c >= 0x4e00 && c <= 0x9fff) ||   // CJK 基本区
-    (c >= 0xf900 && c <= 0xfaff) ||   // CJK 兼容表意
-    (c >= 0xff00 && c <= 0xffef) ||   // 全角形式
-    (c >= 0x20000 && c <= 0x2ebef)    // CJK 扩展 B~F
-  );
+  for (const [start, end] of WIDE_RANGES) {
+    if (c >= start && c <= end) return true;
+  }
+  return false;
 }
 
 /** 中文为主文本的 token 估算（保守偏大，宁可少放内容也不要超预算） */
