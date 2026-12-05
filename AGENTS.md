@@ -33,6 +33,7 @@
 | 运行入口 | `node server.js`，默认 `http://127.0.0.1:3210/`（`PORT` 可改，`NO_OPEN=1` 不自动开浏览器） |
 | 仓库与分支 | 个人 GitHub `fuchenwuhky/werewolf-ai`；稳定线 `main`；新周期分支 `codex/<周期>-<角色>-<主题>`；遗留分支见 INI |
 | 数据与凭证 | `config.json`、`logs/`、`saves/`、`/profiles/`、`/migrations/`、`release/` 均被 `.gitignore` 排除；真实 Key 只放本机或仓库外，严禁入库／入日志／入截图 |
+| 换行符 | 仓库级 `core.autocrlf=false`；`.gitattributes` 另对 8 类哈希文件钉 LF；新检出或换机先执行，详见 [INI §3](docs/initialization/INI-0001-项目初始化记录-v1.0.md) |
 | 门禁命令 | `npm test`｜`npm run lint`｜`npm run eslint`｜`npm run coverage`｜`npm run guards`｜`npm run structure:check`｜`npm run gate`（全链） |
 | 文档编号 | `PREFIX-YYYYMMDD-NNN`，版本 `vX.Y`；文档头写编号、版本、日期、状态、来源、审批依据 |
 | 文档链接检查 | 本次初始化以一次性脚本核对；尚未纳入 `npm run`，缺口见 IDX-0001 |
