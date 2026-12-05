@@ -52,6 +52,77 @@ function validSeat(n, seatCount) {
   return Number.isInteger(n) && n >= 1 && n <= seatCount;
 }
 
+/** 去重后追加一条宣称 */
+function addClaim(out, seen, claim) {
+  const key = `${claim.kind}|${claim.subject}|${claim.value}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  out.push(claim);
+}
+
+/** 扫描中文自认身份 */
+function scanChineseSelf(s, out, seen) {
+  for (const p of SELF_PATTERNS) {
+    const m = p.re.exec(s);
+    if (m && !guardedAt(s, m.index)) addClaim(out, seen, { kind: p.kind, subject: 0, value: 'self', source: 'engine' });
+  }
+}
+
+/** 扫描中文查验/用药宣称 */
+function scanChineseFacts(s, seatCount, out, seen) {
+  for (const p of FACT_PATTERNS) {
+    // 一律用 /g 迭代：非全局正则的 exec 每次都从头匹配，`continue` 会让 while 永远不前进（实测死循环）。
+    const re = p.re.global ? p.re : new RegExp(p.re.source, `${p.re.flags}g`);
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(s))) {
+      if (guardedAt(s, m.index)) continue; // /g 的 exec 已推进 lastIndex，continue 是安全的
+      const seat = m[1] ? Number(m[1]) : 0;
+      if (seat && !validSeat(seat, seatCount)) continue;
+      addClaim(out, seen, { kind: p.kind, subject: seat, value: p.value, source: 'engine' });
+    }
+  }
+}
+
+/** 英文宣称是否处于假设/转述语境 */
+function isEnglishGuarded(s, index) {
+  return /\b(?:if|unless|suppose|imagine|assuming|said|says|claimed|claims|wrote|asked|quoted)\b[^.!?\n]{0,45}$/i
+    .test(s.slice(Math.max(0, index - 80), index)) || /[“"]\s*$/.test(s.slice(0, index));
+}
+
+/** 英文自认身份 */
+function scanEnglishSelf(s, out, seen) {
+  const names = { seer: 'seer', witch: 'witch', guard: 'guard', hunter: 'hunter', villager: 'villager' };
+  for (const m of s.matchAll(/\b(?:I am|I'm|I claim(?: to be)?|my role is)\s+(?:the\s+|a\s+)?(seer|witch|guard|hunter|villager)\b/gi)) {
+    if (!isEnglishGuarded(s, m.index)) addClaim(out, seen, { kind: names[m[1].toLowerCase()], subject: 0, value: 'self', source: 'engine' });
+  }
+}
+
+/** 英文查验结果 */
+function scanEnglishChecks(s, seatCount, out, seen) {
+  for (const m of s.matchAll(/\bI\s+(?:checked|inspected)\s+(?:seat|player)\s*#?(\d{1,2})\s+(?:(?:and found|as|is|was)\s+)?(?:a\s+|the\s+)?(werewolf|wolf|good|innocent|villager)\b/gi)) {
+    if (!isEnglishGuarded(s, m.index) && validSeat(Number(m[1]), seatCount)) {
+      addClaim(out, seen, { kind: 'seer', subject: Number(m[1]), value: /wolf/i.test(m[2]) ? 'wolf' : 'good', source: 'engine' });
+    }
+  }
+}
+
+/** 英文用药宣称 */
+function scanEnglishWitch(s, seatCount, out, seen) {
+  for (const m of s.matchAll(/\bI\s+(saved|poisoned)\s+(?:seat|player)\s*#?(\d{1,2})\b/gi)) {
+    if (!isEnglishGuarded(s, m.index) && validSeat(Number(m[2]), seatCount)) {
+      addClaim(out, seen, { kind: 'witch', subject: Number(m[2]), value: /^saved$/i.test(m[1]) ? 'save' : 'poison', source: 'engine' });
+    }
+  }
+}
+
+/** 扫描最小限度的英文明确宣称 */
+function scanEnglishClaims(s, seatCount, out, seen) {
+  scanEnglishSelf(s, out, seen);
+  scanEnglishChecks(s, seatCount, out, seen);
+  scanEnglishWitch(s, seatCount, out, seen);
+}
+
 /**
  * 从一段发言里扫描宣称（确定性，纯函数）
  * @param {string} text  发言正文
@@ -63,89 +134,86 @@ function claimScan(text, seatCount = 12) {
   if (!s.trim()) return [];
   const out = [];
   const seen = new Set();
-  const add = (kind, subject, value, source) => {
-    const key = `${kind}|${subject}|${value}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ kind, subject, value, source });
-  };
-  for (const p of SELF_PATTERNS) {
-    const m = p.re.exec(s);
-    if (m && !guardedAt(s, m.index)) add(p.kind, 0, 'self', 'engine');
-  }
-  for (const p of FACT_PATTERNS) {
-    // 一律用 /g 迭代：非全局正则的 exec 每次都从头匹配，`continue` 会让 while 永远不前进（实测死循环）。
-    const re = p.re.global ? p.re : new RegExp(p.re.source, `${p.re.flags}g`);
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(s))) {
-      if (guardedAt(s, m.index)) continue; // /g 的 exec 已推进 lastIndex，continue 是安全的
-      const seat = m[1] ? Number(m[1]) : 0;
-      if (seat && !validSeat(seat, seatCount)) continue;
-      add(p.kind, seat, p.value, 'engine');
-    }
-  }
-  // Minimal explicit English declarations, not suspicions or quoted/hypothetical claims.
-  const englishGuarded = index => /\b(?:if|unless|suppose|imagine|assuming|said|says|claimed|claims|wrote|asked|quoted)\b[^.!?\n]{0,45}$/i
-    .test(s.slice(Math.max(0, index - 80), index)) || /[“"]\s*$/.test(s.slice(0, index));
-  const names = { seer: 'seer', witch: 'witch', guard: 'guard', hunter: 'hunter', villager: 'villager' };
-  for (const m of s.matchAll(/\b(?:I am|I'm|I claim(?: to be)?|my role is)\s+(?:the\s+|a\s+)?(seer|witch|guard|hunter|villager)\b/gi)) {
-    if (!englishGuarded(m.index)) add(names[m[1].toLowerCase()], 0, 'self', 'engine');
-  }
-  for (const m of s.matchAll(/\bI\s+(?:checked|inspected)\s+(?:seat|player)\s*#?(\d{1,2})\s+(?:(?:and found|as|is|was)\s+)?(?:a\s+|the\s+)?(werewolf|wolf|good|innocent|villager)\b/gi)) {
-    if (!englishGuarded(m.index) && validSeat(Number(m[1]), seatCount)) add('seer', Number(m[1]), /wolf/i.test(m[2]) ? 'wolf' : 'good', 'engine');
-  }
-  for (const m of s.matchAll(/\bI\s+(saved|poisoned)\s+(?:seat|player)\s*#?(\d{1,2})\b/gi)) {
-    if (!englishGuarded(m.index) && validSeat(Number(m[2]), seatCount)) add('witch', Number(m[2]), /^saved$/i.test(m[1]) ? 'save' : 'poison', 'engine');
-  }
+  scanChineseSelf(s, out, seen);
+  scanChineseFacts(s, seatCount, out, seen);
+  scanEnglishClaims(s, seatCount, out, seen);
   return out;
+}
+
+/** 归一化一条待合并宣称；非法返回 null */
+function normalizeClaim(c, seatCount) {
+  if (!c || typeof c !== 'object') return null;
+  const kind = String(c.kind || '');
+  if (!['seer', 'witch', 'guard', 'hunter', 'villager', 'other'].includes(kind)) return null;
+  const subject = Number(c.subject) || 0;
+  if (subject && !validSeat(subject, seatCount)) return null;
+  const value = String(c.value || '').slice(0, 16);
+  if (!value) return null;
+  return { kind, subject, value };
+}
+
+/** 合并时去重追加一条宣称 */
+function addMerged(out, seen, claim, source) {
+  const key = `${claim.kind}|${claim.subject}|${claim.value}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  out.push({ ...claim, source });
 }
 
 /** 合并"引擎扫描"与"模型自报"：引擎优先，模型补漏（去重，来源标清） */
 function mergeClaims(scanned, selfReported, seatCount = 12) {
   const out = [];
   const seen = new Set();
-  const push = (c, source) => {
-    if (!c || typeof c !== 'object') return;
-    const kind = String(c.kind || '');
-    if (!['seer', 'witch', 'guard', 'hunter', 'villager', 'other'].includes(kind)) return;
-    const subject = Number(c.subject) || 0;
-    if (subject && !validSeat(subject, seatCount)) return;
-    const value = String(c.value || '').slice(0, 16);
-    if (!value) return;
-    const key = `${kind}|${subject}|${value}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ kind, subject, value, source });
-  };
-  for (const c of Array.isArray(scanned) ? scanned : []) push(c, 'engine');
-  for (const c of Array.isArray(selfReported) ? selfReported : []) push(c, 'ai');
+  for (const c of Array.isArray(scanned) ? scanned : []) {
+    const claim = normalizeClaim(c, seatCount);
+    if (claim) addMerged(out, seen, claim, 'engine');
+  }
+  for (const c of Array.isArray(selfReported) ? selfReported : []) {
+    const claim = normalizeClaim(c, seatCount);
+    if (claim) addMerged(out, seen, claim, 'ai');
+  }
   return out;
 }
 
 const KIND_NAME = { seer: '预言家', witch: '女巫', guard: '守卫', hunter: '猎人', villager: '村民', other: '身份' };
 const KIND_NAME_EN = { seer: 'Seer', witch: 'Witch', guard: 'Guard', hunter: 'Hunter', villager: 'Villager', other: 'role' };
 
-/** 把一条宣称渲染成人话（快照的"公开宣称"分区用，前缀由调用方补"某人声称"） */
-function renderClaim(c, locale = 'zh-CN') {
-  const d = c || {};
-  const isEn = String(locale || '').startsWith('en');
-  if (isEn) {
-    const kind = KIND_NAME_EN[d.kind] || 'role';
-    if (!d.subject) return `claims to be ${kind}`;
-    if (d.kind === 'seer' && d.value === 'wolf') return `claims Seat ${d.subject} is a wolf (check-kill)`;
-    if (d.kind === 'seer' && d.value === 'good') return `claims Seat ${d.subject} is good (gold-water)`;
-    if (d.kind === 'witch' && d.value === 'save') return `claims saving Seat ${d.subject} last night`;
-    if (d.kind === 'witch' && d.value === 'poison') return `claims poisoning Seat ${d.subject} last night`;
-    return `claims relation to Seat ${d.subject} (${d.value})`;
-  }
-  const kind = KIND_NAME[d.kind] || '身份';
-  if (!d.subject) return `自称${kind}`;
+/** 英文“针对某座位”的宣称文案；无匹配返回 null */
+function renderSeatClaimEn(d) {
+  if (d.kind === 'seer' && d.value === 'wolf') return `claims Seat ${d.subject} is a wolf (check-kill)`;
+  if (d.kind === 'seer' && d.value === 'good') return `claims Seat ${d.subject} is good (gold-water)`;
+  if (d.kind === 'witch' && d.value === 'save') return `claims saving Seat ${d.subject} last night`;
+  if (d.kind === 'witch' && d.value === 'poison') return `claims poisoning Seat ${d.subject} last night`;
+  return null;
+}
+
+/** 英文宣称文案 */
+function renderClaimEn(d) {
+  const kind = KIND_NAME_EN[d.kind] || 'role';
+  if (!d.subject) return `claims to be ${kind}`;
+  return renderSeatClaimEn(d) || `claims relation to Seat ${d.subject} (${d.value})`;
+}
+
+/** 中文“针对某座位”的宣称文案；无匹配返回 null */
+function renderSeatClaimZh(d) {
   if (d.kind === 'seer' && d.value === 'wolf') return `声称 ${d.subject}号 是狼（查杀）`;
   if (d.kind === 'seer' && d.value === 'good') return `声称 ${d.subject}号 是好人（金水）`;
   if (d.kind === 'witch' && d.value === 'save') return `声称昨晚救了 ${d.subject}号`;
   if (d.kind === 'witch' && d.value === 'poison') return `声称昨晚毒了 ${d.subject}号`;
-  return `声称与 ${d.subject}号 有关（${d.value}）`;
+  return null;
+}
+
+/** 中文宣称文案 */
+function renderClaimZh(d) {
+  const kind = KIND_NAME[d.kind] || '身份';
+  if (!d.subject) return `自称${kind}`;
+  return renderSeatClaimZh(d) || `声称与 ${d.subject}号 有关（${d.value}）`;
+}
+
+/** 把一条宣称渲染成人话（快照的"公开宣称"分区用，前缀由调用方补"某人声称"） */
+function renderClaim(c, locale = 'zh-CN') {
+  const d = c || {};
+  return String(locale || '').startsWith('en') ? renderClaimEn(d) : renderClaimZh(d);
 }
 
 module.exports = { claimScan, mergeClaims, renderClaim, SELF_PATTERNS, FACT_PATTERNS };
