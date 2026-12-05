@@ -20,6 +20,9 @@
 /** 键名 + 冒号 + 起始引号（容忍空格；键名固定是小写 text，见 schemas.js 的 TEXT） */
 const TEXT_KEY = /"text"\s*:\s*"/;
 
+/** 单字符 JSON 转义表；其余转义按“反斜杠后原样”处理 */
+const SIMPLE_ESCAPES = Object.freeze({ n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' });
+
 /**
  * 还原 JSON 字符串字面量（可能还没闭合）。
  * 遇到**未转义**的收尾引号就停：后面的 `","explode":false}` 属于别的字段，不能带出来。
@@ -29,19 +32,16 @@ function unescapePartial(s) {
   let out = '';
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (c === '"') return out; // 未转义的引号 = 值结束
+    if (c === '"') break; // 未转义的引号 = 值结束
     if (c !== '\\') { out += c; continue; }
     const n = s[i + 1];
-    if (n === undefined) return out; // 反斜杠后还没吐出来，先不显示
-    if (n === 'n') { out += '\n'; i++; continue; }
-    if (n === 't') { out += '\t'; i++; continue; }
-    if (n === 'r') { out += '\r'; i++; continue; }
-    if (n === 'b') { out += '\b'; i++; continue; }
-    if (n === 'f') { out += '\f'; i++; continue; }
+    if (n === undefined) break; // 反斜杠后还没吐出来，先不显示
+    const simple = SIMPLE_ESCAPES[n];
+    if (simple !== undefined) { out += simple; i++; continue; }
     if (n === 'u') {
       const hex = s.slice(i + 2, i + 6);
       // \uXXXX 还没吐全：先不显示，等下一个增量
-      if (!/^[0-9a-fA-F]{4}$/.test(hex)) return out;
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
       out += String.fromCharCode(parseInt(hex, 16));
       i += 5;
       continue;

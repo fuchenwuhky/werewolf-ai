@@ -48,31 +48,90 @@ function createShadowSession(opts = {}) {
  * @returns {Promise<any>}
  */
 async function _safeRunWithTimeout(fn, timeoutMs) {
-  return new Promise((resolve) => {
+  /** Promise 执行器：超时/成功/失败只结算一次 */
+  function executor(resolve) {
     let settled = false;
-    const timer = setTimeout(() => {
+    /** 超时结算为失败结果 */
+    function onTimeout() {
       if (settled) return;
       settled = true;
       resolve({ ok: false, error: new Error(`Shadow execution timed out after ${timeoutMs}ms`) });
-    }, timeoutMs);
+    }
+    /** 成功结算为 value */
+    function onFulfilled(res) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: true, value: res });
+    }
+    /** 失败结算为 error */
+    function onRejected(err) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: false, error: err });
+    }
+    const timer = setTimeout(onTimeout, timeoutMs);
+    Promise.resolve().then(fn).then(onFulfilled, onRejected);
+  }
+  return new Promise(executor);
+}
 
-    Promise.resolve()
-      .then(() => fn())
-      .then(
-        (res) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve({ ok: true, value: res });
-        },
-        (err) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          resolve({ ok: false, error: err });
-        },
-      );
-  });
+/**
+ * 归一化影子执行结果
+ * @param {{ok:boolean,value?:object,error?:Error}} runResult 执行结果
+ * @param {Array<number>} candidates 合法候选
+ * @param {boolean} allowNone 是否允许放弃
+ * @returns {{ok:boolean,shadowTarget:number|null,shadowTokens:number,isLegal:boolean,errorMsg:string|null}}
+ */
+function normalizeShadowOutcome(runResult, candidates, allowNone) {
+  if (!runResult.ok || !runResult.value) {
+    return {
+      ok: runResult.ok,
+      shadowTarget: null,
+      shadowTokens: 0,
+      isLegal: false,
+      errorMsg: runResult.error ? runResult.error.message : 'Unknown execution failure',
+    };
+  }
+  const shadowTarget = runResult.value.target !== undefined ? runResult.value.target : null;
+  const shadowTokens = runResult.value.tokens || 0;
+  return {
+    ok: true,
+    shadowTarget,
+    shadowTokens,
+    isLegal: validateCandidateLegal(shadowTarget, candidates, allowNone),
+    errorMsg: null,
+  };
+}
+
+/**
+ * 构造影子比对记录
+ * @param {object} session 影子会话
+ * @param {object} input 记录输入
+ * @returns {object}
+ */
+function buildShadowRecord(session, { task, candidates, allowNone, contentLocale, liveDecision, outcome, elapsedMs }) {
+  const liveTarget = liveDecision ? liveDecision.target : null;
+  const liveTokens = liveDecision ? (liveDecision.tokens || 0) : 0;
+  const liveLatency = liveDecision ? (liveDecision.latencyMs || 0) : 0;
+  return {
+    seq: session.records.length + 1,
+    task,
+    candidates: candidates.slice(),
+    allowNone,
+    contentLocale,
+    liveTarget,
+    shadowTarget: outcome.shadowTarget,
+    isLegal: outcome.isLegal,
+    matchesLive: outcome.ok && outcome.shadowTarget === liveTarget,
+    error: outcome.errorMsg,
+    liveLatencyMs: liveLatency,
+    shadowLatencyMs: elapsedMs,
+    liveTokens,
+    shadowTokens: outcome.shadowTokens,
+    timestamp: Date.now(),
+  };
 }
 
 /**
@@ -81,66 +140,64 @@ async function _safeRunWithTimeout(fn, timeoutMs) {
  *
  * @param {object} session - 影子会话
  * @param {object} liveDecision - 主对局已产生并被引擎认可的真实决策
- * @param {number} liveDecision.target - 主对局选定目标
- * @param {number} [liveDecision.latencyMs=0] - 主对局决策耗时
- * @param {number} [liveDecision.tokens=0] - 主对局 Token 用量
  * @param {Function} shadowFn - 影子执行函数，返回 Promise<{ target: number, tokens?: number }>
  * @param {object} context - 决策任务上下文
- * @param {string} context.task - 动作任务名
- * @param {Array<number>} context.candidates - 合法候选列表
- * @param {boolean} [context.allowNone=false] - 是否允许放弃操作
- * @param {string} [context.contentLocale='zh-CN'] - 语言
  * @returns {Promise<object>} 比对记录项
  */
 async function evaluateShadowDecision(session, liveDecision, shadowFn, context) {
-  if (!session || !session.enabled || typeof shadowFn !== 'function') {
-    return null;
-  }
+  if (!session || !session.enabled || typeof shadowFn !== 'function') return null;
 
   const { task, candidates = [], allowNone = false, contentLocale = 'zh-CN' } = context || {};
   const startTime = Date.now();
-
   const runResult = await _safeRunWithTimeout(shadowFn, session.timeoutMs);
-  const elapsedMs = Date.now() - startTime;
-
-  let shadowTarget = null;
-  let shadowTokens = 0;
-  let errorMsg = null;
-  let isLegal = false;
-
-  if (runResult.ok && runResult.value) {
-    shadowTarget = runResult.value.target !== undefined ? runResult.value.target : null;
-    shadowTokens = runResult.value.tokens || 0;
-    isLegal = validateCandidateLegal(shadowTarget, candidates, allowNone);
-  } else {
-    errorMsg = runResult.error ? runResult.error.message : 'Unknown execution failure';
-  }
-
-  const liveTarget = liveDecision ? liveDecision.target : null;
-  const liveTokens = liveDecision ? (liveDecision.tokens || 0) : 0;
-  const liveLatency = liveDecision ? (liveDecision.latencyMs || 0) : 0;
-  const matchesLive = runResult.ok && shadowTarget === liveTarget;
-
-  const record = {
-    seq: session.records.length + 1,
-    task,
-    candidates: candidates.slice(),
-    allowNone,
-    contentLocale,
-    liveTarget,
-    shadowTarget,
-    isLegal,
-    matchesLive,
-    error: errorMsg,
-    liveLatencyMs: liveLatency,
-    shadowLatencyMs: elapsedMs,
-    liveTokens,
-    shadowTokens,
-    timestamp: Date.now(),
-  };
-
+  const outcome = normalizeShadowOutcome(runResult, candidates, allowNone);
+  const record = buildShadowRecord(session, {
+    task, candidates, allowNone, contentLocale, liveDecision, outcome,
+    elapsedMs: Date.now() - startTime,
+  });
   session.records.push(record);
   return record;
+}
+
+/** 空会话的指标（合法率/一致率按 1.0 处理） */
+function emptyShadowMetrics() {
+  return {
+    totalDecisions: 0,
+    legalDecisions: 0,
+    legalityRate: 1.0,
+    choiceParityRate: 1.0,
+    errorCount: 0,
+    avgLiveLatencyMs: 0,
+    avgShadowLatencyMs: 0,
+    totalLiveTokens: 0,
+    totalShadowTokens: 0,
+  };
+}
+
+/** 把一条记录累加到 totals */
+function addShadowRecord(totals, r) {
+  if (r.isLegal) totals.legalCount++;
+  if (r.matchesLive) totals.matchCount++;
+  if (r.error) totals.errCount++;
+  totals.totalLiveLat += r.liveLatencyMs || 0;
+  totals.totalShadowLat += r.shadowLatencyMs || 0;
+  totals.sumLiveTokens += r.liveTokens || 0;
+  totals.sumShadowTokens += r.shadowTokens || 0;
+}
+
+/** 从累计值生成对外指标 */
+function metricsFromTotals(t, total) {
+  return {
+    totalDecisions: total,
+    legalDecisions: t.legalCount,
+    legalityRate: Math.round((t.legalCount / total) * 1000) / 1000,
+    choiceParityRate: Math.round((t.matchCount / total) * 1000) / 1000,
+    errorCount: t.errCount,
+    avgLiveLatencyMs: Math.round(t.totalLiveLat / total),
+    avgShadowLatencyMs: Math.round(t.totalShadowLat / total),
+    totalLiveTokens: t.sumLiveTokens,
+    totalShadowTokens: t.sumShadowTokens,
+  };
 }
 
 /**
@@ -152,49 +209,10 @@ async function evaluateShadowDecision(session, liveDecision, shadowFn, context) 
 function computeShadowMetrics(session) {
   const records = (session && session.records) || [];
   const total = records.length;
-  if (total === 0) {
-    return {
-      totalDecisions: 0,
-      legalDecisions: 0,
-      legalityRate: 1.0,
-      choiceParityRate: 1.0,
-      errorCount: 0,
-      avgLiveLatencyMs: 0,
-      avgShadowLatencyMs: 0,
-      totalLiveTokens: 0,
-      totalShadowTokens: 0,
-    };
-  }
-
-  let legalCount = 0;
-  let matchCount = 0;
-  let errCount = 0;
-  let totalLiveLat = 0;
-  let totalShadowLat = 0;
-  let sumLiveTokens = 0;
-  let sumShadowTokens = 0;
-
-  for (const r of records) {
-    if (r.isLegal) legalCount++;
-    if (r.matchesLive) matchCount++;
-    if (r.error) errCount++;
-    totalLiveLat += r.liveLatencyMs || 0;
-    totalShadowLat += r.shadowLatencyMs || 0;
-    sumLiveTokens += r.liveTokens || 0;
-    sumShadowTokens += r.shadowTokens || 0;
-  }
-
-  return {
-    totalDecisions: total,
-    legalDecisions: legalCount,
-    legalityRate: Math.round((legalCount / total) * 1000) / 1000,
-    choiceParityRate: Math.round((matchCount / total) * 1000) / 1000,
-    errorCount: errCount,
-    avgLiveLatencyMs: Math.round(totalLiveLat / total),
-    avgShadowLatencyMs: Math.round(totalShadowLat / total),
-    totalLiveTokens: sumLiveTokens,
-    totalShadowTokens: sumShadowTokens,
-  };
+  if (total === 0) return emptyShadowMetrics();
+  const totals = { legalCount: 0, matchCount: 0, errCount: 0, totalLiveLat: 0, totalShadowLat: 0, sumLiveTokens: 0, sumShadowTokens: 0 };
+  for (const r of records) addShadowRecord(totals, r);
+  return metricsFromTotals(totals, total);
 }
 
 /**

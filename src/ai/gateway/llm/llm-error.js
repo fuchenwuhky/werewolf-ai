@@ -21,6 +21,29 @@ const STALE_SOCKET_CODES = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'ER
 let connErrorCount = 0;
 let connErrorWarned = false;
 
+/** 提取嵌套在 error 对象里的业务字段；不是对象或没有字段时返回 null */
+function nestedErrorFields(j) {
+  const e = j && j.error;
+  if (!e || typeof e !== 'object') return null;
+  if (e.code == null && e.type == null && e.message == null) return null;
+  return { code: String(e.code != null ? e.code : (e.type || '')), message: String(e.message || '') };
+}
+
+/** 提取扁平业务字段；没有 code 时返回 null */
+function flatErrorFields(j) {
+  if (!j || j.code == null) return null;
+  return { code: String(j.code), message: String(j.message || '') };
+}
+
+/**
+ * 从已解析的 JSON 对象中提取业务错误码与信息
+ * @param {any} j 已解析对象
+ * @returns {{code:string,message:string}|null}
+ */
+function extractBusinessFields(j) {
+  return nestedErrorFields(j) || flatErrorFields(j);
+}
+
 /**
  * 从响应文本中解析业务错误码与错误信息（兼容嵌套及扁平格式）
  * @param {string} text - 响应文本
@@ -28,14 +51,10 @@ let connErrorWarned = false;
  */
 function parseBusinessError(text) {
   try {
-    const j = JSON.parse(text);
-    const e = j && j.error;
-    if (e && typeof e === 'object' && (e.code != null || e.type != null || e.message != null)) {
-      return { code: String(e.code != null ? e.code : (e.type || '')), message: String(e.message || '') };
-    }
-    if (j && j.code != null) return { code: String(j.code), message: String(j.message || '') };
-  } catch (_) { /* 非 JSON 响应体（如网关 HTML 错误页） */ }
-  return { code: '', message: '' };
+    return extractBusinessFields(JSON.parse(text)) || { code: '', message: '' };
+  } catch (_) {
+    return { code: '', message: '' };
+  }
 }
 
 /**
@@ -101,6 +120,52 @@ function backoffMs({ attempt, retryAfterMs = null, noBackoff = false, rand = Mat
   return Math.round(base * (0.7 + rand() * 0.6));
 }
 
+/** 配额用尽（致命） */
+function quotaFailure(biz) {
+  return {
+    retryable: false, fatal: true, kind: 'quota', code: biz.code,
+    message: biz.message || `账户配额已用尽（业务码 ${biz.code}）`,
+    nextFlushTime: parseFlushTime(biz.message),
+  };
+}
+
+/** 套餐/权限受限（致命） */
+function policyFailure(biz) {
+  return {
+    retryable: false, fatal: true, kind: 'policy', code: biz.code,
+    message: biz.message || `套餐/权限受限（业务码 ${biz.code}）`,
+    nextFlushTime: null,
+  };
+}
+
+/** 速率限制（可重试） */
+function transientFailure(biz, headers) {
+  return {
+    retryable: true, fatal: false, code: biz.code, rateLimited: true,
+    message: biz.message || `触发速率限制（业务码 ${biz.code}）`,
+    retryAfterMs: parseRetryAfter(headers),
+  };
+}
+
+/** 鉴权/权限失败（致命） */
+function authFailure(biz, status) {
+  return {
+    retryable: false, fatal: true, kind: 'policy', code: biz.code,
+    message: biz.message || `鉴权/权限失败（HTTP ${status}），请检查 API Key 与模型权限`,
+    nextFlushTime: null,
+  };
+}
+
+/** 其它 HTTP 失败：429/5xx 可重试 */
+function genericFailure(status, biz, headers) {
+  return {
+    retryable: status === 429 || status >= 500, fatal: false, code: biz.code,
+    rateLimited: status === 429,
+    message: biz.message || `HTTP ${status}`,
+    retryAfterMs: parseRetryAfter(headers),
+  };
+}
+
 /**
  * 将 HTTP 状态码与响应体分类为重试或致命处置
  * @param {number} status - HTTP 状态码
@@ -110,41 +175,11 @@ function backoffMs({ attempt, retryAfterMs = null, noBackoff = false, rand = Mat
  */
 function classifyFailure(status, text, headers) {
   const biz = parseBusinessError(text);
-  const code = biz.code;
-  if (QUOTA_BIZ_CODES.has(code)) {
-    return {
-      retryable: false, fatal: true, kind: 'quota', code,
-      message: biz.message || `账户配额已用尽（业务码 ${code}）`,
-      nextFlushTime: parseFlushTime(biz.message),
-    };
-  }
-  if (POLICY_BIZ_CODES.has(code)) {
-    return {
-      retryable: false, fatal: true, kind: 'policy', code,
-      message: biz.message || `套餐/权限受限（业务码 ${code}）`,
-      nextFlushTime: null,
-    };
-  }
-  if (TRANSIENT_BIZ_CODES.has(code)) {
-    return {
-      retryable: true, fatal: false, code, rateLimited: true,
-      message: biz.message || `触发速率限制（业务码 ${code}）`,
-      retryAfterMs: parseRetryAfter(headers),
-    };
-  }
-  if (status === 401 || status === 403) {
-    return {
-      retryable: false, fatal: true, kind: 'policy', code,
-      message: biz.message || `鉴权/权限失败（HTTP ${status}），请检查 API Key 与模型权限`,
-      nextFlushTime: null,
-    };
-  }
-  return {
-    retryable: status === 429 || status >= 500, fatal: false, code,
-    rateLimited: status === 429,
-    message: biz.message || `HTTP ${status}`,
-    retryAfterMs: parseRetryAfter(headers),
-  };
+  if (QUOTA_BIZ_CODES.has(biz.code)) return quotaFailure(biz);
+  if (POLICY_BIZ_CODES.has(biz.code)) return policyFailure(biz);
+  if (TRANSIENT_BIZ_CODES.has(biz.code)) return transientFailure(biz, headers);
+  if (status === 401 || status === 403) return authFailure(biz, status);
+  return genericFailure(status, biz, headers);
 }
 
 /** 获取 keep-alive 相关的死连接错误统计 */

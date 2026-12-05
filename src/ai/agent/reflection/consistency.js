@@ -68,6 +68,33 @@ function targetTruthText(seat, t) {
 }
 
 /**
+ * 自认身份类宣称的判定：只有“好人假跳神职”才算矛盾
+ * @param {string} kind 宣称类型
+ * @param {object} speaker 说话者真值
+ * @returns {string|null}
+ */
+function selfClaimReason(kind, speaker) {
+  if (!GOD_KINDS.has(kind)) return null; // 自称村民/other 不是"假跳神职"
+  if (kind === speaker.role) return null; // 他真的就是这个神职，如实报牌
+  return `好人阵营假跳神职（自称${KIND_NAME[kind] || '身份'}，实际是${describeRole(speaker)}）：这会把"真神职是谁"送给狼队，必须复核`;
+}
+
+/**
+ * 真预言家查验宣称的判定：与引擎查验口径相反才算矛盾
+ * @param {string} value 宣称结果
+ * @param {object} speaker 说话者真值
+ * @param {object} target 被查验者真值
+ * @param {number} subject 被谈论座位
+ * @returns {string|null}
+ */
+function seerClaimReason(value, speaker, target, subject) {
+  const actualWolf = seenAsWolf(target.role);
+  if (value === 'wolf' && !actualWolf) return `真预言家的查验结论与真值相反：${subject}号的实际查验结果是好人，不可能得出查杀`;
+  if (value === 'good' && actualWolf) return `真预言家的查验结论与真值相反：${subject}号的实际查验结果是狼人，不可能得出金水`;
+  return null;
+}
+
+/**
  * 判一条宣称是否算矛盾，返回一句中文理由；不算则返回 null。
  * 判定顺序即边界顺序：身份未知 → 不判；狼 → 不判；自认身份 → 只有"好人假跳神职"；
  * 查验 → 只有真预言家才判（其余人当时无从知道，不属于"说错"）。
@@ -75,20 +102,55 @@ function targetTruthText(seat, t) {
 function contradictionReason({ kind, subject, value, speaker, target }) {
   if (!speaker) return null; // 座位/角色未知（未发牌、越界）：宁缺勿错，不判矛盾
   if (speaker.team === 'wolf') return null; // 边界①：狼必须能撒谎
-
-  if (subject === 0) {
-    if (!GOD_KINDS.has(kind)) return null; // 自称村民/other 不是"假跳神职"
-    if (kind === speaker.role) return null; // 他真的就是这个神职，如实报牌
-    return `好人阵营假跳神职（自称${KIND_NAME[kind] || '身份'}，实际是${describeRole(speaker)}）：这会把"真神职是谁"送给狼队，必须复核`;
-  }
-
+  if (subject === 0) return selfClaimReason(kind, speaker);
   if (kind !== 'seer') return null; // 用药类宣称不进矛盾：审计只判可硬核对的身份真值
   if (speaker.role !== 'seer') return null; // 边界③：他不是预言家，当时不可能知道，算什么"说错"
   if (!target) return null;
-  const actualWolf = seenAsWolf(target.role);
-  if (value === 'wolf' && !actualWolf) return `真预言家的查验结论与真值相反：${subject}号的实际查验结果是好人，不可能得出查杀`;
-  if (value === 'good' && actualWolf) return `真预言家的查验结论与真值相反：${subject}号的实际查验结果是狼人，不可能得出金水`;
-  return null;
+  return seerClaimReason(value, speaker, target, subject);
+}
+
+/** 提取 claim 事件的座位、类型、对象、结果与天数 */
+function claimFields(e) {
+  const d = e.data || {};
+  return {
+    seat: Number(e.actor) || 0,
+    kind: String(d.kind || 'other'),
+    subject: Number(d.subject) || 0,
+    value: String(d.value || ''),
+    day: Number(d.day != null ? d.day : e.day) || 0,
+  };
+}
+
+/** 生成被谈论座位的真值文案 */
+function claimTruthText(seat, subject, speaker, target) {
+  if (subject) return targetTruthText(subject, target);
+  return speaker ? `${seat}号实际是${describeRole(speaker)}` : `${seat}号身份未知`;
+}
+
+/** 当时是否有渠道知道：自己的牌当然知道，别人的查验只有真预言家知道 */
+function claimWasKnowable(subject, speaker, kind) {
+  return subject === 0 ? true : !!(speaker && speaker.role === kind);
+}
+
+/**
+ * 把一条 claim 事件转成审计行；非 claim 返回 null。
+ * @param {object} game 对局
+ * @param {object} e 事件
+ * @returns {{row: object, contradiction: object|null}|null}
+ */
+function buildClaimRow(game, e) {
+  if (!e || e.type !== 'claim') return null;
+  const { seat, kind, subject, value, day } = claimFields(e);
+  const speaker = roleTruthOf(game, seat);
+  const target = subject ? roleTruthOf(game, subject) : null;
+  const said = renderClaim(e.data || {});
+  const truth = claimTruthText(seat, subject, speaker, target);
+  const wasKnowable = claimWasKnowable(subject, speaker, kind);
+  const reason = contradictionReason({ kind, subject, value, speaker, target });
+  return {
+    row: { day, seat, said, truth, wasKnowable },
+    contradiction: reason ? { day, seat, kind, subject, value, said, truth, reason } : null,
+  };
 }
 
 /**
@@ -100,30 +162,12 @@ function consistencyFacts(game) {
   const rows = [];
   const contradictions = [];
   const events = game && Array.isArray(game.events) ? game.events : [];
-
   for (const e of events) {
-    if (!e || e.type !== 'claim') continue;
-    const d = e.data || {};
-    const seat = Number(e.actor) || 0;
-    const kind = String(d.kind || 'other');
-    const subject = Number(d.subject) || 0; // 0 = 自认身份
-    const value = String(d.value || '');
-    // data.day 是"说这句话的那一天"（claims.js 落账时写入），顶层 e.day 是事件发生的天数，两者一致时取前者
-    const day = Number(d.day != null ? d.day : e.day) || 0;
-
-    const speaker = roleTruthOf(game, seat);
-    const target = subject ? roleTruthOf(game, subject) : null;
-    const said = renderClaim(d);
-    const truth = subject ? targetTruthText(subject, target) : (speaker ? `${seat}号实际是${describeRole(speaker)}` : `${seat}号身份未知`);
-    // 当时有没有渠道知道：自己的牌自己当然知道；别人的查验/用药，只有真的坐在那个位置上才知道
-    const wasKnowable = subject === 0 ? true : !!(speaker && speaker.role === kind);
-
-    rows.push({ day, seat, said, truth, wasKnowable });
-
-    const reason = contradictionReason({ kind, subject, value, speaker, target });
-    if (reason) contradictions.push({ day, seat, kind, subject, value, said, truth, reason });
+    const item = buildClaimRow(game, e);
+    if (!item) continue;
+    rows.push(item.row);
+    if (item.contradiction) contradictions.push(item.contradiction);
   }
-
   return { rows, contradictions };
 }
 
