@@ -118,6 +118,46 @@ function formatCost(amount, currency) {
 }
 
 /**
+ * 构造“价格未知”的统一返回对象
+ * @param {object} input - { model, reason, reasonZh, reasonEn, unknownUsageRequests }
+ * @returns {object}
+ */
+function unknownCost({ model, reason, reasonZh, reasonEn, unknownUsageRequests }) {
+  return {
+    known: false,
+    status: 'unknown',
+    reason,
+    reasonZh,
+    reasonEn,
+    currency: null,
+    displayCost: '未知',
+    displayCostEn: 'Unknown',
+    reportedCost: null,
+    estimatedCost: null,
+    model: model || 'unknown',
+    source: 'unknown',
+    effectiveDate: null,
+    hasUnknownUsage: unknownUsageRequests > 0,
+    unknownUsageRequests,
+  };
+}
+
+/**
+ * 按官方单价计算一组 token 用量的费用；cachedTokens 不超过 promptTokens。
+ * @param {object} usage token 用量
+ * @param {object} pricing 价目
+ * @returns {number} 费用
+ */
+function usageCost(usage, pricing) {
+  const promptTokens = Math.max(0, Number(usage.promptTokens) || 0);
+  const cachedTokens = Math.max(0, Math.min(promptTokens, Number(usage.cachedTokens) || 0));
+  const completionTokens = Math.max(0, Number(usage.completionTokens) || 0);
+  return ((promptTokens - cachedTokens) * (pricing.inputPerMillion / 1e6))
+    + (cachedTokens * (pricing.cachedInputPerMillion / 1e6))
+    + (completionTokens * (pricing.outputPerMillion / 1e6));
+}
+
+/**
  * 计算一次调用的费用；只有“模型在官方价目表 + 端点是该供应商官方直连”才给已知价。
  * 未列出的模型、第三方网关或自定义端点返回 unknown，绝不套用官方直连价。
  * reported 与 estimated 的 token 都会先归一到非负；cachedTokens 不超过 promptTokens。
@@ -141,64 +181,29 @@ function calculateCost({
 
   // 1. Unlisted model
   if (!pricing) {
-    return {
-      known: false,
-      status: 'unknown',
+    return unknownCost({
+      model,
       reason: 'unlisted_model',
       reasonZh: '未列入直连官方基准价目的模型，价格未知',
       reasonEn: 'Model not listed in official reference pricing table',
-      currency: null,
-      displayCost: '未知',
-      displayCostEn: 'Unknown',
-      reportedCost: null,
-      estimatedCost: null,
-      model: model || 'unknown',
-      source: 'unknown',
-      effectiveDate: null,
-      hasUnknownUsage: unknownUsageRequests > 0,
       unknownUsageRequests,
-    };
+    });
   }
 
   // 2. Gateway / Proxy / Custom Endpoint (Must NOT apply official direct list prices)
   if (!isOfficialDirectEndpoint(baseUrl, pricing.provider)) {
-    return {
-      known: false,
-      status: 'unknown',
+    return unknownCost({
+      model,
       reason: 'gateway_or_custom_endpoint',
       reasonZh: '非官方直连端点或第三方网关套餐，不能套用官方直连价格',
       reasonEn: 'Gateway, proxy, or custom endpoint; official direct list prices not applicable',
-      currency: null,
-      displayCost: '未知',
-      displayCostEn: 'Unknown',
-      reportedCost: null,
-      estimatedCost: null,
-      model: model || 'unknown',
-      source: 'unknown',
-      effectiveDate: null,
-      hasUnknownUsage: unknownUsageRequests > 0,
       unknownUsageRequests,
-    };
+    });
   }
 
   // 3. Official direct endpoint + known model
-  const promptTokens = Math.max(0, Number(reported.promptTokens) || 0);
-  const cachedTokens = Math.max(0, Math.min(promptTokens, Number(reported.cachedTokens) || 0));
-  const regularPrompt = promptTokens - cachedTokens;
-  const completionTokens = Math.max(0, Number(reported.completionTokens) || 0);
-
-  const reportedCost = (regularPrompt * (pricing.inputPerMillion / 1e6))
-    + (cachedTokens * (pricing.cachedInputPerMillion / 1e6))
-    + (completionTokens * (pricing.outputPerMillion / 1e6));
-
-  const estPrompt = Math.max(0, Number(estimated.promptTokens) || 0);
-  const estCached = Math.max(0, Math.min(estPrompt, Number(estimated.cachedTokens) || 0));
-  const estCompletion = Math.max(0, Number(estimated.completionTokens) || 0);
-
-  const estimatedCost = ((estPrompt - estCached) * (pricing.inputPerMillion / 1e6))
-    + (estCached * (pricing.cachedInputPerMillion / 1e6))
-    + (estCompletion * (pricing.outputPerMillion / 1e6));
-
+  const reportedCost = usageCost(reported, pricing);
+  const estimatedCost = usageCost(estimated, pricing);
   return {
     known: true,
     status: 'known',

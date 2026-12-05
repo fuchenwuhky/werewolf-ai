@@ -320,7 +320,14 @@ class DeviceUsageLedger {
     this._applyOutcome(cat, mod, outcomeKeyOf(finalStatus));
 
     const { usageValues, usageSource } = this._usageFor(row, cat, mod, usage);
-    const record = createSettledRecord(row, finalStatus, row.sent, usageSource, usageValues, httpStatus, errorCode);
+    const record = createSettledRecord(row, {
+      status: finalStatus,
+      sent: row.sent,
+      usageSource,
+      usage: usageValues,
+      httpStatus,
+      errorCode,
+    });
     recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }
@@ -356,7 +363,15 @@ class DeviceUsageLedger {
       model: mod,
       at: outcome.at,
     };
-    const record = createSettledRecord(recordMeta, normStatus, true, usageSource, usageValues, outcome.httpStatus, outcome.errorCode, outcome.endedAt);
+    const record = createSettledRecord(recordMeta, {
+      status: normStatus,
+      sent: true,
+      usageSource,
+      usage: usageValues,
+      httpStatus: outcome.httpStatus,
+      errorCode: outcome.errorCode,
+      endedAt: outcome.endedAt,
+    });
     recordSettlementHistory(this.state, record);
     try { this.persist(); } catch (_) {}
   }

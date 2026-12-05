@@ -34,31 +34,41 @@ class DeviceLedgerStore {
   }
 
   /**
+   * 读取并校验单个账本文件；文件不存在返回 null，读失败或内容损坏抛 failure。
+   * @param {string} target 主文件或 pending 文件路径
+   * @returns {object|null} 合法状态对象或 null
+   */
+  readOne(target) {
+    let raw;
+    try {
+      raw = this.io.readFileSync(target, 'utf8');
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw failure();
+    }
+    let doc;
+    try {
+      if (raw.length > 5 * 1024 * 1024) throw failure();
+      doc = JSON.parse(raw);
+    } catch (_) {
+      throw failure();
+    }
+    if (!doc || !valid(doc.state) || doc.checksum !== sha(JSON.stringify(doc.state))) {
+      throw failure();
+    }
+    return doc.state;
+  }
+
+  /**
    * 读取并校验本地存储的账本状态（优先选取主文件或 pending 中最新 revision 的合法版本）
    * @returns {object|null} 合法状态对象或 null
    */
   read() {
     let chosen = null;
     for (const target of [this.filePath, `${this.filePath}.pending`]) {
-      let raw;
-      try {
-        raw = this.io.readFileSync(target, 'utf8');
-      } catch (err) {
-        if (err.code === 'ENOENT') continue;
-        throw failure();
-      }
-      let doc;
-      try {
-        if (raw.length > 5 * 1024 * 1024) throw failure();
-        doc = JSON.parse(raw);
-      } catch (_) {
-        throw failure();
-      }
-      if (!doc || !valid(doc.state) || doc.checksum !== sha(JSON.stringify(doc.state))) {
-        throw failure();
-      }
-      if (!chosen || doc.state.revision > chosen.revision) {
-        chosen = doc.state;
+      const state = this.readOne(target);
+      if (state && (!chosen || state.revision > chosen.revision)) {
+        chosen = state;
       }
     }
     return chosen;
@@ -96,7 +106,7 @@ class DeviceLedgerStore {
   getLedger(LedgerClass) {
     if (!this.ledger) {
       const saved = this.read();
-      this.ledger = new LedgerClass(saved || initial(), state => this.write(state));
+      this.ledger = new LedgerClass(saved || initial(), this.write.bind(this));
     }
     return this.ledger;
   }

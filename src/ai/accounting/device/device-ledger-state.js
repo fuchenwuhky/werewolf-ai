@@ -107,7 +107,37 @@ function initial() {
  * @returns {boolean}
  */
 function validTokens(obj) {
-  return obj && typeof obj === 'object' && TOKEN_FIELDS.every(k => isCount(obj[k]));
+  if (!obj || typeof obj !== 'object') return false;
+  for (const k of TOKEN_FIELDS) {
+    if (!isCount(obj[k])) return false;
+  }
+  return true;
+}
+
+/**
+ * 校验计数器和 Token 桶的字段类型
+ * @param {object} state 账本状态
+ * @returns {boolean}
+ */
+function validCounts(state) {
+  for (const k of COUNTERS) {
+    if (!isCount(state[k])) return false;
+  }
+  return validTokens(state.reported) && validTokens(state.estimated);
+}
+
+/**
+ * 校验 total／sent／结果计数的数值自洽
+ * @param {object} state 账本状态
+ * @returns {boolean}
+ */
+function validTotals(state) {
+  const expectedTotal = state.succeeded + state.failed + state.cancelled + state.notSent + state.uncertain + state.pending.length;
+  if (state.totalRequests !== expectedTotal) return false;
+  if (state.sentRequests > state.totalRequests) return false;
+  if (state.succeeded + state.failed + state.cancelled > state.sentRequests) return false;
+  if (state.unknownUsageRequests > state.totalRequests) return false;
+  return true;
 }
 
 /**
@@ -117,19 +147,44 @@ function validTokens(obj) {
  */
 function valid(state) {
   if (!state || typeof state !== 'object' || state.version !== 1) return false;
-  if (!COUNTERS.every(k => isCount(state[k]))) return false;
-  if (!validTokens(state.reported) || !validTokens(state.estimated)) return false;
+  if (!validCounts(state)) return false;
   if (!['memory', 'ready', 'pending'].includes(state.storageStatus)) return false;
   if (!Array.isArray(state.pending) || state.pending.length > PENDING_LIMIT) return false;
   if (!Array.isArray(state.recent) || state.recent.length > RECENT_LIMIT) return false;
+  return validTotals(state);
+}
 
-  const expectedTotal = state.succeeded + state.failed + state.cancelled + state.notSent + state.uncertain + state.pending.length;
-  if (state.totalRequests !== expectedTotal) return false;
-  if (state.sentRequests > state.totalRequests) return false;
-  if (state.succeeded + state.failed + state.cancelled > state.sentRequests) return false;
-  if (state.unknownUsageRequests > state.totalRequests) return false;
+/**
+ * 把一个 Token 字段累加进全局/分类/模型桶
+ * @param {object} ctx - { state, catBucket, modBucket, usageValues }
+ * @param {object} usage - 原始用量
+ * @param {string} field - Token 字段名
+ * @returns {string|null} 'reported'／'estimated'；字段无效或为 0 时返回 null
+ */
+function addTokenField(ctx, usage, field) {
+  const val = Number(usage[field]);
+  if (!isCount(val) || val <= 0) return null;
+  ctx.usageValues[field] = val;
+  const source = usage.sources?.[field] || (usage.estimated ? 'estimated' : 'provider');
+  const bucket = source === 'provider' ? 'reported' : 'estimated';
+  ctx.state[bucket][field] += val;
+  ctx.catBucket[bucket][field] += val;
+  ctx.modBucket[bucket][field] += val;
+  return bucket;
+}
 
-  return true;
+/**
+ * 根据字段来源和 incomplete 标记决定 usageSource
+ * @param {object} usage - 原始用量
+ * @param {boolean} hasReported - 是否有上报字段
+ * @param {boolean} hasEstimated - 是否有估算字段
+ * @returns {string} none／unknown／partial／estimated／provider
+ */
+function resolveUsageSource(usage, hasReported, hasEstimated) {
+  if (usage.incomplete) return 'partial';
+  if (hasEstimated && !hasReported) return 'estimated';
+  if (hasReported && hasEstimated) return 'partial';
+  return 'provider';
 }
 
 /**
@@ -142,91 +197,84 @@ function valid(state) {
  */
 function accumulateTokens(state, catBucket, modBucket, usage) {
   const usageValues = emptyTokens();
-  let usageSource = 'none';
-
   if (!usage) {
-    usageSource = 'unknown';
     state.unknownUsageRequests++;
     catBucket.unknownUsageRequests++;
     modBucket.unknownUsageRequests++;
-    return { usageValues, usageSource };
+    return { usageValues, usageSource: 'unknown' };
   }
 
   let hasReported = false;
   let hasEstimated = false;
-
+  const ctx = { state, catBucket, modBucket, usageValues };
   for (const field of TOKEN_FIELDS) {
-    const val = Number(usage[field]);
-    if (isCount(val) && val > 0) {
-      usageValues[field] = val;
-      const src = usage.sources?.[field] || (usage.estimated ? 'estimated' : 'provider');
-      if (src === 'provider') {
-        state.reported[field] += val;
-        catBucket.reported[field] += val;
-        modBucket.reported[field] += val;
-        hasReported = true;
-      } else {
-        state.estimated[field] += val;
-        catBucket.estimated[field] += val;
-        modBucket.estimated[field] += val;
-        hasEstimated = true;
-      }
-    }
+    const bucket = addTokenField(ctx, usage, field);
+    if (bucket === 'reported') hasReported = true;
+    else if (bucket === 'estimated') hasEstimated = true;
   }
 
   if (usage.incomplete) {
-    usageSource = 'partial';
     state.unknownUsageRequests++;
     catBucket.unknownUsageRequests++;
     modBucket.unknownUsageRequests++;
-  } else if (hasEstimated && !hasReported) {
-    usageSource = 'estimated';
-  } else if (hasReported && hasEstimated) {
-    usageSource = 'partial';
-  } else {
-    usageSource = 'provider';
   }
+  return { usageValues, usageSource: resolveUsageSource(usage, hasReported, hasEstimated) };
+}
 
-  return { usageValues, usageSource };
+/**
+ * 把未决 pending 行转成 unknown 结算记录
+ * @param {object} row - pending 行
+ * @returns {object} 结算记录
+ */
+function pendingToRecord(row) {
+  const cat = row.category || 'decision';
+  const mod = row.model || 'unknown';
+  const endedAt = Math.max(Date.now(), row.at || Date.now());
+  return {
+    id: row.id,
+    category: cat,
+    inMatch: row.inMatch ?? (CATEGORIES[cat]?.inMatch ?? false),
+    gameId: row.gameId || null,
+    model: mod,
+    at: row.at,
+    endedAt,
+    status: 'unknown',
+    sent: null,
+    usageSource: 'unknown',
+    usage: emptyTokens(),
+    httpStatus: null,
+    errorCode: 'PROCESS_TERMINATED',
+  };
+}
+
+/**
+ * 把 unknown 记录计入全局与分类/模型桶
+ * @param {object} state - 账本状态
+ * @param {object} record - 结算记录
+ * @returns {void}
+ */
+function applyUncertainRecord(state, record) {
+  state.recent.push(record);
+  state.uncertain++;
+  state.unknownUsageRequests++;
+  if (state.byCategory[record.category]) {
+    state.byCategory[record.category].uncertain++;
+    state.byCategory[record.category].unknownUsageRequests++;
+  }
+  if (state.byModel[record.model]) {
+    state.byModel[record.model].uncertain++;
+    state.byModel[record.model].unknownUsageRequests++;
+  }
 }
 
 /**
  * 启动时恢复未决的挂起请求
  * @param {object} state - 账本状态
+ * @returns {void}
  */
 function recoverPendingRequests(state) {
   for (const row of state.pending) {
-    const cat = row.category || 'decision';
-    const mod = row.model || 'unknown';
-    const endedAt = Math.max(Date.now(), row.at || Date.now());
-
-    const record = {
-      id: row.id,
-      category: cat,
-      inMatch: row.inMatch ?? (CATEGORIES[cat]?.inMatch ?? false),
-      gameId: row.gameId || null,
-      model: mod,
-      at: row.at,
-      endedAt,
-      status: 'unknown',
-      sent: null,
-      usageSource: 'unknown',
-      usage: emptyTokens(),
-      httpStatus: null,
-      errorCode: 'PROCESS_TERMINATED',
-    };
-    state.recent.push(record);
-    state.uncertain++;
-    state.unknownUsageRequests++;
-
-    if (state.byCategory[cat]) {
-      state.byCategory[cat].uncertain++;
-      state.byCategory[cat].unknownUsageRequests++;
-    }
-    if (state.byModel[mod]) {
-      state.byModel[mod].uncertain++;
-      state.byModel[mod].unknownUsageRequests++;
-    }
+    applyUncertainRecord(state, pendingToRecord(row));
   }
   state.pending = [];
   state.recent = state.recent.slice(-RECENT_LIMIT);
@@ -236,16 +284,17 @@ function recoverPendingRequests(state) {
 /**
  * 格式化已结算的调用流水记录
  * @param {object} meta - 请求元数据
- * @param {string} status - 最终状态
- * @param {boolean|null} sent - 是否发送
- * @param {string} usageSource - 用量来源
- * @param {object} usage - Token 详细用量
- * @param {number|null} httpStatus - HTTP 状态码
- * @param {string|null} errorCode - 错误码
- * @param {number} [endedAt] - 结束时间戳
+ * @param {object} outcome - 结算结果
+ * @param {string} outcome.status - 最终状态
+ * @param {boolean|null} outcome.sent - 是否发送
+ * @param {string} outcome.usageSource - 用量来源
+ * @param {object} outcome.usage - Token 详细用量
+ * @param {number|null} outcome.httpStatus - HTTP 状态码
+ * @param {string|null} outcome.errorCode - 错误码
+ * @param {number} [outcome.endedAt] - 结束时间戳
  * @returns {object} 流水记录
  */
-function createSettledRecord(meta, status, sent, usageSource, usage, httpStatus, errorCode, endedAt = Date.now()) {
+function createSettledRecord(meta, { status, sent, usageSource, usage, httpStatus, errorCode, endedAt = Date.now() } = {}) {
   return {
     id: meta.id,
     category: meta.category,
