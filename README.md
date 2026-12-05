@@ -4,11 +4,11 @@
 
 账号采用**本机多玩家档案**，不是云账号：无需密码，不做云同步。支持玩家自定义头像、私人笔记、对局归属、战绩与档案导入导出。
 
-当前版本源：`1.5.4`，Android versionCode：`11`。2026-10-08 计划前快照：HEAD 为 `1f9e880`，当时有未提交的拆分和 UI 修改、ESLint 阻断及安装包差异。详情见[状态快照](docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)和[问题上报](docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)；后续进度按下方 C01 入口及新证据核对，不沿用旧 HEAD 或据此宣称整体通过。
+当前版本源：`1.5.4`，Android versionCode：`11`。2026-10-08 计划前快照：HEAD 为 `1f9e880`，当时有未提交的拆分和 UI 修改、ESLint 阻断及安装包差异。详情见[状态快照](docs/collaboration/reports/STA-20261008-001-workspace-status-v1.0.md)和[问题上报](docs/collaboration/reports/ISS-20261008-001-workspace-gates-v1.0.md)；后续进度按 [C01 历史记录](docs/work-items/2026/C01-web-debt/README.md) 及新证据核对，不沿用旧 HEAD 或据此宣称整体通过。
 
-协作入口：[协作规定与审批流程 v1.1](docs/collaboration/GOV-0001-collaboration-rules-v1.2.md)、[计划与交付表单](docs/collaboration/templates/README.md)、[文档索引](docs/README.md)。开始新任务前先研究和评估，用户批准计划后再形成路线图施工。
+协作入口（2026-12-05 按 GOV-0001 v3.1 重新初始化）：[协作约定](docs/collaboration/GOV-0001-协作约定-v3.1.md)、[当前一件](docs/collaboration/NOW-0001-当前一件.md)、[文档总台账](docs/IDX-0001-文档总台账-v1.0.md)、[初始化记录](docs/initialization/INI-0001-项目初始化记录-v1.0.md)。旧 GOV v1.2、旧文档索引与旧 C01 计划转为历史，不构成当前批准或验收。
 
-当前周期：[C01 后端／前端已批准计划与路线](docs/work-items/2026/C01-web-debt/README.md)。两份原计划及共享引用路径补充已批准，后端施工中，前端等待后端验收与明确开工授权。先后端清债并验收，再前端清债与网页精修；当前不打包、不升安装版本。每阶段本地提交，两端及用户网页验收通过后合主线并在周期末推送，再进入下周期。下文构建命令仅保留使用说明，不代表当前获得打包许可。
+当前状态：旧 C01 网页技术债周期未按新约定重新立项；其计划、交付与分支保留原样，是否继续由用户决定（见 [NOW-0001](docs/collaboration/NOW-0001-当前一件.md)）。网页优先、暂停打包的旧周期限制在用户明确解除前继续有效；下文构建命令仅保留使用说明，不代表当前获得打包许可。
 
 ## 历史交接记录 2026-10-05
 
