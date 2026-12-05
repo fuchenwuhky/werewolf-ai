@@ -28,7 +28,7 @@
 
 目标：以上全部归零；不能归零的逐项写 ISS/CHK 并取得用户 DEC，不得整体豁免。
 
-P3/P4 第一批后（2026-12-05）：合计 **23**（`src/ai` 4、`src/engine` 13、根级＋server 0、test 密度 6、scripts 0）；详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
+C02 收口（2026-12-05）：合计 **15**（`src/ai` 4、`src/engine` 5、根级＋server 0、test 密度 6、scripts 0），全部按 [DEC-20261205-005](../../../decisions/DEC-20261205-005-C02结构债逐项限期例外-v1.0.md) 限期例外；完整 gate 退出 0。详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
 
 ## 3. 范围与不变量
 
