@@ -28,7 +28,7 @@
 
 目标：以上全部归零；不能归零的逐项写 ISS/CHK 并取得用户 DEC，不得整体豁免。
 
-P1 shadow/gateway 批次后（2026-12-05）：合计 **76**（`src/ai` 15、`src/engine` 44、根级＋server 10、test 密度 6、scripts 1）；详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
+P1 prompts/json 批次后（2026-12-05）：合计 **70**（`src/ai` 9、`src/engine` 44、根级＋server 10、test 密度 6、scripts 1）；详见 [CHK-20261205-001](CHK-20261205-001-C02-backend-debt-v0.1.md)。
 
 ## 3. 范围与不变量
 

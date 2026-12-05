@@ -20,7 +20,8 @@
 | P1-5 | `src/ai/scheduling/budgets/request-budget`＋`src/ai/context/context-transcript` 14 项：预算 7 注释、实录 7（2 复杂度＋5 回调） | 施工完成 | 未开始 | 本次提交；结构债 109→95；`npm test` 2462/0 |
 | P1-6 | `src/ai/scheduling` 7 项：`effort` 2、`scheduler-keys` 3、`scheduler-queue` 2 | 施工完成 | 未开始 | 本次提交；结构债 95→88；`npm test` 2462/0 |
 | P1-7 | `shadow-adapter` 7、`consistency` 2、`stream` 1、`llm-error` 2，共 12 项 | 施工完成 | 未开始 | 本次提交；结构债 88→76；`npm test` 2462/0 |
-| P1-8 | `src/ai` 其余子域 15 项（`prompts` 6、`decision-evidence` 2、`runtime` 4、`llm-payload` 3） | 未开始 | 未开始 | — |
+| P1-8 | `prompts.js` 4 项（3 回调＋1 参数对象）＋`agent-json` 2 项（复杂度/嵌套） | 施工完成 | 未开始 | 本次提交；结构债 76→70；`npm test` 2462/0 |
+| P1-9 | `src/ai` 最后 9 项（`taskInstruction` 2、`decision-evidence` 2、`agent-telemetry` 2、`llm-payload` 3） | 未开始 | 未开始 | — |
 | P2 | `src/engine` 44 项 | 未开始 | 未开始 | — |
 | P3 | `src/` 根级 7＋`server.js` 3＋test 密度 6 | 未开始 | 未开始 | — |
 | P4 | RF-C7 C：checks＋eval 收口、顶层 scripts 豁免、基线收缩 | 未开始 | 未开始 | — |
@@ -30,12 +31,12 @@
 
 | 范围 | 当前 | 目标 |
 |---|---:|---:|
-| `src/ai` | 15 | 0 |
+| `src/ai` | 9 | 0 |
 | `src/engine` | 44 | 0 |
 | `src/` 根级＋`server.js` | 10 | 0 |
 | `test/` 密度 | 6 | 0 |
 | `scripts/` | 1 | 0 |
-| **合计** | **76** | **0** |
+| **合计** | **70** | **0** |
 
 ## 3 已裁决口径
 

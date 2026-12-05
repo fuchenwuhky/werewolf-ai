@@ -26,13 +26,28 @@ function speechTimeline(game, player, req, contract) {
   return evidence.render(contract || evidence.build(game, player, req), player);
 }
 
+/** 候选目标提示；无候选时返回空串 */
+function candidateNote(list) {
+  return list && list.length ? `可选目标座位：${list.join('、')}。` : '';
+}
+
+/** 生成一句发言的 JSON 示例 */
+function speechExample(text, extra = {}) {
+  return JSON.stringify({ text, intent: 'question', evidenceIds: [], ...extra });
+}
+
+/** 某角色一句经验教训里的终局真值行 */
+function truthLine(p) {
+  return `${p.seat}号 ${p.name}=${ROLES[p.role].name}（${p.alive ? '存活' : '出局'}）`;
+}
+
 /** 每种任务的指令与 JSON 格式要求 */
 function taskInstruction(game, player, req, contract) {
-  if (game.contentLocale === 'en-US') return English.task(game, player, req, contract);
-  const cand = (list) => (list && list.length ? `可选目标座位：${list.join('、')}。` : '');
+  const isEnglish = game.contentLocale === 'en-US';
+  if (isEnglish) return English.task(game, player, req, contract);
+  const cand = candidateNote;
   const retryNote = req._retryNote ? `\n\n⚠️ ${req._retryNote}` : '';
   const base = speechTimeline(game, player, req, contract) + '\n请只输出一个 JSON 对象，不要输出任何其他文字或代码围栏。';
-  const speechExample = (text, extra = {}) => JSON.stringify({ text, intent: 'question', evidenceIds: [], ...extra });
   // 宣称自报（B2）：真正的账本由引擎扫发言正文得到，这里只是让模型补上规则扫不到的措辞
   const claimsNote = '若发言包含身份自称或查验/用药宣称，请在 claims 里列出（没有就空数组）：'
     + '{"claims":[{"kind":"seer/witch/guard/hunter/villager/other","subject":<座位号，自认身份填0>,"value":"self/wolf/good/save/poison"}]}。'
@@ -61,6 +76,7 @@ function taskInstruction(game, player, req, contract) {
     (team === 'wolf'
       ? '④ 狼人纪律：不要和队友整齐投同一个人（票型一致=当场暴露关系）；必要时可以投队友保命或做身份；优先把票投向神职嫌疑（带节奏、被金水指认的人），而不是随便找低调的人。'
       : '④ 好人纪律：把票投给"最可能被狼推出去的好人"要慎重——票型分裂会让狼钻空子；神职嫌疑与发言矛盾优先，别只因为某人低调就投他。');
+  // 任务分发：按任务类型返回不同的提示词与 JSON 格式要求。
   switch (req.task) {
     case 'speech':
       if (req.canExplode) {
@@ -161,9 +177,9 @@ function taskInstruction(game, player, req, contract) {
 /** 局终复盘指令：对照"当时的判断"与"终局真相"提炼跨局经验（借鉴清华 Werewolf 框架 critical mind） */
 function lessonInstruction(game, player, digestsText) {
   if (game.contentLocale === 'en-US') return English.lessons(game, player, digestsText);
-  const truth = game.players
-    .map((p) => `${p.seat}号 ${p.name}=${ROLES[p.role].name}（${p.alive ? '存活' : '出局'}）`)
-    .join('；');
+  const truthParts = [];
+  for (const p of game.players) truthParts.push(truthLine(p));
+  const truth = truthParts.join('；');
   return [
     `你是狼人杀游戏中的 ${player.seat}号，本局身份【${ROLES[player.role].name}】，本局已结束：${game.winner === 'good' ? '好人阵营获胜' : game.winner === 'wolf' ? '狼人阵营获胜' : '平局（未分胜负）'}，你所在的阵营${game.winner === 'good' || game.winner === 'wolf' ? ((game.categoryOf(player) === 'wolf') === (game.winner === 'wolf') ? '获胜' : '失败') /* 整改 LOGIC-01：暗恋者按绑定对象的最终阵营结算 */ : '未分胜负'}。`,
     '',
@@ -180,7 +196,7 @@ function lessonInstruction(game, player, digestsText) {
 }
 
 /** 每日反思指令：把刚结束的一天压缩成结构化纪要 + 更新怀疑度表（借鉴 AgentVerse/清华框架的 reflection） */
-function reflectionInstruction(game, player, day, eventsText, days) {
+function reflectionInstruction(game, player, { day, eventsText, days }) {
   if (game.contentLocale === 'en-US') return English.reflection(game, player, day, eventsText, days);
   const span = days && days.length > 1
     ? `第 ${days[0]} 天到第 ${day} 天（其中若干天信息量很低，已合并为一条纪要）`

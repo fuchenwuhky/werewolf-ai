@@ -336,7 +336,7 @@ function buildEventsText(g, days, ledger) {
 async function performReflection(agent, req) {
   const { g, day, days, ledger, storeDigest } = req;
   const eventsText = buildEventsText(g, days, ledger);
-  const promptText = reflectionInstruction(g, agent.player, day, eventsText, days);
+  const promptText = reflectionInstruction(g, agent.player, { day, eventsText, days });
   const rkey = journal.keyOf({ gameId: g.id, day, phase: 'reflect', seq: 0, seat: agent.player.seat, task: 'reflect', contentLocale: g.contentLocale });
   const rph = journal.sha1(promptText);
   let content, output;
