@@ -44,7 +44,34 @@ const DAMAGE_RULES = {
   charm_follow: { prio: 2, night: false, charm: false, label: '殉情' },
 };
 
-const prioOf = (cause) => (DAMAGE_RULES[cause] ? DAMAGE_RULES[cause].prio : 2);
+/** 死因优先级；未知死因按 2 处理 */
+function prioOf(cause) {
+  return DAMAGE_RULES[cause] ? DAMAGE_RULES[cause].prio : 2;
+}
+
+/** 守卫动作里是否有任意人守了目标 */
+function isGuardedBy(actions, target) {
+  for (const g of actions) {
+    if (g.target === target) return true;
+  }
+  return false;
+}
+
+/** 守卫动作里是否有守卫自守 */
+function isSelfGuarded(actions, target) {
+  for (const g of actions) {
+    if (g.target === target && g.seat === target) return true;
+  }
+  return false;
+}
+
+/** 队列里是否已有该座位的伤害 */
+function isSeatInQueue(queue, seat) {
+  for (const d of queue) {
+    if (d.seat === seat) return true;
+  }
+  return false;
+}
 
 /** 该死因是否触发狼美人殉情链 */
 function triggersCharm(cause) {
@@ -69,14 +96,14 @@ function collectNightDamage(game) {
   const guardActions = n.guardActions || [];
   const poisonTargets = n.poisonTargets || [];
   if (wolfKill > 0) {
-    const guarded = guardActions.some((g) => g.target === wolfKill);
+    const guarded = isGuardedBy(guardActions, wolfKill);
     if (n.saved && guarded) {
       // 同守同救：按板规开关判定
       if (game.rules.milkThrough === 'die') {
         queue.push({ seat: wolfKill, cause: 'wolf_kill' });
       } else if (game.rules.milkThrough === 'guardDies') {
         // 只有"守卫自守被刀又被救"时才死
-        const selfGuard = guardActions.some((g) => g.target === wolfKill && g.seat === wolfKill);
+        const selfGuard = isSelfGuarded(guardActions, wolfKill);
         if (selfGuard) queue.push({ seat: wolfKill, cause: 'wolf_kill' });
       } // cancel：无人死
     } else if (!n.saved && !guarded) {
@@ -101,7 +128,7 @@ function collectNightDamage(game) {
 function applyDreamEffects(game, queue) {
   const dreamActions = (game.night && game.night.dreamActions) || [];
   for (const a of dreamActions) {
-    const dreamerDies = queue.some((d) => d.seat === a.seat);
+    const dreamerDies = isSeatInQueue(queue, a.seat);
     if (dreamerDies) {
       queue.push({ seat: a.target, cause: 'dream_follow' });
       continue;
@@ -117,13 +144,22 @@ function applyDreamEffects(game, queue) {
   return queue;
 }
 
+/** 死因排序：优先级小者在前，同优先级按座位升序 */
+function compareDamage(a, b) {
+  return prioOf(a.cause) - prioOf(b.cause) || a.seat - b.seat;
+}
+
 /** ③ 去重：同一人一夜只死一次，死因取规则表里 prio 最小者 */
 function dedupeDamage(queue) {
   const seen = new Set();
-  return queue
-    .slice()
-    .sort((a, b) => prioOf(a.cause) - prioOf(b.cause) || a.seat - b.seat)
-    .filter((d) => { if (seen.has(d.seat)) return false; seen.add(d.seat); return true; });
+  const sorted = queue.slice().sort(compareDamage);
+  const out = [];
+  for (const d of sorted) {
+    if (seen.has(d.seat)) continue;
+    seen.add(d.seat);
+    out.push(d);
+  }
+  return out;
 }
 
 /** 完整结算：采集 → 摄梦 → 去重。返回值即"今晚谁死了、因何而死"。 */

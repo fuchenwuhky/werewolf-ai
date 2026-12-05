@@ -24,18 +24,21 @@
  * @returns {{ highlights: string[], missteps: string[], notes: string[], assessmentEntries: { highlights: object[], missteps: object[], notes: object[] } }}
  */
 function evaluateAssessments({ votes, checks, witchActs, guards, myKills, shots, duels, explodes, myTeam, seat, game, roleName, teamOf }) {
-  const helpsMe = (t) => (t === 'wolf') !== (myTeam === 'wolf');
+  /** 该阵营是否在帮“我”这一方 */
+  function helpsMe(t) { return (t === 'wolf') !== (myTeam === 'wolf'); }
   const iAmWolf = myTeam === 'wolf';
-  const allyCn = (t) => (t === 'wolf' ? '狼人' : '好人');
+  /** 阵营的中文名 */
+  function allyCn(t) { return t === 'wolf' ? '狼人' : '好人'; }
   const missteps = [];
   const highlights = [];
   const notes = [];
   const assessmentEntries = { highlights: [], missteps: [], notes: [] };
   const buckets = { highlights, missteps, notes };
-  const addFact = (bucket, text, code, params) => {
+  /** 记录一条可展示事实及其结构化条目 */
+  function addFact(bucket, text, code, params) {
     buckets[bucket].push(text);
     assessmentEntries[bucket].push({ code, ...params });
-  };
+  }
 
   for (const v of votes) {
     const where = `第${v.day}天${v.stage}投给 ${v.target}号${v.targetName}（${roleName(v.targetRole)}）`;
@@ -112,6 +115,11 @@ function evaluateAssessments({ votes, checks, witchActs, guards, myKills, shots,
   return { highlights, missteps, notes, assessmentEntries };
 }
 
+/** 按“第N天”里的数字升序 */
+function byDay(a, b) {
+  return (parseInt(a.slice(1), 10) || 0) - (parseInt(b.slice(1), 10) || 0);
+}
+
 /**
  * 提取全局转折点事件（放逐与狼刀死亡）
  *
@@ -129,7 +137,7 @@ function extractTurningPoints(game, exiles, roleName, causeCn) {
   for (const p of game.players) {
     if (p.deathCause === 'wolf_kill' && p.deathDay) turningPoints.push(`第${p.deathDay}夜 ${p.seat}号${p.name}（${roleName(p.role)}）${causeCn(p.deathCause)}`);
   }
-  turningPoints.sort((a, b) => (parseInt(a.slice(1), 10) || 0) - (parseInt(b.slice(1), 10) || 0));
+  turningPoints.sort(byDay);
   return turningPoints;
 }
 
