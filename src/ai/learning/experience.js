@@ -14,7 +14,34 @@ const path = require('path');
 const MAX_PER_ROLE = 24;
 const INJECT_LIMIT = 6; // 开局注入 system 的经验条数
 
+/**
+ * 归一化一条经验；非法或空文本返回 null。
+ * @param {object} e 原始条目
+ * @returns {{role: string, text: string, boardSize: number|null}|null}
+ */
+function normalizeExperience(e) {
+  if (!e || typeof e.role !== 'string' || typeof e.text !== 'string' || !e.text.trim()) return null;
+  return { role: e.role, text: e.text.trim().slice(0, 200), boardSize: e.boardSize || null };
+}
+
+/**
+ * 向角色列表追加去重后的经验；返回是否真的新增。
+ * @param {object} data 经验池数据
+ * @param {object} entry 归一化后的条目
+ * @returns {boolean}
+ */
+function appendExperience(data, entry) {
+  if (!data.byRole[entry.role]) data.byRole[entry.role] = [];
+  const list = data.byRole[entry.role];
+  for (const existing of list) {
+    if (existing.text === entry.text) return false;
+  }
+  list.push({ text: entry.text, createdAt: Date.now(), boardSize: entry.boardSize });
+  return true;
+}
+
 class ExperienceStore {
+  /** 打开经验池文件；首次或损坏时从空池开始。 */
   constructor(dir, logger = null) {
     this.file = path.join(dir, 'experiences.json');
     this.logger = logger;
@@ -25,6 +52,7 @@ class ExperienceStore {
     } catch (_) { /* 首次或损坏：从空池开始 */ }
   }
 
+  /** 把当前经验池写回磁盘；失败只告警，不影响内存数据。 */
   _save() {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
@@ -44,14 +72,9 @@ class ExperienceStore {
   add(entries) {
     let added = 0;
     for (const e of entries || []) {
-      if (!e || typeof e.role !== 'string' || typeof e.text !== 'string' || !e.text.trim()) continue;
-      const role = e.role;
-      const text = e.text.trim().slice(0, 200);
-      if (!this.data.byRole[role]) this.data.byRole[role] = [];
-      const list = this.data.byRole[role];
-      if (list.some((x) => x.text === text)) continue; // 去重
-      list.push({ text, createdAt: Date.now(), boardSize: e.boardSize || null });
-      added++;
+      const entry = normalizeExperience(e);
+      if (!entry) continue;
+      if (appendExperience(this.data, entry)) added++;
     }
     // 每角色只保留最近 MAX_PER_ROLE 条
     for (const role of Object.keys(this.data.byRole)) {
@@ -65,9 +88,14 @@ class ExperienceStore {
   /** 某角色的经验（最新在前），最多 INJECT_LIMIT 条 */
   forRole(roleId) {
     const list = this.data.byRole[roleId] || [];
-    return list.slice(-INJECT_LIMIT).reverse().map((x) => x.text);
+    const out = [];
+    for (let i = list.length - 1; i >= 0 && out.length < INJECT_LIMIT; i--) {
+      out.push(list[i].text);
+    }
+    return out;
   }
 
+  /** 每个角色当前保存的经验条数 */
   stats() {
     const out = {};
     for (const [role, list] of Object.entries(this.data.byRole)) out[role] = list.length;
