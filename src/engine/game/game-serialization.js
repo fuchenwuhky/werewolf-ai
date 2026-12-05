@@ -117,6 +117,65 @@ function markAnchorSnapshot(g, nextPhase) {
   return g._anchor;
 }
 
+/** 快照玩家 → 重建用的玩家元数据 */
+function toPlayerMeta(p) {
+  return {
+    name: p.name,
+    isHuman: !!p.isHuman,
+    personality: p.personality || '',
+    personaName: p.personaName || '',
+    personaTag: p.personaTag || '',
+  };
+}
+
+/** 恢复决策日志游标；格式非法直接拒绝 */
+function restoreDecisionCursors(g, rows) {
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] < 0) {
+      throw new Error('Invalid decision journal cursor');
+    }
+    g._decisionCursors.set(row[0], row[1]);
+  }
+}
+
+/** 用快照里的玩家字段覆盖已构造的玩家对象 */
+function overlayPlayers(g, dataPlayers) {
+  for (let i = 0; i < g.players.length; i++) {
+    if (dataPlayers[i]) Object.assign(g.players[i], dataPlayers[i]);
+  }
+}
+
+/** 快照恢复时的默认值（每次返回新对象，避免跨局共享可变值） */
+function snapshotDefaults() {
+  return {
+    events: [], day: 0, phase: 'setup', paused: null, winReason: null,
+    pendingDeaths: [], lastNightDeaths: [], night: null, skillState: {}, lastExiled: null,
+    witch: { antidoteUsed: false, poisonUsed: false }, crush: {}, charmMap: {}, lastDreamMap: {},
+    activeCurse: [], lastCurseMap: {}, lastProtect: 0, lastProtectMap: {},
+    lastSpeechOrder: [], _shots: [], swallowCount: 0,
+  };
+}
+
+/** 恢复快照里的标量/集合字段（沿用 || 语义） */
+function restoreSnapshotFields(g, data) {
+  const defaults = snapshotDefaults();
+  for (const key of Object.keys(defaults)) g[key] = data[key] || defaults[key];
+  g.seq = data.seq || (g.events.length ? g.events[g.events.length - 1].seq : 0);
+  g.started = !!data.started;
+  g.finished = !!data.finished;
+  g.winner = data.winner != null ? data.winner : null;
+  g.terminated = require('../../../web/shared/stats-bucket').isTerminated(data);
+  g.terminationReason = data.terminationReason || (g.terminated ? 'legacy' : null);
+  g.badgeSwallowed = !!data.badgeSwallowed;
+  g.sheriffElectionPending = !!data.sheriffElectionPending;
+  if (data.llmStats) g.llmStats = data.llmStats;
+}
+
+/** 恢复智能体跨天状态 */
+function restoreAgentStates(g, states) {
+  for (const [seat, st] of Object.entries(states)) g._agentStates.set(Number(seat), st);
+}
+
 /**
  * 从快照数据重建 Game 实例
  * @param {Function} GameClass - Game 类构造器
@@ -125,13 +184,7 @@ function markAnchorSnapshot(g, nextPhase) {
  * @returns {object} 重建的 Game 实例
  */
 function deserializeGame(GameClass, data, opts = {}) {
-  const playersMeta = (data.players || []).map((p) => ({
-    name: p.name,
-    isHuman: !!p.isHuman,
-    personality: p.personality || '',
-    personaName: p.personaName || '',
-    personaTag: p.personaTag || '',
-  }));
+  const playersMeta = (data.players || []).map(toPlayerMeta);
   const g = new GameClass({
     id: data.id,
     board: data.board,
@@ -147,48 +200,26 @@ function deserializeGame(GameClass, data, opts = {}) {
     parallelLlm: !!opts.parallelLlm,
   });
   g.promptNonce = data.promptNonce || null;
-  for (const row of data.decisionCursors || []) {
-    if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== 'string' || !Number.isSafeInteger(row[1]) || row[1] < 0) {
-      throw new Error('Invalid decision journal cursor');
-    }
-    g._decisionCursors.set(row[0], row[1]);
-  }
-  g.players.forEach((p, i) => { if (data.players[i]) Object.assign(p, data.players[i]); });
+  restoreDecisionCursors(g, data.decisionCursors || []);
+  overlayPlayers(g, data.players || []);
   if (data.rngState != null) g.rng.restore(data.rngState);
-  g.events = data.events || [];
-  g.seq = data.seq || (g.events.length ? g.events[g.events.length - 1].seq : 0);
-  g.day = data.day || 0;
-  g.phase = data.phase || 'setup';
-  g.started = !!data.started;
-  g.finished = !!data.finished;
-  g.paused = data.paused || null;
-  g.winner = data.winner != null ? data.winner : null;
-  g.winReason = data.winReason || null;
-  g.terminated = require('../../../web/shared/stats-bucket').isTerminated(data);
-  g.terminationReason = data.terminationReason || (g.terminated ? 'legacy' : null);
-  g.pendingDeaths = data.pendingDeaths || [];
-  g.lastNightDeaths = data.lastNightDeaths || [];
-  g.night = data.night || null;
-  g.skillState = data.skillState || {};
-  g.lastExiled = data.lastExiled || null;
-  g.witch = data.witch || { antidoteUsed: false, poisonUsed: false };
-  g.crush = data.crush || {};
-  g.charmMap = data.charmMap || {};
-  g.lastDreamMap = data.lastDreamMap || {};
-  g.activeCurse = data.activeCurse || [];
-  g.lastCurseMap = data.lastCurseMap || {};
-  g.lastProtect = data.lastProtect || 0;
-  g.lastProtectMap = data.lastProtectMap || {};
-  g.lastSpeechOrder = data.lastSpeechOrder || [];
-  g._shots = data._shots || [];
-  g.swallowCount = data.swallowCount || 0;
-  g.badgeSwallowed = !!data.badgeSwallowed;
-  g.sheriffElectionPending = !!data.sheriffElectionPending;
-  if (data.llmStats) g.llmStats = data.llmStats;
-  for (const [seat, st] of Object.entries(data.agentStates || {})) {
-    g._agentStates.set(Number(seat), st);
-  }
+  restoreSnapshotFields(g, data);
+  restoreAgentStates(g, data.agentStates || {});
   return g;
+}
+
+/** 生成“角色×数量”的配置文本，只列本局存在的角色 */
+function roleCountText(board) {
+  const parts = [];
+  for (const [r, n] of Object.entries(board)) {
+    if (n > 0) parts.push(`${ROLES[r].name}×${n}`);
+  }
+  return parts.join(' ');
+}
+
+/** 生成“座位=名字(人类)”的座位文本 */
+function seatText(p) {
+  return `${p.seat}=${p.name}${p.isHuman ? '(人类)' : ''}`;
 }
 
 /**
@@ -197,11 +228,10 @@ function deserializeGame(GameClass, data, opts = {}) {
  * @returns {object}
  */
 function getConfigSnapshot(g) {
-  const roles = Object.entries(g.board).filter(([, n]) => n > 0).map(([r, n]) => `${ROLES[r].name}×${n}`).join(' ');
   return {
-    board: roles,
+    board: roleCountText(g.board),
     seatCount: g.players.length,
-    seats: g.players.map((p) => `${p.seat}=${p.name}${p.isHuman ? '(人类)' : ''}`),
+    seats: g.players.map(seatText),
     rulesText: describeRules(g.rules),
   };
 }
