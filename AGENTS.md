@@ -13,7 +13,7 @@
 
 > 入口瘦身：本文件只放静态骨架、项目参数与红线，严格 ≤100 行。进度、提交 SHA、沿革写入 `NOW-0001`／`DEC`／`ACC`，严禁堆回本文件。
 
-**开工前阅读顺序：** 本文件 → [NOW-0001](docs/collaboration/NOW-0001-当前一件.md) → [GOV-0001 v3.1](docs/collaboration/GOV-0001-协作约定-v3.1.md) → 当前任务的 `DEC/STA/PLN`。未读完不得声称本回合已遵守。
+**开工前阅读顺序：** 本文件 → [NOW-0001](docs/collaboration/NOW-0001-当前一件.md) → [GOV-0001 v3.1](docs/collaboration/GOV-0001-协作约定-v3.1.md) → 对应角色分册（[GOV-0002](docs/collaboration/GOV-0002-计划与验收通用规则-v0.5.md)／[GOV-0003](docs/collaboration/GOV-0003-前端设计通用规则-v0.5.md)／[GOV-0004](docs/collaboration/GOV-0004-后端施工通用规则-v0.5.md)／[GOV-0005](docs/collaboration/GOV-0005-前后端衔接施工通用规则-v0.2.md)）→ 当前任务的 `DEC/STA/PLN`。未读完不得声称本回合已遵守。
 
 ## 1. 角色边界（派工只写角色，不点名）
 
