@@ -1,0 +1,220 @@
+{
+  "generatedBy": "artifacts/acceptance/C01/backend/RF-C/rfc1-golden-snapshot.cjs",
+  "note": "RF-C1 金标准：改动前后必须逐条一致（DEC-20261008-005 §2 第 3 项）",
+  "pure": {
+    "digests": [
+      {
+        "ok": true,
+        "value": "d3626ac30a87e6f7a6428233b3c68299976865fa5508e4267c5415c76af7a772"
+      },
+      {
+        "ok": true,
+        "value": "d3626ac30a87e6f7a6428233b3c68299976865fa5508e4267c5415c76af7a772"
+      },
+      {
+        "ok": true,
+        "value": "bc5a808f11722d11bd68c7ad00ec58c5148ff06e0432c5f00f50a1f690308528"
+      },
+      {
+        "ok": true,
+        "value": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+      },
+      {
+        "ok": false,
+        "error": "ERR_INVALID_ARG_TYPE"
+      },
+      {
+        "ok": true,
+        "value": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      },
+      {
+        "ok": true,
+        "value": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      },
+      {
+        "ok": true,
+        "value": "9f29a130438b81170b92a42650f9a94291ecad60bd47af2a3886e75f7f728725"
+      },
+      {
+        "ok": true,
+        "value": "ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b"
+      },
+      {
+        "ok": true,
+        "value": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126"
+      },
+      {
+        "ok": true,
+        "value": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+      },
+      {
+        "ok": true,
+        "value": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa"
+      },
+      {
+        "ok": true,
+        "value": "d78462bbb860c0cb85e749c36e973d90d45fc2e94d2844600075cdeed9c56ae8"
+      },
+      {
+        "ok": true,
+        "value": "737dc85f4322e9031f272295e2365c641dee1dc5a6ae8e651fa52b1a99157a40"
+      }
+    ],
+    "failures": [
+      {
+        "code": "JOURNAL_STORAGE_UNAVAILABLE",
+        "message": "The private decision journal could not be read or saved. Recovery is paused to avoid repeating a paid request.",
+        "fatal": true,
+        "local": true,
+        "kind": "storage",
+        "retryable": false,
+        "name": "Error"
+      },
+      {
+        "code": "JOURNAL_LEGACY_UNVERIFIED",
+        "message": "This legacy reply has no acceptance proof and its prompt cannot be verified. Recovery is paused; no replacement model request was sent.",
+        "fatal": true,
+        "local": true,
+        "kind": "storage",
+        "retryable": false,
+        "name": "Error"
+      },
+      {
+        "code": "JOURNAL_CORRUPT",
+        "message": "The private decision journal contains an incomplete or damaged record. Recovery is paused; no replacement model request was sent.",
+        "fatal": true,
+        "local": true,
+        "kind": "storage",
+        "retryable": false,
+        "name": "Error"
+      },
+      {
+        "code": "JOURNAL_HISTORY_CONFLICT",
+        "message": "The sealed decision does not match this game, request or rule version. Recovery is paused; no replacement model request was sent.",
+        "fatal": true,
+        "local": true,
+        "kind": "storage",
+        "retryable": false,
+        "name": "Error"
+      },
+      {
+        "code": "SOMETHING_ELSE",
+        "message": "The private decision journal could not be read or saved. Recovery is paused to avoid repeating a paid request.",
+        "fatal": true,
+        "local": true,
+        "kind": "storage",
+        "retryable": false,
+        "name": "Error"
+      }
+    ],
+    "contracts": [
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "snapshotHash": "505e3371e26f47b2ee6bf7f512e081dcff18bcc63ac342d57558bb34f3f1818c",
+        "contentLocale": "zh-CN",
+        "rulesetId": "r1",
+        "rulesetVersion": "2",
+        "rulesDigest": "abc"
+      },
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "snapshotHash": "505e3371e26f47b2ee6bf7f512e081dcff18bcc63ac342d57558bb34f3f1818c",
+        "contentLocale": "en-US",
+        "rulesetId": "legacy-1.5.2",
+        "rulesetVersion": "1",
+        "rulesDigest": null
+      },
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "snapshotHash": "505e3371e26f47b2ee6bf7f512e081dcff18bcc63ac342d57558bb34f3f1818c",
+        "contentLocale": "zh-CN",
+        "rulesetId": "legacy-1.5.2",
+        "rulesetVersion": "1",
+        "rulesDigest": null
+      }
+    ],
+    "contractsWithSchema": [
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "b5f56421ca8ec1a26aa255980d8f78719086462ee31cfd986fe333da1af6a847",
+        "snapshotHash": "8e3f27aee40274bb3d11b6cef8481571e0490a9140c87a2465a4617eb89c3cb3",
+        "contentLocale": "zh-CN",
+        "rulesetId": "r1",
+        "rulesetVersion": "2",
+        "rulesDigest": "abc"
+      },
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "b5f56421ca8ec1a26aa255980d8f78719086462ee31cfd986fe333da1af6a847",
+        "snapshotHash": "8e3f27aee40274bb3d11b6cef8481571e0490a9140c87a2465a4617eb89c3cb3",
+        "contentLocale": "en-US",
+        "rulesetId": "legacy-1.5.2",
+        "rulesetVersion": "1",
+        "rulesDigest": null
+      },
+      {
+        "version": "decision-2026-10-03-1",
+        "promptHash": "ph",
+        "schemaHash": "b5f56421ca8ec1a26aa255980d8f78719086462ee31cfd986fe333da1af6a847",
+        "snapshotHash": "8e3f27aee40274bb3d11b6cef8481571e0490a9140c87a2465a4617eb89c3cb3",
+        "contentLocale": "zh-CN",
+        "rulesetId": "legacy-1.5.2",
+        "rulesetVersion": "1",
+        "rulesDigest": null
+      }
+    ],
+    "keys": {
+      "accepted": "accepted.df5217c13076db9486748e787cbc2ae7",
+      "acceptedNoLocale": "accepted.df5217c13076db9486748e787cbc2ae7",
+      "candidate": "candidate.a45e8d5a90a8348cedbaeeb961455fe7",
+      "candidateVariant": "candidate.f324803cda6e371e1d2a049030843b68",
+      "keyOf": "049d2be7781a6f5504ede648",
+      "sha1": "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"
+    }
+  },
+  "journal": {
+    "steps": [
+      {
+        "step": "seal",
+        "ok": true
+      },
+      {
+        "step": "accepted-hit",
+        "found": true,
+        "payload": {
+          "choice": 5,
+          "why": "理由"
+        },
+        "usage": {
+          "promptTokens": 10,
+          "cachedTokens": 2,
+          "completionTokens": 3
+        },
+        "traceTs": [
+          123
+        ],
+        "agentStateTurns": 1
+      },
+      {
+        "step": "different-request-hash",
+        "errorCode": "JOURNAL_HISTORY_CONFLICT"
+      },
+      {
+        "step": "different-contract",
+        "found": true
+      },
+      {
+        "step": "corrupt-file",
+        "errorCode": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="gargoyle-title gargoyle-desc">
+  <title id="gargoyle-title">石像鬼 · 展翅檐魔</title>
+  <desc id="gargoyle-desc">哥特檐角双角恶魔石像、巨型石蝠翼与不闭血眸</desc>
+  <defs>
+
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="35%" stop-color="#d4af37"/>
+      <stop offset="70%" stop-color="#aa8232"/>
+      <stop offset="100%" stop-color="#5a4214"/>
+    </linearGradient>
+    <linearGradient id="g-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#cfd8dc"/>
+      <stop offset="75%" stop-color="#90a4ae"/>
+      <stop offset="100%" stop-color="#455a64"/>
+    </linearGradient>
+    <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2430"/>
+      <stop offset="50%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="g-crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5252"/>
+      <stop offset="50%" stop-color="#d32f2f"/>
+      <stop offset="100%" stop-color="#5c0000"/>
+    </linearGradient>
+    <radialGradient id="g-glow-wolf" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-god" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd54f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-vil" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8bc34a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8bc34a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-third" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ec407a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec407a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+
+  </defs>
+  <g id="emblem-gargoyle">
+
+      <!-- 大教堂檐口方尖基座 -->
+      <path d="M32 4 L56 16 L52 48 L32 60 L12 48 L8 16 Z" fill="url(#g-dark)" stroke="#546e7a" stroke-width="2" filter="url(#shadow)"/>
+      <path d="M32 8 L52 18 L48 45 L32 55 L16 45 L12 18 Z" fill="none" stroke="#78909c" stroke-width="1" opacity="0.4"/>
+      <!-- 展开的石蝠巨翼 -->
+      <path d="M22 28 Q8 16 6 34 Q14 36 18 42 Z" fill="#37474f" stroke="#263238" stroke-width="1"/>
+      <path d="M42 28 Q56 16 58 34 Q50 36 46 42 Z" fill="#37474f" stroke="#263238" stroke-width="1"/>
+      <!-- 恶魔双角 -->
+      <path d="M24 22 Q18 10 14 13 Q18 20 23 25 Z" fill="#263238" stroke="url(#g-silver)" stroke-width="0.8"/>
+      <path d="M40 22 Q46 10 50 13 Q46 20 41 25 Z" fill="#263238" stroke="url(#g-silver)" stroke-width="0.8"/>
+      <!-- 石像鬼头颅与蹲伏躯干 -->
+      <ellipse cx="32" cy="28" rx="8" ry="7" fill="#455a64" stroke="#263238" stroke-width="1"/>
+      <path d="M26 33 L24 46 L32 50 L40 46 L38 33 Z" fill="#37474f"/>
+      <!-- 粗糙石爪收拢 -->
+      <path d="M27 46 L25 51 M30 48 L30 52 M37 46 L39 51 M34 48 L34 52" stroke="#90a4ae" stroke-width="1.2" stroke-linecap="round"/>
+      <!-- 凝视血红石眸 -->
+      <ellipse cx="29" cy="27" rx="2" ry="2.5" fill="#ff1744"/>
+      <ellipse cx="35" cy="27" rx="2" ry="2.5" fill="#ff1744"/>
+      <circle cx="29" cy="27" r="0.7" fill="#ffebee"/>
+      <circle cx="35" cy="27" r="0.7" fill="#ffebee"/>
+    
+  </g>
+</svg>

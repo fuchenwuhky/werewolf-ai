@@ -1,0 +1,20 @@
+{
+  "version": 3,
+  "note": "结构门槛历史债务基线（PLN §4／GOV §9.2）。登记**存量**超标，使新代码不得新增债务；键 = 规则 + 路径 + 归一化详情（行号漂移不影响匹配）。高基数规则 ast:local/function-comment 按「规则 + 路径」记数量棘轮（counts 段），其余逐条记指纹（violations 段）。基线**不等于合规**：范围内仍未治理的存量超标需要用户批准的限期 DEC，不能拿基线当自免。收拾干净后用 node scripts/checks/backend/structure-gate.js --update-baseline 收缩本文件。",
+  "limits": {
+    "nonLeafDirectFiles": 3,
+    "leafDirectFiles": 8,
+    "productionFileLines": 500,
+    "productionFileTarget": 300,
+    "functionLines": 60,
+    "complexity": 10,
+    "controlFlowDepth": 3,
+    "params": 4
+  },
+  "countRules": [
+    "ast:local/function-comment"
+  ],
+  "generator": "node scripts/checks/backend/structure-gate.js --update-baseline",
+  "violations": [],
+  "counts": []
+}

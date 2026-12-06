@@ -1,0 +1,13 @@
+{
+  "files": 398,
+  "byKind": {
+    "tooling": 4,
+    "production": 153,
+    "test": 241
+  },
+  "problems": 1703,
+  "historical": 1702,
+  "fresh": 0,
+  "advisory": 1,
+  "obsolete": 0
+}

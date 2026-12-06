@@ -1,0 +1,8 @@
+﻿▶ 只判定已有报告（不跑测试）：C:\Users\35539\AppData\Local\Temp\ww-step007-a229a3\nope.info
+node : ✖ 覆盖率报告不存在：C:\Users\35539\AppData\Local\Temp\ww-step007-a229a3\nope.info
+所在位置 行:24 字符: 1
++ node scripts/coverage-gate.js --lcov="$tmp\nope.info" 2>&1 | Out-File ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✖ 覆盖率报告不存在：C:\U...229a3\nope.info:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

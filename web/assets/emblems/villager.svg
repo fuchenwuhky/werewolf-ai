@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="villager-title villager-desc">
+  <title id="villager-title">平民 · 破晓火炬与丰收麦穗</title>
+  <desc id="villager-desc">驱散长夜的烈焰火把与两侧饱满成熟的麦穗</desc>
+  <defs>
+
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="35%" stop-color="#d4af37"/>
+      <stop offset="70%" stop-color="#aa8232"/>
+      <stop offset="100%" stop-color="#5a4214"/>
+    </linearGradient>
+    <linearGradient id="g-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#cfd8dc"/>
+      <stop offset="75%" stop-color="#90a4ae"/>
+      <stop offset="100%" stop-color="#455a64"/>
+    </linearGradient>
+    <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2430"/>
+      <stop offset="50%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="g-crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5252"/>
+      <stop offset="50%" stop-color="#d32f2f"/>
+      <stop offset="100%" stop-color="#5c0000"/>
+    </linearGradient>
+    <radialGradient id="g-glow-wolf" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-god" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd54f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-vil" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8bc34a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8bc34a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-third" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ec407a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec407a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+
+  </defs>
+  <g id="emblem-villager">
+
+      <!-- 原木质朴重铁圆盾 -->
+      <path d="M32 4 C47 4 60 17 60 32 C60 47 47 60 32 60 C17 60 4 47 4 32 C4 17 17 4 32 4 Z" fill="url(#g-dark)" stroke="#7cb342" stroke-width="2" filter="url(#shadow)"/>
+      <path d="M32 8 C45 8 56 19 56 32 C56 45 45 56 32 56 C19 56 8 45 8 32 C8 19 19 8 32 8 Z" fill="none" stroke="url(#g-gold)" stroke-width="1.2"/>
+      <circle cx="32" cy="32" r="18" fill="url(#g-glow-vil)"/>
+      <!-- 左右两株丰收金麦穗 -->
+      <!-- 左麦穗 -->
+      <g transform="translate(18, 34) rotate(-20)">
+        <path d="M0 16 V-10" stroke="#fbc02d" stroke-width="1.2"/>
+        <ellipse cx="-3" cy="-6" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(-30 -3 -6)"/>
+        <ellipse cx="3" cy="-4" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(30 3 -4)"/>
+        <ellipse cx="-3" cy="2" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(-30 -3 2)"/>
+        <ellipse cx="3" cy="4" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(30 3 4)"/>
+        <ellipse cx="0" cy="-10" rx="1.8" ry="3.5" fill="url(#g-gold)"/>
+      </g>
+      <!-- 右麦穗 -->
+      <g transform="translate(46, 34) rotate(20)">
+        <path d="M0 16 V-10" stroke="#fbc02d" stroke-width="1.2"/>
+        <ellipse cx="-3" cy="-4" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(-30 -3 -4)"/>
+        <ellipse cx="3" cy="-6" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(30 3 -6)"/>
+        <ellipse cx="-3" cy="4" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(-30 -3 4)"/>
+        <ellipse cx="3" cy="2" rx="2" ry="3.5" fill="url(#g-gold)" transform="rotate(30 3 2)"/>
+        <ellipse cx="0" cy="-10" rx="1.8" ry="3.5" fill="url(#g-gold)"/>
+      </g>
+      <!-- 正中央破晓火炬 -->
+      <path d="M30 28 H34 L33 54 H31 Z" fill="#5d4037" stroke="#3e2723" stroke-width="1"/>
+      <polygon points="28,28 36,28 34,22 30,22" fill="url(#g-gold)" stroke="#3e2723" stroke-width="0.8"/>
+      <!-- 跃动的烈火 -->
+      <path d="M32 8 C36 14 40 18 37 23 C35 26 29 26 27 23 C24 18 28 14 32 8 Z" fill="#ff9800"/>
+      <path d="M32 12 C34 16 37 19 35 22 C34 24 30 24 29 22 C27 19 30 16 32 12 Z" fill="#ffeb3b"/>
+    
+  </g>
+</svg>

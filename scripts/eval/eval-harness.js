@@ -23,15 +23,17 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { Game } = require('../../src/engine/game');
-const { runGame } = require('../../src/engine/flow');
-const { BOARDS } = require('../../src/engine/roles');
-const { mergeRules } = require('../../src/engine/rules');
-const { makeRng } = require('../../src/engine/rng');
+const { Game } = require('../../src/engine/game/game');
+const { runGame } = require('../../src/engine/phases/flow');
+const { BOARDS } = require('../../src/engine/rules/roles');
+const { mergeRules } = require('../../src/engine/rules/rules');
+const { makeRng } = require('../../src/engine/game/rng');
 const { makeMockAgentFactory, auditIsolation } = require('../mock-agent');
 const metrics = require('./metrics');
 
-const silent = { debug() {}, info() {}, warn() {}, error() {} };
+/** 空日志函数 */
+const noop = () => {};
+const silent = { debug: noop, info: noop, warn: noop, error: noop };
 
 /**
  * 配置矩阵。`affects` 说明这条配置在哪个模式下才有意义：
@@ -47,11 +49,14 @@ const CONFIGS = {
   nostruct: { affects: 'ai', llm: { structuredOutput: 'off' }, desc: '关闭结构化输出' },
 };
 
+/** 解析命令行参数 */
 function parseArgs(argv) {
-  const args = Object.fromEntries(argv.slice(2).map((a) => {
-    const m = a.match(/^--([^=]+)(?:=(.*))?$/);
-    return m ? [m[1], m[2] !== undefined ? m[2] : true] : [a, true];
-  }));
+  const args = Object.fromEntries(argv.slice(2).map(
+    // 解析 --key=value 或 --flag 形式参数
+    (a) => {
+      const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+      return m ? [m[1], m[2] !== undefined ? m[2] : true] : [a, true];
+    }));
   return {
     games: Number(args.games || 8),
     seed: Number(args.seed || 1000),
@@ -78,7 +83,13 @@ async function runOneGame(opts) {
     id, seed, board, rules, agentFactory, stepPauseMs = 1, logger = silent,
   } = opts;
   const boardDef = BOARDS[board] || BOARDS.adv12;
-  const players = Array.from({ length: Object.values(boardDef.roles).reduce((a, b) => a + b, 0) }, (_, k) => ({ name: `P${k + 1}`, isHuman: false }));
+  const seatCount = Object.values(boardDef.roles).reduce(
+    // 累加板子总座位数
+    (a, b) => a + b, 0);
+  const players = Array.from(
+    { length: seatCount },
+    // 生成默认评测玩家占位
+    (_, k) => ({ name: `P${k + 1}`, isHuman: false }));
   const game = new Game({
     id, board: boardDef.roles, rules: mergeRules(rules || {}), players,
     agentFactory, stepPauseMs, logger, seed,
@@ -88,151 +99,190 @@ async function runOneGame(opts) {
   return { game, audit };
 }
 
-async function main() {
-  const args = parseArgs(process.argv);
-  const mode = args.live ? 'live' : 'mock';
-  const boardDef = BOARDS[args.board] || BOARDS.adv12;
-  const wanted = args.configs || Object.keys(CONFIGS);
-  const configNames = wanted.filter((c) => CONFIGS[c] && (mode === 'live' || CONFIGS[c].affects === 'engine'));
-  if (!configNames.length) {
-    console.error(`没有可跑的配置（模式 ${mode}）。可选：${Object.keys(CONFIGS).join(', ')}`);
+/** 在 live 模式下读取 config.json 并校验 apiKey */
+function loadLiveConfig(mode) {
+  if (mode !== 'live') return null;
+  const { createConfig } = require('../../src/platform/config/config');
+  const cfgFile = path.join(__dirname, '..', '..', 'config.json');
+  if (!fs.existsSync(cfgFile)) {
+    console.error('--live 需要 config.json（含 API Key）。先启动一次服务并在设置页填好。');
     process.exit(1);
   }
-
-  // live 模式：读真实配置（含 apiKey），并把 journal 关掉 —— 评测要测真实成本，不能被缓存命中
-  let llmCfg = null;
-  if (mode === 'live') {
-    const { createConfig } = require('../../src/config');
-    const cfgFile = path.join(__dirname, '..', '..', 'config.json');
-    if (!fs.existsSync(cfgFile)) {
-      console.error('--live 需要 config.json（含 API Key）。先启动一次服务并在设置页填好。');
-      process.exit(1);
-    }
-    llmCfg = createConfig(cfgFile).load().config;
-    if (!llmCfg.apiKey) {
-      console.error('config.json 里没有 apiKey，无法跑 --live。');
-      process.exit(1);
-    }
+  const llmCfg = createConfig(cfgFile).load().config;
+  if (!llmCfg.apiKey) {
+    console.error('config.json 里没有 apiKey，无法跑 --live。');
+    process.exit(1);
   }
+  return llmCfg;
+}
 
+/** 按模式构造单局智能体工厂 */
+function createHarnessAgentFactory(mode, conf, llmCfg, rng) {
+  if (mode === 'live') {
+    const { makeAgentFactory } = require('../../src/ai/agent/agent');
+    return makeAgentFactory({ ...llmCfg, ...(conf.llm || {}), journal: false }, silent, null, null);
+  }
+  const explodeRate = conf.rules && conf.rules.allowSelfExplode === false ? 0 : 0.02;
+  return makeMockAgentFactory(rng, { explodeRate });
+}
+
+/** 执行单个配置下的单局并采集指标 */
+async function runSingleHarnessGame(ctx) {
+  const { name, conf, i, args, mode, llmCfg, runTag } = ctx;
+  const seed = seedFor(args.seed, i);
+  const id = `eval-${name}-${args.seed}-${i}-${runTag}`;
+  const agentFactory = createHarnessAgentFactory(mode, conf, llmCfg, makeRng(seed));
+  const { game, audit } = await runOneGame({ id, seed, board: args.board, rules: conf.rules, agentFactory });
+  if (!game.finished || !['good', 'wolf', 'draw'].includes(game.winner)) throw new Error('未正常产生胜负');
+  const m = metrics.extractGameMetrics(game, { seed, board: args.board, config: name, audit });
+  if (!args.json) {
+    const winLabel = game.winner === 'good' ? '好人胜' : game.winner === 'wolf' ? '狼人胜' : '平局';
+    const callText = m.llm.calls ? ` · 调用${m.llm.calls}` : '';
+    process.stdout.write(`  ${name} #${i + 1}: ${winLabel} · ${game.day}天 · 事件${m.events}${callText}\n`);
+  }
+  return m;
+}
+
+/** 批量运行配置矩阵 */
+async function runConfigMatrix(configNames, args, mode, llmCfg) {
   const runTag = mode === 'live' ? `L${Date.now().toString(36)}` : 'M';
-  const results = [];
+  const errors = [];
   const perConfig = {};
   let callsSoFar = 0;
   let aborted = false;
   const t0 = Date.now();
-
   for (const name of configNames) {
     const conf = CONFIGS[name];
     perConfig[name] = [];
     for (let i = 0; i < args.games && !aborted; i++) {
       if (callsSoFar >= args.maxCalls) { aborted = true; break; }
-      const seed = seedFor(args.seed, i);
-      const id = `eval-${name}-${args.seed}-${i}-${runTag}`;
-      const rng = makeRng(seed);
-      let agentFactory;
-      if (mode === 'live') {
-        const { makeAgentFactory } = require('../../src/ai/agent');
-        agentFactory = makeAgentFactory({ ...llmCfg, ...(conf.llm || {}), journal: false }, silent, null, null);
-      } else {
-        agentFactory = makeMockAgentFactory(rng, { explodeRate: conf.rules && conf.rules.allowSelfExplode === false ? 0 : 0.02 });
-      }
       try {
-        const { game, audit } = await runOneGame({ id, seed, board: args.board, rules: conf.rules, agentFactory });
-        if (!game.finished || !['good', 'wolf', 'draw'].includes(game.winner)) throw new Error('未正常产生胜负');
-        const m = metrics.extractGameMetrics(game, { seed, board: args.board, config: name, audit });
+        const m = await runSingleHarnessGame({ name, conf, i, args, mode, llmCfg, runTag });
         perConfig[name].push(m);
         callsSoFar += m.llm.calls;
-        if (!args.json) {
-          process.stdout.write(`  ${name} #${i + 1}: ${game.winner === 'good' ? '好人胜' : game.winner === 'wolf' ? '狼人胜' : '平局'} · ${game.day}天 · 事件${m.events}${m.llm.calls ? ` · 调用${m.llm.calls}` : ''}\n`);
-        }
       } catch (e) {
         console.error(`  ✗ ${name} #${i + 1} 异常：${e.message}`);
-        results.push({ config: name, seed, error: e.message });
+        errors.push({ config: name, seed: seedFor(args.seed, i), error: e.message });
       }
     }
     if (aborted) break;
   }
+  return { perConfig, errors, aborted, elapsedSec: ((Date.now() - t0) / 1000).toFixed(1) };
+}
 
-  const aggregates = {};
-  for (const name of Object.keys(perConfig)) {
-    if (perConfig[name].length) aggregates[name] = metrics.aggregate(perConfig[name]);
+/** 格式化百分比指标 */
+const pct = (v) => (v == null ? '  -  ' : `${(v * 100).toFixed(1)}%`);
+
+/** 打印可读评测汇总表 */
+function printSummaryReport(ctx) {
+  const { mode, boardDef, args, aggregates, overall, aborted, elapsedSec } = ctx;
+  console.log('');
+  console.log(`═══ 评测结果（模式 ${mode}，板子 ${boardDef.name}，每配置 ${args.games} 局，种子基准 ${args.seed}）═══`);
+  console.log('配置'.padEnd(12) + '局数'.padStart(5) + '好人胜'.padStart(9) + '狼人胜'.padStart(9) + '均天数'.padStart(8) + '投票命中'.padStart(10) + '查验命中'.padStart(10) + '悍跳/局'.padStart(9) + '调用/局'.padStart(9) + 'p90延迟'.padStart(9));
+  for (const [name, a] of Object.entries(aggregates)) {
+    const p90 = a.latency.p90 == null ? '-' : `${a.latency.p90}ms`;
+    console.log(
+      name.padEnd(12) + String(a.games).padStart(5) + pct(a.winRate.good).padStart(9) + pct(a.winRate.wolf).padStart(9)
+      + String(a.avgDays).padStart(8) + pct(a.vote.hitWolfRate).padStart(10) + pct(a.seer.hitRate).padStart(10)
+      + String(a.fakeClaim.perGame).padStart(9) + String(a.cost.callsPerGame).padStart(9) + String(p90).padStart(9));
   }
-  const allGames = Object.values(perConfig).flat();
-  const overall = metrics.aggregate(allGames);
-
-  // ---- 输出 ----
-  if (!args.json) {
-    console.log('');
-    console.log(`═══ 评测结果（模式 ${mode}，板子 ${boardDef.name}，每配置 ${args.games} 局，种子基准 ${args.seed}）═══`);
-    const pct = (v) => (v == null ? '  -  ' : `${(v * 100).toFixed(1)}%`);
-    console.log('配置'.padEnd(12) + '局数'.padStart(5) + '好人胜'.padStart(9) + '狼人胜'.padStart(9) + '均天数'.padStart(8) + '投票命中'.padStart(10) + '查验命中'.padStart(10) + '悍跳/局'.padStart(9) + '调用/局'.padStart(9) + 'p90延迟'.padStart(9));
-    for (const [name, a] of Object.entries(aggregates)) {
-      console.log(
-        name.padEnd(12) + String(a.games).padStart(5) + pct(a.winRate.good).padStart(9) + pct(a.winRate.wolf).padStart(9)
-        + String(a.avgDays).padStart(8) + pct(a.vote.hitWolfRate).padStart(10) + pct(a.seer.hitRate).padStart(10)
-        + String(a.fakeClaim.perGame).padStart(9) + String(a.cost.callsPerGame).padStart(9)
-        + String(a.latency.p90 == null ? '-' : `${a.latency.p90}ms`).padStart(9),
-      );
-    }
-    console.log('');
-    console.log(`隔离审计：${overall.isolationProblems === 0 ? '全部通过 ✓' : `发现 ${overall.isolationProblems} 处泄漏 ✗`}`);
-    console.log(`死亡原因分布：${Object.entries(overall.deathCauses).map(([k, v]) => `${k}:${v}`).join('  ') || '(无)'}`);
-    console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s${aborted ? `（已按 --max-calls=${args.maxCalls} 提前停止）` : ''}`);
-    if (mode === 'mock') {
-      console.log('提示：mock 局是随机策略，投票/查验命中率反映的是**随机基线**；要看 AI 真实水平请加 --live。');
-    }
+  console.log('');
+  console.log(`隔离审计：${overall.isolationProblems === 0 ? '全部通过 ✓' : `发现 ${overall.isolationProblems} 处泄漏 ✗`}`);
+  const causes = Object.entries(overall.deathCauses).map(
+    // 格式化死因计数
+    ([k, v]) => `${k}:${v}`).join('  ') || '(无)';
+  console.log(`死亡原因分布：${causes}`);
+  console.log(`耗时 ${elapsedSec}s${aborted ? `（已按 --max-calls=${args.maxCalls} 提前停止）` : ''}`);
+  if (mode === 'mock') {
+    console.log('提示：mock 局是随机策略，投票/查验命中率反映的是**随机基线**；要看 AI 真实水平请加 --live。');
   }
+}
 
-  // ---- 基线对比 ----
-  const baselinePayload = {
-    generatedAt: new Date().toISOString(),
-    mode,
-    board: args.board,
-    games: args.games,
-    seed: args.seed,
-    overall,
-    configs: aggregates,
-  };
+/** 格式化基线对比数值 */
+const fmtDiffVal = (v) => (typeof v === 'number' ? (Math.abs(v) < 1 ? v.toFixed(3) : String(v)) : String(v));
 
+/** 读取并校验与当前模式匹配的基线文件 */
+function readValidBaseline(baselinePath, mode) {
+  if (!fs.existsSync(baselinePath)) {
+    console.log(`\n（还没有基线文件：${path.relative(process.cwd(), baselinePath)}，可用 --update-baseline 生成）`);
+    return null;
+  }
+  let base;
+  try { base = JSON.parse(fs.readFileSync(baselinePath, 'utf8')); } catch (_) { base = null; }
+  if (!base || !base.overall || base.mode !== mode) {
+    if (base) console.log(`\n（基线是 ${base.mode} 模式生成的，本次是 ${mode} 模式，跳过对比）`);
+    return null;
+  }
+  return base;
+}
+
+/** 执行基线对比与写入 */
+function compareWithBaseline(args, mode, overall, aggregates) {
+  const base = readValidBaseline(args.baseline, mode);
+  if (!base) return;
+  const cmp = metrics.compareBaseline(overall, base.overall);
+  if (args.json) console.log(JSON.stringify({ mode, overall, configs: aggregates, baseline: cmp }, null, 2));
+  console.log(`\n基线对比（${path.relative(process.cwd(), args.baseline)} @ ${base.generatedAt}）：`);
+  for (const d of cmp.diffs) {
+    console.log(`  ${d.ok ? '✓' : '✗'} ${d.path.padEnd(24)} 基线 ${fmtDiffVal(d.baseline).padStart(8)} → 本次 ${fmtDiffVal(d.current).padStart(8)}  Δ${d.delta > 0 ? '+' : ''}${fmtDiffVal(d.delta)}`);
+  }
+  if (!cmp.ok) {
+    console.error('\n✗ 指标超出容差 —— 若这是有意的改动，请确认原因后用 --update-baseline 更新基线。');
+    process.exitCode = 1;
+  } else {
+    console.log('\n✓ 全部指标在容差内');
+  }
+}
+
+/** 保存基线与报告文件 */
+function handleOutputs(args, mode, baselinePayload, extras) {
+  const { aggregates, perConfig, errors } = extras;
   if (args.updateBaseline) {
     fs.mkdirSync(path.dirname(args.baseline), { recursive: true });
     fs.writeFileSync(args.baseline, JSON.stringify(baselinePayload, null, 2));
     console.log(`\n✓ 基线已更新：${path.relative(process.cwd(), args.baseline)}`);
-  } else if (fs.existsSync(args.baseline)) {
-    let base;
-    try { base = JSON.parse(fs.readFileSync(args.baseline, 'utf8')); } catch (_) { base = null; }
-    if (base && base.overall && base.mode === mode) {
-      const cmp = metrics.compareBaseline(overall, base.overall);
-      if (args.json) console.log(JSON.stringify({ mode, overall, configs: aggregates, baseline: cmp }, null, 2));
-      console.log(`\n基线对比（${path.relative(process.cwd(), args.baseline)} @ ${base.generatedAt}）：`);
-      for (const d of cmp.diffs) {
-        const fmt = (v) => (typeof v === 'number' ? (Math.abs(v) < 1 ? v.toFixed(3) : String(v)) : String(v));
-        console.log(`  ${d.ok ? '✓' : '✗'} ${d.path.padEnd(24)} 基线 ${fmt(d.baseline).padStart(8)} → 本次 ${fmt(d.current).padStart(8)}  Δ${d.delta > 0 ? '+' : ''}${fmt(d.delta)}`);
-      }
-      if (!cmp.ok) {
-        console.error('\n✗ 指标超出容差 —— 若这是有意的改动，请确认原因后用 --update-baseline 更新基线。');
-        process.exitCode = 1;
-      } else {
-        console.log('\n✓ 全部指标在容差内');
-      }
-    } else if (base) {
-      console.log(`\n（基线是 ${base.mode} 模式生成的，本次是 ${mode} 模式，跳过对比）`);
-    }
   } else {
-    console.log(`\n（还没有基线文件：${path.relative(process.cwd(), args.baseline)}，可用 --update-baseline 生成）`);
+    compareWithBaseline(args, mode, baselinePayload.overall, aggregates);
   }
-
   if (args.report) {
     fs.mkdirSync(path.dirname(args.report), { recursive: true });
-    fs.writeFileSync(args.report, JSON.stringify({ ...baselinePayload, raw: perConfig, errors: results }, null, 2));
+    fs.writeFileSync(args.report, JSON.stringify({ ...baselinePayload, raw: perConfig, errors }, null, 2));
     console.log(`报告已写入：${args.report}`);
   }
-  if (args.json && !fs.existsSync(args.baseline)) console.log(JSON.stringify({ mode, overall, configs: aggregates }, null, 2));
+  if (args.json && !fs.existsSync(args.baseline)) console.log(JSON.stringify({ mode, overall: baselinePayload.overall, configs: aggregates }, null, 2));
+}
+
+/** 评测 harness 主入口 */
+async function main() {
+  const args = parseArgs(process.argv);
+  const mode = args.live ? 'live' : 'mock';
+  const boardDef = BOARDS[args.board] || BOARDS.adv12;
+  const wanted = args.configs || Object.keys(CONFIGS);
+  const configNames = wanted.filter(
+    // 过滤当前模式下有效且支持的配置名
+    (c) => CONFIGS[c] && (mode === 'live' || CONFIGS[c].affects === 'engine'));
+  if (!configNames.length) {
+    console.error(`没有可跑的配置（模式 ${mode}）。可选：${Object.keys(CONFIGS).join(', ')}`);
+    process.exit(1);
+  }
+  const llmCfg = loadLiveConfig(mode);
+  const { perConfig, errors, aborted, elapsedSec } = await runConfigMatrix(configNames, args, mode, llmCfg);
+  const aggregates = {};
+  for (const name of Object.keys(perConfig)) {
+    if (perConfig[name].length) aggregates[name] = metrics.aggregate(perConfig[name]);
+  }
+  const overall = metrics.aggregate(Object.values(perConfig).flat());
+  if (!args.json) printSummaryReport({ mode, boardDef, args, aggregates, overall, aborted, elapsedSec });
+  const baselinePayload = {
+    generatedAt: new Date().toISOString(), mode, board: args.board, games: args.games, seed: args.seed, overall, configs: aggregates,
+  };
+  handleOutputs(args, mode, baselinePayload, { aggregates, perConfig, errors });
 }
 
 if (require.main === module) {
-  main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
+  main().catch(
+    // 顶层未捕获异常按非零退出
+    (e) => { console.error(e.stack || e.message); process.exit(1); });
 }
 
 module.exports = { runOneGame, parseArgs, seedFor, CONFIGS, metrics };

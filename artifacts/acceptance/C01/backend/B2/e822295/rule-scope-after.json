@@ -1,0 +1,37 @@
+﻿{
+  "total": 523,
+  "rules": [
+    {
+      "id": "no-test-suffix-outside-test",
+      "files": 523
+    },
+    {
+      "id": "no-runtime-deps",
+      "files": 153
+    },
+    {
+      "id": "engine-rng",
+      "files": 29
+    },
+    {
+      "id": "llm-must-go-through-scheduler",
+      "files": 78
+    },
+    {
+      "id": "api-no-sync-write",
+      "files": 36
+    },
+    {
+      "id": "no-console",
+      "files": 153
+    },
+    {
+      "id": "engine-no-ai",
+      "files": 29
+    },
+    {
+      "id": "ai-no-api",
+      "files": 49
+    }
+  ]
+}

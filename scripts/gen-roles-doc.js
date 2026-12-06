@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { ROLES, BOARDS } = require('../src/engine/roles');
+const { ROLES, BOARDS } = require('../src/engine/rules/roles');
 
 const lines = [];
 lines.push('# 角色图鉴（由 roles.js 自动生成，请勿手改）');

@@ -1,0 +1,1603 @@
+{
+  "generatedFrom": "scripts/checks/backend/structure.js scan()",
+  "totalProblems": 1701,
+  "byRule": {
+    "density": 6,
+    "file-lines-target": 1,
+    "ast:local/function-comment": 1273,
+    "ast:complexity": 236,
+    "ast:max-params": 71,
+    "ast:max-lines-per-function": 34,
+    "ast:max-depth": 80
+  },
+  "byDomain": {
+    "test/backend/ai": 1,
+    "test/backend/api": 1,
+    "test/backend/contracts": 1,
+    "test/backend/data": 1,
+    "test/backend/engine": 1,
+    "test/frontend": 1,
+    "src/api/domains/profiles": 116,
+    "server.js": 3,
+    "src/ai/accounting": 62,
+    "src/ai/agent": 256,
+    "src/ai/context": 113,
+    "src/ai/gateway": 92,
+    "src/ai/learning": 10,
+    "src/ai/scheduling": 31,
+    "src/annotations": 31,
+    "src/api.js": 90,
+    "src/api": 61,
+    "src/api/domains/configuration": 12,
+    "src/api/domains/content": 9,
+    "src/api/domains/games": 104,
+    "src/decision-history.js": 10,
+    "src/engine/game": 94,
+    "src/engine/phases": 123,
+    "src/engine/render": 15,
+    "src/engine/resolution": 55,
+    "src/engine/rules": 24,
+    "src/platform/config": 10,
+    "src/platform/errors": 4,
+    "src/platform/observability": 15,
+    "src/platform/persistence": 20,
+    "src/platform/request": 21,
+    "src/platform/security": 10,
+    "src/profiles/avatar": 11,
+    "src/profiles/catalog": 58,
+    "src/profiles/display": 143,
+    "src/profiles/migration": 7,
+    "src/profiles/transfer": 14,
+    "src/reviews": 50,
+    "src/static.js": 7,
+    "src/translations": 14
+  },
+  "byDomainRule": {
+    "test/backend/ai|density": 1,
+    "test/backend/api|density": 1,
+    "test/backend/contracts|density": 1,
+    "test/backend/data|density": 1,
+    "test/backend/engine|density": 1,
+    "test/frontend|density": 1,
+    "src/api/domains/profiles|file-lines-target": 1,
+    "server.js|ast:local/function-comment": 3,
+    "src/ai/accounting|ast:local/function-comment": 46,
+    "src/ai/accounting|ast:complexity": 14,
+    "src/ai/accounting|ast:max-params": 1,
+    "src/ai/accounting|ast:max-lines-per-function": 1,
+    "src/ai/agent|ast:max-params": 7,
+    "src/ai/agent|ast:complexity": 37,
+    "src/ai/agent|ast:local/function-comment": 205,
+    "src/ai/agent|ast:max-lines-per-function": 2,
+    "src/ai/agent|ast:max-depth": 5,
+    "src/ai/context|ast:max-lines-per-function": 3,
+    "src/ai/context|ast:complexity": 17,
+    "src/ai/context|ast:local/function-comment": 86,
+    "src/ai/context|ast:max-depth": 4,
+    "src/ai/context|ast:max-params": 3,
+    "src/ai/gateway|ast:max-lines-per-function": 4,
+    "src/ai/gateway|ast:complexity": 17,
+    "src/ai/gateway|ast:local/function-comment": 42,
+    "src/ai/gateway|ast:max-depth": 28,
+    "src/ai/gateway|ast:max-params": 1,
+    "src/ai/learning|ast:local/function-comment": 9,
+    "src/ai/learning|ast:complexity": 1,
+    "src/ai/scheduling|ast:local/function-comment": 25,
+    "src/ai/scheduling|ast:complexity": 4,
+    "src/ai/scheduling|ast:max-params": 2,
+    "src/annotations|ast:local/function-comment": 25,
+    "src/annotations|ast:complexity": 5,
+    "src/annotations|ast:max-depth": 1,
+    "src/api.js|ast:local/function-comment": 83,
+    "src/api.js|ast:max-params": 6,
+    "src/api.js|ast:complexity": 1,
+    "src/api|ast:max-depth": 2,
+    "src/api|ast:local/function-comment": 37,
+    "src/api/domains/configuration|ast:complexity": 1,
+    "src/api/domains/configuration|ast:local/function-comment": 9,
+    "src/api/domains/configuration|ast:max-params": 2,
+    "src/api/domains/content|ast:complexity": 3,
+    "src/api/domains/content|ast:max-lines-per-function": 1,
+    "src/api/domains/content|ast:local/function-comment": 4,
+    "src/api/domains/content|ast:max-params": 1,
+    "src/api/domains/games|ast:complexity": 28,
+    "src/api/domains/games|ast:local/function-comment": 57,
+    "src/api/domains/games|ast:max-lines-per-function": 2,
+    "src/api/domains/games|ast:max-depth": 3,
+    "src/api/domains/games|ast:max-params": 14,
+    "src/api/domains/profiles|ast:max-params": 15,
+    "src/api/domains/profiles|ast:local/function-comment": 61,
+    "src/api/domains/profiles|ast:complexity": 18,
+    "src/api/domains/profiles|ast:max-lines-per-function": 6,
+    "src/api/domains/profiles|ast:max-depth": 15,
+    "src/api|ast:max-lines-per-function": 3,
+    "src/api|ast:max-params": 10,
+    "src/api|ast:complexity": 9,
+    "src/decision-history.js|ast:local/function-comment": 8,
+    "src/decision-history.js|ast:complexity": 2,
+    "src/engine/game|ast:max-lines-per-function": 2,
+    "src/engine/game|ast:complexity": 3,
+    "src/engine/game|ast:local/function-comment": 89,
+    "src/engine/phases|ast:max-lines-per-function": 3,
+    "src/engine/phases|ast:complexity": 10,
+    "src/engine/phases|ast:local/function-comment": 102,
+    "src/engine/phases|ast:max-depth": 5,
+    "src/engine/phases|ast:max-params": 3,
+    "src/engine/render|ast:local/function-comment": 11,
+    "src/engine/render|ast:complexity": 3,
+    "src/engine/render|ast:max-lines-per-function": 1,
+    "src/engine/resolution|ast:complexity": 12,
+    "src/engine/resolution|ast:local/function-comment": 34,
+    "src/engine/resolution|ast:max-depth": 3,
+    "src/engine/resolution|ast:max-lines-per-function": 3,
+    "src/engine/resolution|ast:max-params": 3,
+    "src/engine/rules|ast:complexity": 5,
+    "src/engine/rules|ast:local/function-comment": 18,
+    "src/engine/rules|ast:max-depth": 1,
+    "src/platform/config|ast:local/function-comment": 8,
+    "src/platform/config|ast:complexity": 2,
+    "src/platform/errors|ast:local/function-comment": 4,
+    "src/platform/observability|ast:local/function-comment": 14,
+    "src/platform/observability|ast:complexity": 1,
+    "src/platform/persistence|ast:local/function-comment": 18,
+    "src/platform/persistence|ast:complexity": 2,
+    "src/platform/request|ast:local/function-comment": 21,
+    "src/platform/security|ast:local/function-comment": 8,
+    "src/platform/security|ast:complexity": 1,
+    "src/platform/security|ast:max-depth": 1,
+    "src/profiles/avatar|ast:local/function-comment": 7,
+    "src/profiles/avatar|ast:complexity": 4,
+    "src/profiles/catalog|ast:complexity": 7,
+    "src/profiles/catalog|ast:local/function-comment": 51,
+    "src/profiles/display|ast:local/function-comment": 121,
+    "src/profiles/display|ast:complexity": 15,
+    "src/profiles/display|ast:max-params": 2,
+    "src/profiles/display|ast:max-depth": 4,
+    "src/profiles/display|ast:max-lines-per-function": 1,
+    "src/profiles/migration|ast:local/function-comment": 4,
+    "src/profiles/migration|ast:complexity": 2,
+    "src/profiles/migration|ast:max-depth": 1,
+    "src/profiles/transfer|ast:local/function-comment": 8,
+    "src/profiles/transfer|ast:complexity": 3,
+    "src/profiles/transfer|ast:max-lines-per-function": 1,
+    "src/profiles/transfer|ast:max-depth": 2,
+    "src/reviews|ast:local/function-comment": 42,
+    "src/reviews|ast:complexity": 6,
+    "src/reviews|ast:max-depth": 2,
+    "src/static.js|ast:local/function-comment": 6,
+    "src/static.js|ast:max-params": 1,
+    "src/translations|ast:local/function-comment": 7,
+    "src/translations|ast:max-lines-per-function": 1,
+    "src/translations|ast:complexity": 3,
+    "src/translations|ast:max-depth": 3
+  },
+  "cyclesFound": [],
+  "files": [
+    {
+      "rel": "src/api.js",
+      "domain": "src/api.js",
+      "rules": {
+        "ast:local/function-comment": 83,
+        "ast:max-params": 6,
+        "ast:complexity": 1
+      },
+      "n": 90
+    },
+    {
+      "rel": "src/engine/game/game.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:local/function-comment": 57,
+        "ast:complexity": 1
+      },
+      "n": 58
+    },
+    {
+      "rel": "src/profiles/catalog/store.js",
+      "domain": "src/profiles/catalog",
+      "rules": {
+        "ast:complexity": 4,
+        "ast:local/function-comment": 40
+      },
+      "n": 44
+    },
+    {
+      "rel": "src/engine/phases/flow-night.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:local/function-comment": 42
+      },
+      "n": 42
+    },
+    {
+      "rel": "src/ai/accounting/request-ledger.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:local/function-comment": 34,
+        "ast:complexity": 5
+      },
+      "n": 39
+    },
+    {
+      "rel": "src/ai/agent/persona/coach-en.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 36,
+        "ast:complexity": 2
+      },
+      "n": 38
+    },
+    {
+      "rel": "src/profiles/display/public-history.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 33,
+        "ast:complexity": 4,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 38
+    },
+    {
+      "rel": "src/ai/agent/decision/decision-evidence.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 30,
+        "ast:complexity": 4
+      },
+      "n": 34
+    },
+    {
+      "rel": "src/profiles/display/private-history.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 27,
+        "ast:complexity": 2,
+        "ast:max-depth": 1
+      },
+      "n": 30
+    },
+    {
+      "rel": "src/ai/context/context-snapshot.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:local/function-comment": 22,
+        "ast:complexity": 3,
+        "ast:max-lines-per-function": 1,
+        "ast:max-params": 2,
+        "ast:max-depth": 1
+      },
+      "n": 29
+    },
+    {
+      "rel": "src/ai/context/journal.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:local/function-comment": 21,
+        "ast:max-depth": 2,
+        "ast:complexity": 3
+      },
+      "n": 26
+    },
+    {
+      "rel": "src/profiles/display/history-displays.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 21,
+        "ast:complexity": 3,
+        "ast:max-params": 1
+      },
+      "n": 25
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-transfer-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "file-lines-target": 1,
+        "ast:complexity": 3,
+        "ast:local/function-comment": 7,
+        "ast:max-lines-per-function": 2,
+        "ast:max-depth": 10,
+        "ast:max-params": 1
+      },
+      "n": 24
+    },
+    {
+      "rel": "src/ai/agent/agent.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:max-params": 3,
+        "ast:complexity": 2,
+        "ast:local/function-comment": 18,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 24
+    },
+    {
+      "rel": "src/profiles/display/private-displays.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 21,
+        "ast:complexity": 3
+      },
+      "n": 24
+    },
+    {
+      "rel": "src/ai/agent/speech-guard.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 18,
+        "ast:complexity": 3,
+        "ast:max-depth": 2
+      },
+      "n": 23
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-review-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:max-params": 4,
+        "ast:complexity": 4,
+        "ast:local/function-comment": 13,
+        "ast:max-depth": 1,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 23
+    },
+    {
+      "rel": "src/api/domains/games/play/game-persistence.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 5,
+        "ast:local/function-comment": 17
+      },
+      "n": 22
+    },
+    {
+      "rel": "src/ai/agent/prompts/schemas.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 21
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/ai/agent/prompts/system-en.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 19,
+        "ast:complexity": 2
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/ai/context/context-facts.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 3,
+        "ast:local/function-comment": 16,
+        "ast:max-depth": 1
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-history-display-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:max-params": 6,
+        "ast:local/function-comment": 11,
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:max-depth": 2
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/engine/phases/flow-night-wolf.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:local/function-comment": 15,
+        "ast:max-params": 2,
+        "ast:complexity": 2,
+        "ast:max-depth": 2
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/reviews/jobs.js",
+      "domain": "src/reviews",
+      "rules": {
+        "ast:local/function-comment": 18,
+        "ast:complexity": 3
+      },
+      "n": 21
+    },
+    {
+      "rel": "src/ai/gateway/llm/llm-stream.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:max-params": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 3,
+        "ast:max-depth": 14
+      },
+      "n": 20
+    },
+    {
+      "rel": "src/annotations/store.js",
+      "domain": "src/annotations",
+      "rules": {
+        "ast:local/function-comment": 16,
+        "ast:complexity": 3,
+        "ast:max-depth": 1
+      },
+      "n": 20
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-history-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:max-params": 3,
+        "ast:local/function-comment": 13,
+        "ast:complexity": 3
+      },
+      "n": 19
+    },
+    {
+      "rel": "src/platform/persistence/game-creation.js",
+      "domain": "src/platform/persistence",
+      "rules": {
+        "ast:local/function-comment": 18,
+        "ast:complexity": 1
+      },
+      "n": 19
+    },
+    {
+      "rel": "src/platform/request/scope.js",
+      "domain": "src/platform/request",
+      "rules": {
+        "ast:local/function-comment": 19
+      },
+      "n": 19
+    },
+    {
+      "rel": "src/ai/agent/persona/coach.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 4,
+        "ast:local/function-comment": 14
+      },
+      "n": 18
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-stats-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:max-lines-per-function": 1,
+        "ast:local/function-comment": 12,
+        "ast:max-depth": 2
+      },
+      "n": 18
+    },
+    {
+      "rel": "src/engine/phases/flow-vote.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:local/function-comment": 16,
+        "ast:complexity": 2
+      },
+      "n": 18
+    },
+    {
+      "rel": "src/ai/context/memory.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:complexity": 4,
+        "ast:local/function-comment": 13
+      },
+      "n": 17
+    },
+    {
+      "rel": "src/ai/gateway/llm/llm-attempt.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 2,
+        "ast:local/function-comment": 4,
+        "ast:max-depth": 10
+      },
+      "n": 17
+    },
+    {
+      "rel": "src/ai/scheduling/scheduler.js",
+      "domain": "src/ai/scheduling",
+      "rules": {
+        "ast:complexity": 1,
+        "ast:local/function-comment": 15,
+        "ast:max-params": 1
+      },
+      "n": 17
+    },
+    {
+      "rel": "src/api/routing/game-route-dispatcher.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:max-params": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 14
+      },
+      "n": 17
+    },
+    {
+      "rel": "src/ai/agent/reflection/agent-reflection.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 9,
+        "ast:max-params": 1,
+        "ast:complexity": 4,
+        "ast:max-depth": 2
+      },
+      "n": 16
+    },
+    {
+      "rel": "src/profiles/display/live-displays.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 10,
+        "ast:max-params": 1,
+        "ast:complexity": 2,
+        "ast:max-depth": 3
+      },
+      "n": 16
+    },
+    {
+      "rel": "src/engine/resolution/review.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:local/function-comment": 10,
+        "ast:complexity": 3,
+        "ast:max-params": 1,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 15
+    },
+    {
+      "rel": "src/platform/observability/log.js",
+      "domain": "src/platform/observability",
+      "rules": {
+        "ast:local/function-comment": 14,
+        "ast:complexity": 1
+      },
+      "n": 15
+    },
+    {
+      "rel": "src/reviews/display-copy.js",
+      "domain": "src/reviews",
+      "rules": {
+        "ast:local/function-comment": 15
+      },
+      "n": 15
+    },
+    {
+      "rel": "src/ai/gateway/transport/probe.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:local/function-comment": 10,
+        "ast:complexity": 3,
+        "ast:max-depth": 1
+      },
+      "n": 14
+    },
+    {
+      "rel": "src/engine/phases/flow-sheriff.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:local/function-comment": 12,
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1
+      },
+      "n": 14
+    },
+    {
+      "rel": "src/profiles/transfer/transfer.js",
+      "domain": "src/profiles/transfer",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 3,
+        "ast:max-lines-per-function": 1,
+        "ast:max-depth": 2
+      },
+      "n": 14
+    },
+    {
+      "rel": "src/ai/context/context.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:local/function-comment": 9,
+        "ast:complexity": 2,
+        "ast:max-lines-per-function": 1,
+        "ast:max-params": 1
+      },
+      "n": 13
+    },
+    {
+      "rel": "src/api/routing/profile-games-dispatcher.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-params": 4,
+        "ast:complexity": 3,
+        "ast:local/function-comment": 6
+      },
+      "n": 13
+    },
+    {
+      "rel": "src/engine/phases/flow-day.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 9,
+        "ast:max-depth": 1,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 13
+    },
+    {
+      "rel": "src/engine/resolution/score.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:local/function-comment": 5,
+        "ast:max-depth": 2,
+        "ast:max-lines-per-function": 1,
+        "ast:max-params": 2
+      },
+      "n": 13
+    },
+    {
+      "rel": "src/api/domains/games/play/game-notes-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:max-params": 6,
+        "ast:local/function-comment": 4,
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1
+      },
+      "n": 12
+    },
+    {
+      "rel": "src/engine/render/render.js",
+      "domain": "src/engine/render",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 3,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 12
+    },
+    {
+      "rel": "src/ai/gateway/llm/llm.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:max-lines-per-function": 2,
+        "ast:complexity": 3,
+        "ast:local/function-comment": 3,
+        "ast:max-depth": 3
+      },
+      "n": 11
+    },
+    {
+      "rel": "src/annotations/note-translations.js",
+      "domain": "src/annotations",
+      "rules": {
+        "ast:local/function-comment": 9,
+        "ast:complexity": 2
+      },
+      "n": 11
+    },
+    {
+      "rel": "src/engine/game/game-init.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 9
+      },
+      "n": 11
+    },
+    {
+      "rel": "src/profiles/catalog/store-trash.js",
+      "domain": "src/profiles/catalog",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:local/function-comment": 8
+      },
+      "n": 11
+    },
+    {
+      "rel": "src/ai/agent/prompts/prompts-en.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 1,
+        "ast:max-params": 1
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/ai/gateway/transport/model-connection.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 2
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/api/domains/games/play/game-action-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 5,
+        "ast:local/function-comment": 5
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/api/domains/games/play/game-crud-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 5,
+        "ast:max-depth": 3
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/api/domains/games/review/game-review-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:max-params": 2,
+        "ast:local/function-comment": 5
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/api/routing/route-dispatcher.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-params": 3,
+        "ast:complexity": 2,
+        "ast:local/function-comment": 4,
+        "ast:max-lines-per-function": 1
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/decision-history.js",
+      "domain": "src/decision-history.js",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 2
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/platform/config/config.js",
+      "domain": "src/platform/config",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 2
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/platform/security/auth.js",
+      "domain": "src/platform/security",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 1,
+        "ast:max-depth": 1
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/profiles/avatar/avatar.js",
+      "domain": "src/profiles/avatar",
+      "rules": {
+        "ast:local/function-comment": 7,
+        "ast:complexity": 3
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/reviews/display.js",
+      "domain": "src/reviews",
+      "rules": {
+        "ast:local/function-comment": 6,
+        "ast:complexity": 2,
+        "ast:max-depth": 2
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/translations/batch-manager.js",
+      "domain": "src/translations",
+      "rules": {
+        "ast:local/function-comment": 5,
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:max-depth": 3
+      },
+      "n": 10
+    },
+    {
+      "rel": "src/api/domains/content/translation-routes.js",
+      "domain": "src/api/domains/content",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:max-lines-per-function": 1,
+        "ast:local/function-comment": 4,
+        "ast:max-params": 1
+      },
+      "n": 9
+    },
+    {
+      "rel": "src/engine/phases/flow-validate.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:complexity": 1,
+        "ast:local/function-comment": 7,
+        "ast:max-params": 1
+      },
+      "n": 9
+    },
+    {
+      "rel": "src/engine/resolution/flow-death.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 1
+      },
+      "n": 9
+    },
+    {
+      "rel": "src/engine/rules/rules.js",
+      "domain": "src/engine/rules",
+      "rules": {
+        "ast:local/function-comment": 8,
+        "ast:complexity": 1
+      },
+      "n": 9
+    },
+    {
+      "rel": "src/ai/accounting/device/device-ledger.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:local/function-comment": 5
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/ai/agent/decision/evidence-ranker.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 6
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/ai/gateway/transport/model-operation.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:local/function-comment": 8
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/api/domains/configuration/config-routes.js",
+      "domain": "src/api/domains/configuration",
+      "rules": {
+        "ast:complexity": 1,
+        "ast:local/function-comment": 6,
+        "ast:max-params": 1
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/api/domains/games/review/view-builder.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:local/function-comment": 6,
+        "ast:complexity": 2
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/api/transport/stream-routes.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:local/function-comment": 3,
+        "ast:max-params": 1,
+        "ast:max-depth": 1
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/engine/rules/visibility.js",
+      "domain": "src/engine/rules",
+      "rules": {
+        "ast:local/function-comment": 5,
+        "ast:complexity": 2,
+        "ast:max-depth": 1
+      },
+      "n": 8
+    },
+    {
+      "rel": "src/ai/agent/decision/shadow-adapter.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 5,
+        "ast:complexity": 2
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/ai/agent/prompts/system-prompts.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 5
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/ai/context/context-transcript.js",
+      "domain": "src/ai/context",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 5
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/ai/scheduling/budgets/request-budget.js",
+      "domain": "src/ai/scheduling",
+      "rules": {
+        "ast:local/function-comment": 7
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/api/transport/http-utils.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:local/function-comment": 7
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/engine/game/game-serialization.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 5
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/engine/resolution/damage.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:local/function-comment": 5,
+        "ast:complexity": 1,
+        "ast:max-depth": 1
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/profiles/migration/migration.js",
+      "domain": "src/profiles/migration",
+      "rules": {
+        "ast:local/function-comment": 4,
+        "ast:complexity": 2,
+        "ast:max-depth": 1
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/static.js",
+      "domain": "src/static.js",
+      "rules": {
+        "ast:local/function-comment": 6,
+        "ast:max-params": 1
+      },
+      "n": 7
+    },
+    {
+      "rel": "src/ai/accounting/device/device-ledger-state.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:local/function-comment": 2,
+        "ast:complexity": 3,
+        "ast:max-params": 1
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/ai/accounting/pricing.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:local/function-comment": 4,
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/ai/agent/prompts/prompts.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 3,
+        "ast:max-params": 1
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/ai/gateway/transport/provider-capabilities.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:local/function-comment": 6
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/api/domains/games/creation/creation-helpers.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 4
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/api/domains/games/play/game-private-display-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:local/function-comment": 3,
+        "ast:complexity": 1,
+        "ast:max-params": 2
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/api/domains/games/play/game-runtime-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:local/function-comment": 3,
+        "ast:complexity": 2,
+        "ast:max-params": 1
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-crud-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:local/function-comment": 4,
+        "ast:complexity": 2
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/engine/game/game-memory.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:local/function-comment": 6
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/engine/game/game-queries.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:local/function-comment": 6
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/engine/resolution/review-assessment.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 4
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/engine/rules/ruleset.js",
+      "domain": "src/engine/rules",
+      "rules": {
+        "ast:local/function-comment": 5,
+        "ast:complexity": 1
+      },
+      "n": 6
+    },
+    {
+      "rel": "src/ai/agent/decision/candidate-selector.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 3
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/ai/learning/agent-lessons.js",
+      "domain": "src/ai/learning",
+      "rules": {
+        "ast:local/function-comment": 5
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/ai/learning/experience.js",
+      "domain": "src/ai/learning",
+      "rules": {
+        "ast:local/function-comment": 4,
+        "ast:complexity": 1
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/api/domains/games/creation/creation-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 3
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/engine/phases/flow-ask.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 1,
+        "ast:max-depth": 2
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/engine/resolution/claims.js",
+      "domain": "src/engine/resolution",
+      "rules": {
+        "ast:complexity": 3,
+        "ast:local/function-comment": 2
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/profiles/display/display-text.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 4,
+        "ast:complexity": 1
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/profiles/display/history-capabilities.js",
+      "domain": "src/profiles/display",
+      "rules": {
+        "ast:local/function-comment": 5
+      },
+      "n": 5
+    },
+    {
+      "rel": "src/ai/agent/persona/spotlight.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 4
+      },
+      "n": 4
+    },
+    {
+      "rel": "src/api/domains/games/review/game-review-helpers.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:max-params": 2,
+        "ast:complexity": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 4
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-export-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:complexity": 2,
+        "ast:local/function-comment": 1
+      },
+      "n": 4
+    },
+    {
+      "rel": "src/reviews/transfer.js",
+      "domain": "src/reviews",
+      "rules": {
+        "ast:local/function-comment": 3,
+        "ast:complexity": 1
+      },
+      "n": 4
+    },
+    {
+      "rel": "server.js",
+      "domain": "server.js",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/ai/agent/decision/budget-escalator.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:local/function-comment": 1
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/ai/agent/persona/strategies.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/ai/gateway/llm/llm-payload.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:complexity": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/ai/scheduling/queue/scheduler-keys.js",
+      "domain": "src/ai/scheduling",
+      "rules": {
+        "ast:local/function-comment": 1,
+        "ast:complexity": 2
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/api/domains/configuration/system-routes.js",
+      "domain": "src/api/domains/configuration",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/api/domains/games/play/game-resume-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 2,
+        "ast:max-params": 1
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/engine/game/game-live.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/engine/game/rng.js",
+      "domain": "src/engine/game",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/engine/render/output-language.js",
+      "domain": "src/engine/render",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/platform/errors/errors.js",
+      "domain": "src/platform/errors",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/profiles/catalog/store-validation.js",
+      "domain": "src/profiles/catalog",
+      "rules": {
+        "ast:local/function-comment": 3
+      },
+      "n": 3
+    },
+    {
+      "rel": "src/ai/accounting/device/device-ledger-store.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:complexity": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/agent/persona/personalities.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:local/function-comment": 2
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/agent/reflection/consistency.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 2
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/agent/runtime/agent-json.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:complexity": 1,
+        "ast:max-depth": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/agent/runtime/agent-telemetry.js",
+      "domain": "src/ai/agent",
+      "rules": {
+        "ast:max-params": 1,
+        "ast:complexity": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/gateway/llm/llm-error.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:complexity": 2
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/scheduling/budgets/effort.js",
+      "domain": "src/ai/scheduling",
+      "rules": {
+        "ast:local/function-comment": 1,
+        "ast:complexity": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/ai/scheduling/queue/scheduler-queue.js",
+      "domain": "src/ai/scheduling",
+      "rules": {
+        "ast:max-params": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/api/constants.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-depth": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/api/lifecycle.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-lines-per-function": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/api/transport/rate-limiter.js",
+      "domain": "src/api",
+      "rules": {
+        "ast:max-params": 1,
+        "ast:local/function-comment": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/platform/request/handler.js",
+      "domain": "src/platform/request",
+      "rules": {
+        "ast:local/function-comment": 2
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/translations/history-preview.js",
+      "domain": "src/translations",
+      "rules": {
+        "ast:local/function-comment": 1,
+        "ast:complexity": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "src/translations/review-preview.js",
+      "domain": "src/translations",
+      "rules": {
+        "ast:local/function-comment": 1,
+        "ast:complexity": 1
+      },
+      "n": 2
+    },
+    {
+      "rel": "test/backend/ai",
+      "domain": "test/backend/ai",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "test/backend/api",
+      "domain": "test/backend/api",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "test/backend/contracts",
+      "domain": "test/backend/contracts",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "test/backend/data",
+      "domain": "test/backend/data",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "test/backend/engine",
+      "domain": "test/backend/engine",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "test/frontend",
+      "domain": "test/frontend",
+      "rules": {
+        "density": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/ai/accounting/tokens.js",
+      "domain": "src/ai/accounting",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/ai/gateway/transport/stream.js",
+      "domain": "src/ai/gateway",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/api/domains/configuration/device-routes.js",
+      "domain": "src/api/domains/configuration",
+      "rules": {
+        "ast:max-params": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/api/domains/games/review/game-review-save-routes.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:local/function-comment": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/api/domains/games/review/review-persistence.js",
+      "domain": "src/api/domains/games",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/api/domains/profiles/profile-avatar-routes.js",
+      "domain": "src/api/domains/profiles",
+      "rules": {
+        "ast:max-params": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/engine/phases/flow.js",
+      "domain": "src/engine/phases",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/engine/rules/roles.js",
+      "domain": "src/engine/rules",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/platform/errors/http-error.js",
+      "domain": "src/platform/errors",
+      "rules": {
+        "ast:local/function-comment": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/platform/persistence/tmp-files.js",
+      "domain": "src/platform/persistence",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    },
+    {
+      "rel": "src/profiles/avatar/store-avatar.js",
+      "domain": "src/profiles/avatar",
+      "rules": {
+        "ast:complexity": 1
+      },
+      "n": 1
+    }
+  ]
+}

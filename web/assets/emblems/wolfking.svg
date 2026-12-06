@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="wolfking-title wolfking-desc">
+  <title id="wolfking-title">狼王 · 荆棘王冠巨狼</title>
+  <desc id="wolfking-desc">佩戴带刺黑金荆棘王冠的咆哮巨狼面容</desc>
+  <defs>
+
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="35%" stop-color="#d4af37"/>
+      <stop offset="70%" stop-color="#aa8232"/>
+      <stop offset="100%" stop-color="#5a4214"/>
+    </linearGradient>
+    <linearGradient id="g-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#cfd8dc"/>
+      <stop offset="75%" stop-color="#90a4ae"/>
+      <stop offset="100%" stop-color="#455a64"/>
+    </linearGradient>
+    <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2430"/>
+      <stop offset="50%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="g-crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5252"/>
+      <stop offset="50%" stop-color="#d32f2f"/>
+      <stop offset="100%" stop-color="#5c0000"/>
+    </linearGradient>
+    <radialGradient id="g-glow-wolf" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-god" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd54f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-vil" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8bc34a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8bc34a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-third" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ec407a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec407a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+
+  </defs>
+  <g id="emblem-wolfking">
+
+      <!-- 重型战角盾 -->
+      <path d="M32 3 L56 14 L50 46 L32 61 L14 46 L8 14 Z" fill="url(#g-dark)" stroke="url(#g-gold)" stroke-width="2.5" filter="url(#shadow)"/>
+      <path d="M32 7 L52 17 L47 43 L32 56 L17 43 L12 17 Z" fill="none" stroke="#d32f2f" stroke-width="1.5"/>
+      <circle cx="32" cy="34" r="22" fill="url(#g-glow-wolf)"/>
+      <!-- 黑金荆棘王冠 -->
+      <path d="M18 19 L22 9 L28 17 L32 8 L36 17 L42 9 L46 19 L40 23 L24 23 Z" fill="url(#g-gold)" stroke="#3e2723" stroke-width="1.2"/>
+      <polygon points="32,12 34,16 32,20 30,16" fill="#d50000"/>
+      <!-- 狼耳 -->
+      <path d="M16 16 L23 27 L17 31 Z M48 16 L41 27 L47 31 Z" fill="#37474f"/>
+      <!-- 怒吼狼面 -->
+      <path d="M24 26 Q32 23 40 26 L38 38 L32 44 L26 38 Z" fill="#1a202c" stroke="url(#g-gold)" stroke-width="1"/>
+      <path d="M15 32 L23 35 L19 43 L26 44 L22 51 L32 55 L42 51 L38 44 L45 43 L41 35 L49 32 Z" fill="#2d3748"/>
+      <!-- 怒目赤瞳 -->
+      <ellipse cx="26" cy="31" rx="3.5" ry="2" fill="#ff1744" transform="rotate(-15 26 31)"/>
+      <ellipse cx="38" cy="31" rx="3.5" ry="2" fill="#ff1744" transform="rotate(15 38 31)"/>
+      <circle cx="26" cy="31" r="1" fill="#fff"/>
+      <circle cx="38" cy="31" r="1" fill="#fff"/>
+      <!-- 咆哮巨吻与四獠牙 -->
+      <path d="M27 41 Q32 38 37 41 L36 49 Q32 52 28 49 Z" fill="#0b0c10"/>
+      <polygon points="28,41 30,47 31,41" fill="#ffffff"/>
+      <polygon points="36,41 34,47 33,41" fill="#ffffff"/>
+      <polygon points="29,48 31,44 32,48" fill="#ffffff"/>
+      <polygon points="35,48 33,44 32,48" fill="#ffffff"/>
+    
+  </g>
+</svg>

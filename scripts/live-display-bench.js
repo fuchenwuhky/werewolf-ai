@@ -4,9 +4,9 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { performance } = require('node:perf_hooks');
-const Public = require('../src/profiles/public-history');
-const D = require('../src/profiles/history-displays');
-const { LiveDisplayCache, streamPatch } = require('../src/profiles/live-displays');
+const Public = require('../src/profiles/display/public-history');
+const D = require('../src/profiles/display/history-displays');
+const { LiveDisplayCache, streamPatch } = require('../src/profiles/display/live-displays');
 const option = (name, fallback, max) => {
   const value = process.argv.find(arg => arg.startsWith('--' + name + '='));
   const n = value ? Number(value.split('=')[1]) : fallback;

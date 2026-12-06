@@ -1,0 +1,21 @@
+﻿=== --live（期望 exit 2）===
+node : ✖ 本基准**只支持离线模式**：`--live` / `--max-calls` 未实现，已明确拒绝。
+所在位置 行:8 字符: 1
++ node scripts/eval/quality-bench.js --live 2>&1 | Out-File -Append -En ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✖ 本基准**只支持离线模式*...lls` 未实现，已明确拒绝。:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  真实模型质量评测不在本周期范围内（真实请求预算 0）；离线样本得分不能当作真实模型质量证明。
+  离线用法：node scripts/eval/quality-bench.js [--dev|--holdout] [--locale=zh-CN] [--json]
+--live exit=2
+node : ✖ 本基准**只支持离线模式**：`--live` / `--max-calls` 未实现，已明确拒绝。
+所在位置 行:10 字符: 1
++ node scripts/eval/quality-bench.js --max-calls=60 2>&1 | Out-File -Ap ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (✖ 本基准**只支持离线模式*...lls` 未实现，已明确拒绝。:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  真实模型质量评测不在本周期范围内（真实请求预算 0）；离线样本得分不能当作真实模型质量证明。
+  离线用法：node scripts/eval/quality-bench.js [--dev|--holdout] [--locale=zh-CN] [--json]
+--max-calls exit=2

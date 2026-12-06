@@ -18,7 +18,7 @@
     "eval:speech": "node scripts/eval/speech-contract.js",
     "eval:quality": "node scripts/eval/quality-bench.js",
     "tmp:residue": "node scripts/tmp-residue-check.js",
-    "gate": "npm run lint && npm run eslint && npm run rules:check && npm run i18n:check && npm run audio:check && npm run coverage && npm run eval && npm run eval:contract && npm run eval:speech && npm run eval:quality && npm run brand:check && npm run version:check && npm run guards && npm run e2e && npm run tmp:residue",
+    "gate": "npm run lint && npm run eslint && npm run rules:check && npm run i18n:check && npm run audio:check && npm run coverage && npm run eval && npm run eval:contract && npm run eval:speech && npm run eval:quality && npm run brand:check && npm run version:check && npm run guards && npm run structure:check && npm run discovery:check && npm run e2e && npm run tmp:residue",
     "rules:check": "node scripts/check-rule-catalog.js",
     "i18n:check": "node scripts/check-i18n.js",
     "audio:check": "node scripts/audio-pack.js check",
@@ -40,7 +40,9 @@
     "app:desktop": "node scripts/build-desktop.js",
     "playtest:fake": "node scripts/fake-llm.js",
     "playtest:report": "node scripts/playtest-report.js",
-    "version:check": "node scripts/version-sync.js"
+    "version:check": "node scripts/version-sync.js",
+    "structure:check": "node scripts/checks/backend/structure-gate.js",
+    "discovery:check": "node scripts/checks/backend/test-discovery.js"
   },
   "engines": {
     "node": ">=18.18"

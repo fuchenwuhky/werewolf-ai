@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { ROLES, BOARDS } = require('../src/engine/roles');
+const { ROLES, BOARDS } = require('../src/engine/rules/roles');
 
 const arg = process.argv[2] || 'latest';
 const outDir = process.argv[3] || 'D:/狼人杀复盘';

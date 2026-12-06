@@ -1,0 +1,19 @@
+﻿▶ 只判定已有报告（不跑测试）：C:\Users\35539\AppData\Local\Temp\ww-step007b-e1a85b\lcov-missing.info
+
+  ✓ 全局行覆盖率           92.16%  阈值  92%
+  ✓ 全局分支覆盖率          88.92%  阈值  84%
+  ✓ 全局函数覆盖率          90.84%  阈值  86%
+  ✓ API 家族行覆盖率       94.13%  阈值  85%
+  ✓ API 家族分支覆盖率      89.88%  阈值  75%
+  · 覆盖率分母：全局 42000 行 / 15289 分支 / 3165 函数（206 个文件）
+  · API 家族分母：6520 行 / 2333 分支（35 个文件，家族实现共 36 个）
+node : 
+所在位置 行:9 字符: 1
++ node scripts/coverage-gate.js --lcov="$tmp\lcov-missing.info" 2>&1 |  ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+✖ 覆盖率门禁不通过（1 项）：
+  · API 家族实现未进入覆盖率报告：src/api/routes/stream-routes.js（该文件没有任何用例加载到，覆盖率无从谈起）
+  阈值是棘轮：若确为有意引入大量未测代码，请在本文件顶部说明理由后调整阈值——不要删断言或缩小报告范围。

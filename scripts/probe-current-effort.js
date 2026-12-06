@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const {buildEndpoint} = require('../src/ai/llm');
+const {buildEndpoint} = require('../src/ai/gateway/llm/llm');
 async function main(args) {
   if (!args.includes('--live')) {
     console.log('未发送请求。显式传 --live 才会读取本机配置并发出最多两次付费探针。');

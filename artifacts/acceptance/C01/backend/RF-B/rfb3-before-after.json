@@ -1,0 +1,12 @@
+{
+  "sameCycle": {
+    "oldStyleCycles": 0,
+    "newStyleCycles": 1
+  },
+  "realRepo": {
+    "cycles": 0,
+    "layers": 9,
+    "missing": 0,
+    "sampleChain": "引擎不得依赖 AI 层（PLN §4／GOV §6.5）：src/engine/game/game.js → src/engine/phases/flow.js → src/engine/phases/flow-ask.js → src/decision-history.js → src/ai/context/journal.js"
+  }
+}

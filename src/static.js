@@ -133,6 +133,7 @@ const HTML_SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
 };
 
+/** 根据目标 HTML 生成安全响应头（同源内嵌的 ai-cast 允许被自身 frame） */
 function htmlSecurityHeaders(target, webDir) {
   // Only the bundled public guest reference may be displayed inside our same-origin app.
   // Home, management/configuration, mobile app, offline and SPA documents remain unframeable.
@@ -142,6 +143,7 @@ function htmlSecurityHeaders(target, webDir) {
     'X-Frame-Options': 'SAMEORIGIN' };
 }
 
+/** 静态文件服务入口：目录/404/SPA 兜底、HTML 改写与普通资源发送 */
 function serveStatic(req, res, pathname, opts) {
   const webDir = opts.webDir;
   const file = pathname === '/' ? '/index.html' : pathname;
@@ -156,7 +158,8 @@ function serveStatic(req, res, pathname, opts) {
     if (fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
   } catch (_) { /* 不存在则走下面的 404 / SPA 兜底 */ }
 
-  fs.stat(target, (err, stat) => {
+  /** 处理 stat 结果：404/SPA 兜底、HTML 改写或普通资源发送 */
+  function onStat(err, stat) {
     if (err || !stat.isFile()) {
       if (looksLikeAsset(pathname)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -164,19 +167,23 @@ function serveStatic(req, res, pathname, opts) {
       }
       // SPA 兜底：只有无扩展名的"路由"才回落到首页
       const index = path.join(webDir, 'index.html');
-      return sendHtml(res, index, webDir,
-        { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', ...HTML_SECURITY_HEADERS },
-        req.headers['if-none-match']);
+      return sendHtml(res, index, webDir, {
+        headers: { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', ...HTML_SECURITY_HEADERS },
+        ifNoneMatch: req.headers['if-none-match'],
+      });
     }
     const ext = path.extname(target);
     if (ext === '.html') {
       // HTML：ETag 基于"实际发送的改写后表示"，If-None-Match 在生成新表示之后比较
       return sendHtml(res, target, webDir, {
-        'Content-Type': MIME['.html'],
-        'Cache-Control': cacheControlFor(ext, path.basename(target)),
-        'X-Content-Type-Options': 'nosniff',
-        ...htmlSecurityHeaders(target, webDir),
-      }, req.headers['if-none-match']);
+        headers: {
+          'Content-Type': MIME['.html'],
+          'Cache-Control': cacheControlFor(ext, path.basename(target)),
+          'X-Content-Type-Options': 'nosniff',
+          ...htmlSecurityHeaders(target, webDir),
+        },
+        ifNoneMatch: req.headers['if-none-match'],
+      });
     }
     // 普通资源维持 stat ETag（FIN-01 只改 HTML 表示层，不动其它响应头）
     const etag = etagOf(stat);
@@ -188,11 +195,16 @@ function serveStatic(req, res, pathname, opts) {
       'X-Content-Type-Options': 'nosniff', // 防止把 HTML 当脚本执行
     };
     res.writeHead(200, headers);
-    fs.readFile(target, (e3, data) => {
-      if (e3) { res.writeHead(404); return res.end('not found'); }
-      res.end(data);
-    });
-  });
+    fs.readFile(target, onRead);
+  }
+
+  /** 发送普通静态资源内容 */
+  function onRead(e3, data) {
+    if (e3) { res.writeHead(404); return res.end('not found'); }
+    res.end(data);
+  }
+
+  fs.stat(target, onStat);
 }
 
 // ---------- HTML 资源版本化（复审 P1-2；FIN-01 重做缓存与 ETag） ----------
@@ -233,7 +245,8 @@ function depFingerprintOf(fullPath) {
  *  @returns {{ out: string, deps: Map<string, {ver: string, size: number, mtimeMs: number}> }} deps: 绝对路径 → 依赖指纹 */
 function renderHtmlDocument(html, baseDir, webDir) {
   const deps = new Map();
-  const out = html.replace(/(src|href)="([^"#?]+?)\.(js|css)"/gi, (m, attr, ref, ext) => {
+  /** 改写单个本地 JS/CSS 引用并登记依赖指纹 */
+  function rewriteAsset(m, attr, ref, ext) {
     if (/^(https?:)?\/\//i.test(ref) || /^(data|blob):/i.test(ref)) return m;
     const relFile = `${ref}.${ext}`;
     const full = relFile.startsWith('/')
@@ -242,7 +255,8 @@ function renderHtmlDocument(html, baseDir, webDir) {
     const fp = depFingerprintOf(full);
     if (fp) deps.set(path.normalize(full), fp);
     return fp ? `${attr}="${ref}.${ext}?v=${fp.ver}"` : m;
-  });
+  }
+  const out = html.replace(/(src|href)="([^"#?]+?)\.(js|css)"/gi, rewriteAsset);
   return { out, deps };
 }
 
@@ -280,7 +294,7 @@ function depsUnchanged(deps) {
  * 读取并（对 HTML）版本化后发送。
  * @param {string} ifNoneMatch 请求头 If-None-Match（在生成新表示之后比较）
  */
-function sendHtml(res, target, webDir, headers, ifNoneMatch) {
+function sendHtml(res, target, webDir, { headers, ifNoneMatch }) {
   let stat;
   try { stat = fs.statSync(target); } catch (_) { res.writeHead(404); return res.end('not found'); }
   const srcKey = `${HTML_REWRITE_RULE_VERSION}:${stat.size}:${Math.floor(stat.mtimeMs)}`;
@@ -293,7 +307,8 @@ function sendHtml(res, target, webDir, headers, ifNoneMatch) {
     res.writeHead(200, { ...headers, ETag: cached.etag });
     return res.end(cached.out);
   }
-  fs.readFile(target, (e, data) => {
+  /** 读取 HTML 源文件并生成/缓存改写后的表示 */
+  function onRead(e, data) {
     if (e) { res.writeHead(404); return res.end('not found'); }
     const { out, deps } = renderHtmlDocument(data.toString('utf8'), path.dirname(target), webDir);
     const etag = contentEtag(out);
@@ -304,7 +319,8 @@ function sendHtml(res, target, webDir, headers, ifNoneMatch) {
     }
     res.writeHead(200, { ...headers, ETag: etag });
     res.end(out);
-  });
+  }
+  fs.readFile(target, onRead);
 }
 
 /** 测试钩子：清空 HTML 输出缓存（跨用例隔离） */

@@ -360,13 +360,13 @@
   'codex.back': '← 返回',
   'codex.search': '搜索身份…',
   'codex.filterAll': '全部',
-  'codex.filterWolf': '🐺 狼人',
-  'codex.filterGod': '🛡 神职',
-  'codex.filterVillager': '🌾 平民',
+  'codex.filterWolf': '狼人',
+  'codex.filterGod': '神职',
+  'codex.filterVillager': '平民',
   'codex.filterInGame': '本局在场',
-  'codex.secWolf': '🐺 狼人阵营',
-  'codex.secGod': '🛡 神职阵营',
-  'codex.secVillager': '🌾 平民阵营',
+  'codex.secWolf': '狼人阵营',
+  'codex.secGod': '神职阵营',
+  'codex.secVillager': '平民阵营',
   'codex.inGame': '本局 ×{n}',
   'codex.chipNight': '🌙 夜间行动',
   'codex.chipDeath': '💥 出局触发',
@@ -377,6 +377,7 @@
   'codex.aiTitle': '🤖 AI 会怎么打这个身份',
   'codex.aiHint': '这些是喂给 AI 的战术模板，真人玩家也可以参考',
   'codex.inspect': '🔍 检视大卡',
+  'codex.inspectCardPrompt': '点击角色牌 · 检视大卡',
   'codex.rulebook': '📖 完整规则书',
   'codex.empty': '没有匹配的身份',
   'codex.pickHint': '点左侧任意一张牌查看细节',
@@ -864,13 +865,13 @@
   'codex.back': '← Back',
   'codex.search': 'Search roles…',
   'codex.filterAll': 'All',
-  'codex.filterWolf': '🐺 Wolves',
-  'codex.filterGod': '🛡 Gods',
-  'codex.filterVillager': '🌾 Villagers',
+  'codex.filterWolf': 'Wolves',
+  'codex.filterGod': 'Gods',
+  'codex.filterVillager': 'Villagers',
   'codex.filterInGame': 'In this game',
-  'codex.secWolf': '🐺 Wolf faction',
-  'codex.secGod': '🛡 God faction',
-  'codex.secVillager': '🌾 Villager faction',
+  'codex.secWolf': 'Wolf faction',
+  'codex.secGod': 'God faction',
+  'codex.secVillager': 'Villager faction',
   'codex.inGame': 'In game ×{n}',
   'codex.chipNight': '🌙 Night action',
   'codex.chipDeath': '💥 Triggers on death',
@@ -881,6 +882,7 @@
   'codex.aiTitle': '🤖 How the AI plays this role',
   'codex.aiHint': 'Tactics fed to the AI — human players can borrow them too',
   'codex.inspect': '🔍 Inspect card',
+  'codex.inspectCardPrompt': 'Click card · Inspect',
   'codex.rulebook': '📖 Full rulebook',
   'codex.empty': 'No matching roles',
   'codex.pickHint': 'Pick a card on the left for details',
@@ -1576,8 +1578,22 @@
     Object.assign(DICT['zh-CN'], GameLocale.dictionary('zh-CN'));
     Object.assign(DICT.en, GameLocale.dictionary('en-US'));
   }
-  Object.assign(DICT['zh-CN'], { 'codex.previous': '上一页', 'codex.next': '下一页', 'codex.projectScope': '角色英文名为项目译名；战术是本项目示例，不是官方规则。' });
-  Object.assign(DICT.en, { 'codex.previous': 'Previous page', 'codex.next': 'Next page', 'codex.projectScope': 'English names are project translations. Tactics are project examples, not official rules.' });
+  Object.assign(DICT['zh-CN'], {
+    'codex.previous': '上一页', 'codex.next': '下一页',
+    'codex.projectScope': '角色英文名为项目译名；战术是本项目示例，不是官方规则。',
+    'reference.title': '规则书',
+    'reference.rulebookDesc': '胜负判定 · 白天黑夜流程与守则',
+    'reference.codexDesc': '全阵营身份 · 技能检视与打法',
+    'reference.castDesc': 'AI玩家名册 · 人格与发言风格',
+  });
+  Object.assign(DICT.en, {
+    'codex.previous': 'Previous page', 'codex.next': 'Next page',
+    'codex.projectScope': 'English names are project translations. Tactics are project examples, not official rules.',
+    'reference.title': 'Rulebook',
+    'reference.rulebookDesc': 'Victory conditions · Day & night rules',
+    'reference.codexDesc': 'All faction roles · Skills and tactics',
+    'reference.castDesc': 'AI guest roster · Personas and traits',
+  });
   const Reference = root.Rulebook || (typeof require === 'function' ? require('./rulebook') : null);
   if (Reference) for (const [key, copy] of Object.entries(Reference.COPY)) {
     DICT['zh-CN']['reference.' + key] = copy[0]; DICT.en['reference.' + key] = copy[1];

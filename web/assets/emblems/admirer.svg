@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="admirer-title admirer-desc">
+  <title id="admirer-title">暗恋者 · 锁孔秘瞳与羁绊红线</title>
+  <desc id="admirer-desc">哥特心形铜锁孔透出的炽热爱心与系结的命运红丝带</desc>
+  <defs>
+
+    <linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0c2"/>
+      <stop offset="35%" stop-color="#d4af37"/>
+      <stop offset="70%" stop-color="#aa8232"/>
+      <stop offset="100%" stop-color="#5a4214"/>
+    </linearGradient>
+    <linearGradient id="g-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="40%" stop-color="#cfd8dc"/>
+      <stop offset="75%" stop-color="#90a4ae"/>
+      <stop offset="100%" stop-color="#455a64"/>
+    </linearGradient>
+    <linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c2430"/>
+      <stop offset="50%" stop-color="#0f1520"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </linearGradient>
+    <linearGradient id="g-crimson" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff5252"/>
+      <stop offset="50%" stop-color="#d32f2f"/>
+      <stop offset="100%" stop-color="#5c0000"/>
+    </linearGradient>
+    <radialGradient id="g-glow-wolf" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e53935" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#e53935" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-god" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffd54f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-vil" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8bc34a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#8bc34a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-glow-third" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ec407a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec407a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+
+  </defs>
+  <g id="emblem-admirer">
+
+      <!-- 心形暗金锁扣外框 -->
+      <path d="M32 12 C24 2, 8 8, 8 24 C8 42, 26 52, 32 60 C38 52, 56 42, 56 24 C56 8, 40 2, 32 12 Z" fill="url(#g-dark)" stroke="url(#g-gold)" stroke-width="2" filter="url(#shadow)"/>
+      <path d="M32 16 C26 7, 12 12, 12 25 C12 39, 28 48, 32 55 C36 48, 52 39, 52 25 C52 12, 38 7, 32 16 Z" fill="none" stroke="#ec407a" stroke-width="1"/>
+      <circle cx="32" cy="28" r="16" fill="url(#g-glow-third)"/>
+      <!-- 哥特复古钥匙孔轮廓 -->
+      <path d="M32 20 C28 20 25 23 25 27 C25 29 26 31 28 33 L27 42 H37 L36 33 C38 31 39 29 39 27 C39 23 36 20 32 20 Z" fill="#0d0408" stroke="url(#g-gold)" stroke-width="1.2"/>
+      <!-- 锁孔深处透出的炽热爱心 -->
+      <path d="M32 26 C30 23 28 24 28 26 C28 28 32 31 32 31 C32 31 36 28 36 26 C36 24 34 23 32 26 Z" fill="#ff1744"/>
+      <!-- 缠绕锁孔的飘逸命运红线 -->
+      <path d="M16 28 Q24 22 32 27 Q40 32 48 26" fill="none" stroke="#ff1744" stroke-width="2" stroke-linecap="round"/>
+      <path d="M22 40 Q32 34 42 42" fill="none" stroke="#ff1744" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- 红线系结蝴蝶扣 -->
+      <circle cx="32" cy="40" r="2" fill="#d50000"/>
+      <path d="M32 40 Q26 44 24 48 M32 40 Q38 44 40 48" stroke="#ff1744" stroke-width="1.5" stroke-linecap="round"/>
+    
+  </g>
+</svg>

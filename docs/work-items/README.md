@@ -7,6 +7,9 @@
 | 周期 | 目标 | 后端任务 | 前端任务 | 状态 |
 |---|---|---|---|---|
 | [C01](2026/C01-web-debt/README.md) | 先偿还技术债，再改善网页版，不打包 | TASK-20261008-002 | TASK-20261008-003 | **历史**：旧周期，未按 GOV v3.1 重新立项；记录保留，不构成当前批准或验收 |
+| [C02](2026/C02-backend-debt/README.md) | 收口 C01 遗留后端结构债，交付 R1 DEL/EVD 与 R2 ACC | 本会话（用户直接指定） | 不在本周期 | **施工完成、R2 PASS**；结构债 164→15（15 项按 DEC-20261205-005 限期例外） |
+| [C03](2026/C03-structure-zero/README.md) | 清零剩余 15 项结构债 + 纳管 `scripts/eval/**` | 后端施工 | 不在本周期 | **验收通过**（[ACC-20261206-001](2026/C03-structure-zero/delivery/ACC-20261206-001-C03-structure-zero-v0.1.md)）：结构债 **15 → 0**（含 `scripts/eval`），`gate` 17 步全过 |
+| [C04](2026/C04-web-closure/README.md) | 方向 B：盘点并验收 C01 遗留 33 个前端文件 | — | 前后端衔接施工 | **验收通过**（[ACC-20261206-002](2026/C04-web-closure/delivery/ACC-20261206-002-C04-web-closure-v0.1.md)）：真浏览器桌面/手机与 `gate` 17 步全过 |
 
 ## 新任务规则
 

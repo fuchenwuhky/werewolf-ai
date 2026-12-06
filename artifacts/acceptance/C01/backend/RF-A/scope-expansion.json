@@ -1,0 +1,62 @@
+{
+  "groups": {
+    "test/**": {
+      "files": 243,
+      "total": 8572,
+      "per": {
+        "ast:local/function-comment": 8508,
+        "ast:complexity": 22,
+        "ast:max-depth": 14,
+        "ast:max-params": 14,
+        "ast:max-lines-per-function": 14
+      }
+    },
+    "scripts 顶层 *.js": {
+      "files": 72,
+      "total": 1598,
+      "per": {
+        "ast:local/function-comment": 1362,
+        "ast:complexity": 98,
+        "ast:max-lines-per-function": 33,
+        "ast:max-depth": 102,
+        "ast:max-params": 3
+      }
+    },
+    "scripts/eval/**": {
+      "files": 6,
+      "total": 171,
+      "per": {
+        "ast:local/function-comment": 152,
+        "ast:complexity": 10,
+        "ast:max-depth": 4,
+        "ast:max-lines-per-function": 4,
+        "ast:max-params": 1
+      }
+    },
+    "scripts/checks/**": {
+      "files": 4,
+      "total": 0,
+      "per": {}
+    }
+  },
+  "currentCounts": {
+    "density": 6,
+    "file-lines-target": 1,
+    "ast:local/function-comment": 1273,
+    "ast:complexity": 236,
+    "ast:max-params": 71,
+    "ast:max-lines-per-function": 34,
+    "ast:max-depth": 80
+  },
+  "currentTotal": 1701,
+  "combined": {
+    "density": 6,
+    "file-lines-target": 1,
+    "ast:local/function-comment": 11295,
+    "ast:complexity": 366,
+    "ast:max-params": 89,
+    "ast:max-lines-per-function": 85,
+    "ast:max-depth": 200
+  },
+  "combinedTotal": 12042
+}

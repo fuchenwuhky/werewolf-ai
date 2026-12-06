@@ -5,9 +5,9 @@
 'use strict';
 const http = require('http');
 const path = require('path');
-const { Logger, maskKey } = require('./src/log');
+const { Logger, maskKey } = require('./src/platform/observability/log');
 const { Api } = require('./src/api');
-const { DEFAULT_CONFIG, createConfig } = require('./src/config');
+const { DEFAULT_CONFIG, createConfig } = require('./src/platform/config/config');
 
 const ROOT = __dirname;
 // APP 内嵌时由 capacitor-nodejs 注入 DATADIR（应用私有持久目录），也可用 WW_DATA_DIR 覆盖
@@ -33,18 +33,24 @@ const api = new Api({ config, logger });
 // ---------- 静态文件 ----------
 // 实现搬到 src/static.js：缓存头与"缺失资源必须 404"这两条 PWA 关键行为在那边有单测
 const { serveStatic } = require('./src/static');
-const serveWeb = (req, res, pathname) => serveStatic(req, res, pathname, { webDir: WEB_DIR });
+/** 静态文件请求包装：注入 webDir */
+function serveWeb(req, res, pathname) {
+  return serveStatic(req, res, pathname, { webDir: WEB_DIR });
+}
 
 // 请求入口统一包装在 src/request-handler.js：畸形 URL 解码防护（REL-01）在真实请求级测试覆盖
-const { createRequestHandler } = require('./src/request-handler');
+const { createRequestHandler } = require('./src/platform/request/handler');
 // 监听地址策略（整改 SEC-01）：默认只听本机回环；WW_LAN=1 显式开放局域网并启用配对认证
-const { resolveListenHost, isLoopbackAddress } = require('./src/auth');
+const { resolveListenHost, isLoopbackAddress } = require('./src/platform/security/auth');
 const HOST = resolveListenHost(process.env);
 const LAN_MODE = !isLoopbackAddress(HOST); // 0.0.0.0 或具体网卡地址都视为对外暴露
 
 const server = http.createServer(createRequestHandler({ api, serveWeb, logger }));
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, onListen);
+
+/** 服务启动完成后的日志、迁移写回与自动开浏览器 */
+function onListen() {
   // 局域网模式：启用管理会话门禁（配置/建局/令牌/列表需要配对；单局令牌通道不受影响）
   if (LAN_MODE) api.auth.setEnabled(true);
   const c = config.get();
@@ -68,9 +74,10 @@ server.listen(PORT, HOST, () => {
       else spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
     } catch (_) { /* ignore */ }
   }
-});
+}
 
 let closing = false;
+/** 优雅关闭：取消模型操作、等待活动对局落盘，二次信号立即退出 */
 async function shutdown() {
   api.cancelModelOperations();
   if (closing) return process.exit(0); // 第二次信号：立即退出

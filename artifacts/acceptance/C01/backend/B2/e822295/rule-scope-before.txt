@@ -1,0 +1,12 @@
+﻿改造前的守卫作用域口径（2026-10-08 施工时用一次性探针实测，探针未入库；命令等价于
+`node scripts/lint.js --scope`，但当时逐条读的是改造前的 scope 定义）：
+
+  api-no-sync-write               命中   1 文件   只有 src/api.js；API 实现模块共 36 个完全不在范围内
+  llm-must-go-through-scheduler   用 norm.endsWith('src/ai/llm.js') 认"物理出口"
+                                                —— 而 llm.js 自己并不发 HTTP（真正发的是
+                                                llm-attempt.js 与 probe.js，靠行内 lint-allow 兜着）
+  engine-no-ai / ai-no-api        用 require 的**字面量**正则（/ai[\\/]/、/\.\.\/api/）
+                                                —— 相对深度一变（../ai/x → ../../ai/x）即失效
+  api-no-sync-write 的判定        只按"文件路径等于 src/api.js"取作用域，搬家后不会跟随
+
+改造后见 rule-scope-after.txt：api-no-sync-write 覆盖 36 个文件。

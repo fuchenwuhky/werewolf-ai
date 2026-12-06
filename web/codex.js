@@ -87,7 +87,7 @@ window.Codex = (function () {
     if (detail && !detail.dataset.wired) {
       detail.dataset.wired = '1';
       detail.addEventListener('click', (e) => {
-        if (e.target.closest && e.target.closest('.cdx-act-inspect')) ctx.onInspect && ctx.onInspect(st.pick);
+        if (e.target.closest && (e.target.closest('.cdx-act-inspect') || e.target.closest('.cdx-card-inspect-trigger'))) ctx.onInspect && ctx.onInspect(st.pick);
         if (e.target.closest && e.target.closest('.cdx-act-rule')) ctx.onRulebook && ctx.onRulebook();
       });
     }
@@ -195,7 +195,7 @@ window.Codex = (function () {
     const filter = active?.dataset.filter, role = active?.dataset.role;
     const grid = $('#cdx-grid'), scroll = grid?.scrollTop || 0;
     const detail = $('#cdx-detail'), detailScroll = detail?.scrollTop || 0;
-    const detailAction = detail?.contains(active) && active?.closest('.cdx-actions button') ? active.classList.contains('cdx-act-inspect') ? '.cdx-act-inspect' : '.cdx-act-rule' : null;
+    const detailAction = detail?.contains(active) && (active?.closest('.cdx-act-inspect') || active?.closest('.cdx-card-inspect-trigger')) ? '.cdx-act-inspect' : null;
     renderSub(); renderFilters(); renderGrid();
     if (grid) grid.scrollTop = scroll;
     if (detail) detail.scrollTop = detailScroll;
@@ -217,10 +217,7 @@ window.Codex = (function () {
   function renderFilters() {
     const box = $('#cdx-filters');
     if (!box) return;
-    const cs = counts();
-    const inGame = Object.keys(cs).some((k) => cs[k] > 0);
     const defs = [['all', T('codex.filterAll')], ['wolf', T('codex.filterWolf')], ['god', T('codex.filterGod')], ['villager', T('codex.filterVillager')]];
-    if (inGame) defs.push(['ingame', T('codex.filterInGame')]);
     box.innerHTML = '';
     for (const [key, label] of defs) {
       const b = el('button', st.filter === key ? 'on' : '', esc(label));
@@ -309,7 +306,8 @@ window.Codex = (function () {
     const shell = window.CardFrame.mount(frameHost, { roleId: id, revealed: true, name: r.name, locale: locale() });
     if (st.pick === id) shell.dataset.state = 'selected';
     const sec = sectionOf(id);
-    card.appendChild(el('span', 'cdx-cat', esc(r.emoji + ' ' + (sec ? T(sec.catKey) : ''))));
+    const catSpan = el('span', 'cdx-cat', `<span class="role-coin" data-role="${esc(id)}"></span><span class="cdx-cat-text">${esc(sec ? T(sec.catKey) : '')}</span>`);
+    card.appendChild(catSpan);
     if (inGame) card.appendChild(el('span', 'cdx-ingame', esc(T('codex.inGame', { n: inGame }))));
     // 图鉴分区继续使用旧业务分类；卡框的外观主题由共享渲染器单独决定。
     Object.assign(card.dataset, window.CardFrame.roleAttrs(id));
@@ -327,8 +325,9 @@ window.Codex = (function () {
     const cs = counts();
     const sec = sectionOf(rid);
     const out = [];
-    out.push('<div class="cdx-big"></div>');
-    out.push(`<div class="cdx-dname gilt-name">${esc(r.emoji)} ${esc(r.name)}</div>`);
+    out.push('<div class="cdx-big cdx-card-inspect-trigger cdx-act-inspect" role="button" tabindex="0" title="' + esc(T('codex.inspectCardPrompt') || '点击角色牌 · 检视大卡') + '" aria-label="' + esc(T('codex.inspect')) + '"></div>');
+    out.push('<div class="cdx-inspect-card-prompt cdx-card-inspect-trigger cdx-act-inspect" role="button" tabindex="0"><span>🔍 ' + esc(T('codex.inspectCardPrompt') || '点击角色牌 · 检视大卡') + '</span></div>');
+    out.push(`<div class="cdx-dname gilt-name"><span class="role-coin" data-role="${esc(rid)}"></span> <span class="cdx-name-txt">${esc(r.name)}</span></div>`);
     const chips = [];
     if (sec) chips.push([T(sec.titleKey), false]);
     if (r.categoryDynamic) chips.push([T('codex.chipDynamic'), true]);
@@ -347,10 +346,7 @@ window.Codex = (function () {
     if (strats.length) {
       out.push(`<h4>${esc(T('codex.aiTitle'))}</h4>`);
       out.push(`<div class="cdx-strat">${strats.map((s) => `<div data-reference="${esc(s.id)}"><b>${esc(s.name)}</b><p>${esc(s.text)}</p></div>`).join('')}</div>`);
-      out.push(`<p class="hint">${esc(T('codex.aiHint'))}</p>`);
     }
-    out.push(`<div class="cdx-actions"><button class="btn small cdx-act-inspect" type="button">${esc(T('codex.inspect'))}</button>`
-      + `<button class="btn ghost small cdx-act-rule" type="button">${esc(T('codex.rulebook'))}</button></div>`);
     return out.join('');
   }
 
@@ -365,6 +361,21 @@ window.Codex = (function () {
     const host = root && root.querySelector('.cdx-big');
     if (!host) return;
     window.CardFrame.mount(host, { roleId: rid, revealed: true, name: roleOf(rid).name, locale: locale() });
+    host.classList.add('cdx-card-inspect-trigger', 'cdx-act-inspect');
+    host.setAttribute('role', 'button');
+    host.setAttribute('tabindex', '0');
+    host.setAttribute('aria-label', T('codex.inspect'));
+    host.title = T('codex.inspectCardPrompt') || '点击角色牌 · 检视大卡';
+    if (!host.dataset.inspectWired) {
+      host.dataset.inspectWired = '1';
+      host.addEventListener('click', () => ctx.onInspect && ctx.onInspect(rid));
+      host.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          ctx.onInspect && ctx.onInspect(rid);
+        }
+      });
+    }
   }
 
   document.addEventListener?.('ww:languagechange', () => {

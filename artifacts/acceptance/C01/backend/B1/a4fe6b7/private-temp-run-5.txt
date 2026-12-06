@@ -1,0 +1,18 @@
+﻿# node --test 全量输出（裁剪）：保留汇总段、失败段与 [TMP-LEAK] 行。受测源码 a4fe6b7。
+# 完整输出可由 TEMP=<空目录> node --test 重现；255 KB 原始输出不盲目入库。
+
+## 汇总
+ℹ 冷启动实测（两次取最小）：634ms（预算 8000ms）
+ℹ /index.html 暖路径单次耗时：min=3.2ms p50=7.6ms（30 次）
+ℹ /m/index.html 暖路径单次耗时：min=2.8ms p50=5.6ms（30 次）
+ℹ tests 2367
+ℹ suites 0
+ℹ pass 2367
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 39420.6621
+
+## 失败段与残留告警
+（无失败、无 TMP-LEAK）

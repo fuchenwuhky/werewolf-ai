@@ -104,7 +104,7 @@ function makeMockAgentFactory(rnd = Math.random, opts = {}) {
  * 这里只做转发，避免"两份表各改各的"导致审计形同虚设。
  */
 function auditIsolation(game) {
-  return require('../src/engine/visibility').auditEventSemantics(game);
+  return require('../src/engine/rules/visibility').auditEventSemantics(game);
 }
 
 module.exports = { makeMockAgentFactory, auditIsolation };

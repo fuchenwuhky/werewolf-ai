@@ -109,7 +109,7 @@ async function view(gameId, token) {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const me = { decisions: [], banners: [], errors: [], startedAt: Date.now() };
   // 人数从板子定义取，别硬编码：引擎会校验"玩家数与板子人数一致"（实测 12 人配 quick10 直接被拒）
-  const { BOARDS } = require('../src/engine/roles');
+  const { BOARDS } = require('../src/engine/rules/roles');
   const boardDef = BOARDS[BOARD] || BOARDS.adv12;
   const seats = Object.values(boardDef.roles).reduce((a, n) => a + n, 0);
   const humanIdx = Math.max(0, Math.min(seats - 1, Number(arg['human-seat'] || 1) - 1));

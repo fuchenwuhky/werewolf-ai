@@ -1,0 +1,17 @@
+﻿# node --test 全量输出（裁剪）：汇总段与失败段。受测源码：STEP-005 返工工作区（提交后回填 SHA）。
+
+## 汇总
+ℹ 冷启动实测（两次取最小）：537ms（预算 8000ms）
+ℹ /index.html 暖路径单次耗时：min=2.3ms p50=4.4ms（30 次）
+ℹ /m/index.html 暖路径单次耗时：min=2.2ms p50=3.6ms（30 次）
+ℹ tests 2367
+ℹ suites 0
+ℹ pass 2367
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35536.6038
+
+## 失败段
+（无失败：0 项）
