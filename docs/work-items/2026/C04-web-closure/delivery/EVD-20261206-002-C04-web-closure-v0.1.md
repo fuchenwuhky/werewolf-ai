@@ -8,7 +8,7 @@
 | 状态 | 施工方证据，**不是验收结论** |
 | 交接 | [STA-20261206-002](../STA-20261206-002-C04-web-closure-v0.1.md) |
 | 依据 | [DEC-20261206-005](../../../../decisions/DEC-20261206-005-C04计划批准决定-v1.0.md)、[PLN-20261206-002](../PLN-20261206-002-C04-web-closure-v0.1.md)、[RMP-20261206-002](../RMP-20261206-002-C04-web-closure-v0.1.md)、[CHK-20261206-002](../CHK-20261206-002-C04-web-closure-v0.1.md) |
-| 受测分支 | `codex/c04-web-closure`，起点 `17b74d9`（从 `codex/c03-backend-structure-zero` 切出） |
+| 受测分支 | `codex/c04-web-closure`，起点 `17b74d9`（从 `codex/c03-backend-structure-zero` 切出）；施工提交 `8f932bbb1903ff19f53bbb0e28675c6674589253` |
 | 环境 | Windows；Node `v24.14.0`；Chrome `C:\Program Files\Google\Chrome\Application\chrome.exe`（headless DevTools Protocol）；隔离数据目录 `%TEMP%\c04-web-closure-data`，未打开真实玩家数据 |
 
 > 本文件只记录本次实际执行的命令、退出码与关键输出。未运行项已点名，不写成通过。

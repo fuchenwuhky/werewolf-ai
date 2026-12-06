@@ -1,4 +1,4 @@
-﻿# C04 真浏览器截图证据
+# C04 真浏览器截图证据
 
 环境：Chrome headless（真实 DevTools Protocol），隔离数据目录；无真实 API Key / 真实付费调用。
 

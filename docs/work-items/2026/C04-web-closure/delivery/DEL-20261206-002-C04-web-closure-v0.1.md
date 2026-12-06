@@ -67,7 +67,7 @@
 - `docs/work-items/2026/C04-web-closure/CHK-20261206-002-...md`（施工状态）
 - `docs/evidence/C04-web-closure/`（20 张关键截图 + README/SHA-256 清单）
 
-本地提交：`docs(c04): record F0/F1 evidence and delivery`（完整哈希提交后在 EVD/交付回执可核；起点 `17b74d9`）。未推送、未合并 `main`。
+本地提交：`8f932bbb1903ff19f53bbb0e28675c6674589253`（`docs(c04): record F0/F1 evidence and delivery`）；起点 `17b74d9`。未推送、未合并 `main`。
 
 ## 6. 未做／不冒充
 
