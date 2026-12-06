@@ -812,6 +812,9 @@ async function openSummarySheet() {
   };
   row('game.result', () => window.WWGameLocale.winner(v.winner, I18N.getLocale()));
   row('game.days', () => I18N.t('game.day', { n: v.day || 0 }));
+  if (v.usageStats && v.usageStats.calls > 0) {
+    row('review.usage', () => I18N.t('review.usageSummary', { calls: v.usageStats.calls, input: v.usageStats.promptTokens, cached: v.usageStats.cachedTokens, output: v.usageStats.completionTokens }));
+  }
   if (mine) {
     row('game.myRole', () => `${window.WWGameLocale.seatName(me.seat, '', I18N.getLocale())} · ${roleInfo(mine.role).name} · ${I18N.t(mine.alive ? 'game.alive' : 'game.dead')}`);
     row('game.myScore', () => I18N.t('game.points', { n: mine.score }));
@@ -4632,20 +4635,24 @@ function restoreDraft(d) {
 
 /** 失败统一处理（R01 第 3、4 条）：保留草稿 + 刷新任务 + 明确提示；不自动重放、不动后端校验 */
 async function afterActionFailure(e, pend) {
+  /** 动作错误文案：优先用新 actionErrorMessage；测试替身没有时回退旧实现。 */
+  function actionErrorText(error, status) {
+    return (I18N.actionErrorMessage || I18N.errorMessage)(error, status);
+  }
   const sync = getGameViewSync();
   if (state.view?.finished || !sync.current(pend?.viewTicket)) return;
-  if (e?.local) { hint(I18N.errorMessage(e, 0)); return; }
+  if (e?.local) { hint(actionErrorText(e, 0)); return; }
   const status = e && e.status;
   const conflict = status === 409;
   const unknown = !status || status >= 500;
-  if (!conflict && !unknown) { hint(`✗ ${e.message}`); return; }
+  if (!conflict && !unknown) { hint(`✗ ${actionErrorText(e, status)}`); return; }
   const draft = captureDraft();
   const refreshed = await poll({ fresh: true }); // A pre-submit in-flight read cannot confirm this action.
   if (state.view?.finished || !sync.current(pend.viewTicket)) return;
   const nowTask = (state.view && state.view.pending && state.view.pending.task) || null;
   const same = !!(refreshed.ok && nowTask && pend && nowTask === pend.task && state.view.pending.pendingId === pend.pendingId);
   if (same) restoreDraft(draft);
-  hint(`✗ ${I18N.errorMessage(e, status)} ${I18N.t(!refreshed.ok ? 'game.actionUnverified' : conflict ? 'game.actionConflict' : 'game.actionUnknown', { kept: same ? I18N.t('game.inputKept') : '' })}`);
+  hint(`✗ ${actionErrorText(e, status)} ${I18N.t(!refreshed.ok ? 'game.actionUnverified' : conflict ? 'game.actionConflict' : 'game.actionUnknown', { kept: same ? I18N.t('game.inputKept') : '' })}`);
 }
 
 async function submitSimple(payload, pend) {
@@ -4870,8 +4877,11 @@ function buildActionUI(v, p, keys, dlg) {
   // ---------- 女巫：解药 / 毒药 / 空过 ----------
   if (p.task === 'witch') {
     const ex = p.extra || {};
-    if (ex.canAntidote) {
+    const mySeat = (state.view?.me && state.view.me.seat) || 0;
+    if (window.WWGameLocale.witchAntidoteUsable(ex, mySeat)) {
       keys.appendChild(keyEl(icoLabel('antidote', I18N.t('game.antidote', { seat: ex.killTarget })), 'on', () => simple({ antidote: true, poison: 0 })));
+    } else if (window.WWGameLocale.witchSelfSaveBlocked(ex, mySeat)) {
+      keys.appendChild(keyEl(icoLabel('antidote', I18N.t('game.selfSaveForbidden')), 'off', null, { sub: I18N.t('game.selfSaveForbidden') }));
     } else {
       keys.appendChild(keyEl(icoLabel('antidote', I18N.t('game.antidoteUnavailable')), 'off', null, { sub: I18N.t(ex.antidoteUsed ? 'game.used' : 'game.noVictim') }));
     }

@@ -68,6 +68,14 @@ function scanChineseSelf(s, out, seen) {
   }
 }
 
+/** 宣称匹配片段内是否出现第二个座位号（转述/引用他人查验的典型特征） */
+function hasOtherSeatInMatch(matchText, subject) {
+  for (const m of matchText.matchAll(/(\d{1,2})\s*号/g)) {
+    if (Number(m[1]) !== subject) return true;
+  }
+  return false;
+}
+
 /** 扫描中文查验/用药宣称 */
 function scanChineseFacts(s, seatCount, out, seen) {
   for (const p of FACT_PATTERNS) {
@@ -79,6 +87,8 @@ function scanChineseFacts(s, seatCount, out, seen) {
       if (guardedAt(s, m.index)) continue; // /g 的 exec 已推进 lastIndex，continue 是安全的
       const seat = m[1] ? Number(m[1]) : 0;
       if (seat && !validSeat(seat, seatCount)) continue;
+      // "3号给4号发金水" 这类转述不是发言者本人查验，不能记到发言者账上。
+      if (hasOtherSeatInMatch(m[0], seat)) continue;
       addClaim(out, seen, { kind: p.kind, subject: seat, value: p.value, source: 'engine' });
     }
   }

@@ -87,8 +87,8 @@ test('E1：轻量补救真的把档位压到最低、预算封在极小上限、
   const cheap = seen[0];
   const normal = seen[1];
   assert.strictEqual(cheap.effort, 'low', '补救重试用 fastEffort（默认 low）');
-  assert.ok(cheap.maxTokens <= 1200, `补救重试预算必须极小，实际 ${cheap.maxTokens}`);
-  assert.ok(cheap.hardCap <= 2000, `补救重试的 hardCap 必须封死，实际 ${cheap.hardCap}`);
+  assert.ok(cheap.maxTokens <= 2000, `补救重试预算必须极小，实际 ${cheap.maxTokens}`);
+  assert.ok(cheap.hardCap <= 3000, `补救重试的 hardCap 必须封死，实际 ${cheap.hardCap}`);
   assert.strictEqual(cheap.timeoutMs, 30000, '补救重试超时用 fastTimeoutMs');
   assert.ok(normal.maxTokens > cheap.maxTokens, '正常档位不受影响（仍是完整预算）');
   assert.ok(normal.timeoutMs > cheap.timeoutMs, '正常发言仍用慢任务超时');

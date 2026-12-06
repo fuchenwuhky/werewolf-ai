@@ -35,8 +35,8 @@ const {
 } = require('./reflection/agent-reflection');
 const { generateLessons } = require('../learning/agent-lessons');
 
-const CHEAP_RETRY_MAX_TOKENS = 1200;
-const CHEAP_RETRY_HARD_CAP = 2000;
+const CHEAP_RETRY_MAX_TOKENS = 2000;
+const CHEAP_RETRY_HARD_CAP = 3000;
 const PUBLIC_LIVE_TASKS = new Set(['speech', 'sheriff_speech', 'pk_speech', 'lastwords']);
 
 /**

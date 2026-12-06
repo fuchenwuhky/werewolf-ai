@@ -5,16 +5,27 @@ const crypto = require('node:crypto');
 const { DEFAULT_CONFIG } = require('../../../platform/config/config');
 const { tmpPathFor } = require('../../../platform/persistence/tmp-files');
 
+/** 连接证据只认证这些字段：端点、凭据、主/快模型。预算、节奏、超时等字段不影响连接是否可用。 */
+const CONNECTION_FIELDS = Object.freeze(['baseUrl', 'apiKey', 'apiKeys', 'model', 'modelFast']);
+
+/** 连接字段取值；apiKeys 顺序不影响连接结论，排序后归一。 */
+function connectionValues(config) {
+  const values = [];
+  for (const key of CONNECTION_FIELDS) {
+    const value = config[key] ?? DEFAULT_CONFIG[key];
+    values.push([key, key === 'apiKeys' && Array.isArray(value) ? [...value].sort() : value]);
+  }
+  return values;
+}
+
 /**
- * 配置指纹：按 DEFAULT_CONFIG 的键名排序后取值（缺失项用默认值补齐），整体取 sha256。
- * 约定：包含高级设置与凭据顺序 —— 一次成功只证明"这一份确切的配置"可用，任何字段变化都会换指纹。
+ * 配置指纹：只按连接字段（端点/凭据/主快模型）取值，整体取 sha256。
+ * 约定：一次成功只证明"这一份连接配置"可用；改预算、节奏、并发等非连接字段不得作废已验证状态（ISS-C05-04）。
  * @param {object} config 待指纹化的配置
  * @returns {string} 64 位小写十六进制指纹
  */
 function fingerprint(config) {
-  // Include advanced settings and credential order: a success only certifies this exact configuration.
-  const values = Object.keys(DEFAULT_CONFIG).sort().map(key => [key, config[key] ?? DEFAULT_CONFIG[key]]); // 键名排序：同一份配置永远得到同一指纹
-  return crypto.createHash('sha256').update(JSON.stringify(values)).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify(connectionValues(config))).digest('hex');
 }
 
 /** 记录外壳：版本号、指纹、修订号与状态枚举必须齐备且类型正确，缺一项就不算可信记录 */

@@ -90,6 +90,7 @@ function reflectionInstruction(game, player, { day, eventsText, days }) {
   return [
     `你是狼人杀游戏中的 ${player.seat}号。${span}已经结束，下面是你以自己的视角看到的这些天全部事件。`,
     '请完成两件事，只输出一个 JSON 对象（不要任何其他文字或代码围栏）：',
+    '先在心里完成推理，只输出最终 JSON；不要输出推理过程、标题或 Markdown。',
     '{"summary":"...","suspicion":{"<座位号>":<-100~100的整数>}}',
     'summary 要求（不超过 400 字）：',
     '1.【身份判断】对每个仍在场玩家的一句话判断（怀疑谁/信任谁 + 核心理由 + 置信度高/中/低）；',

@@ -13,6 +13,24 @@ const { HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX } = require('../../constants');
 const { parsePagingInt } = require('./profile-stats-routes');
 
 /**
+ * 公开历史附带的聚合用量：只保留四个计数，不暴露内部统计或任何密钥。
+ * @param {object|undefined} game 已结束对局
+ * @returns {{calls:number,promptTokens:number,cachedTokens:number,completionTokens:number}|undefined}
+ */
+function usageStatsOf(game) {
+  const stats = game && game.llmStats;
+  if (!stats) return undefined;
+  /** 归一成非负整数 */
+  function count(value) { return Math.max(0, Number(value) || 0); }
+  return {
+    calls: count(stats.calls),
+    promptTokens: count(stats.promptTokens),
+    cachedTokens: count(stats.cachedTokens),
+    completionTokens: count(stats.completionTokens),
+  };
+}
+
+/**
  * 构造历史查询的拒绝错误：`code` 只给 HTTP 层定状态码，`message` 是面向用户的中文原因。
  *
  * 约定：这里刻意**不设** `errorCode`——本文件的历史查询失败语义只靠 `code` 传递，
@@ -265,6 +283,7 @@ function handleProfileGameHistory(api, res, pid, ...rest) {
       after: after.value,
       limit: limit.value,
       nextAfter,
+      usageStats: usageStatsOf(history.game),
     });
   } catch (e) {
     // 兜底失败：状态码取错误自带的 code（没有则 500），响应体只带 error、不带 errorCode

@@ -125,7 +125,7 @@ test('real flow corrects an explicit timeline contradiction once, sharing the ex
   });
   const raw = await _internals.askValidated(f.g, 2, f.req, { fallback: () => ({ text: 'Fallback.' }) });
   assert.equal(raw.text, valid); assert.equal(calls.length, 2);
-  assert.equal(calls[1].opts.maxTokens <= 1200, true); assert.equal(calls[1].opts.effort, 'none');
+  assert.equal(calls[1].opts.maxTokens <= 2000, true); assert.equal(calls[1].opts.effort, 'none');
   assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
   assert.equal(calls[1].opts.deadlineAt > calls[0].opts.deadlineAt, true);
   assert.match(calls[1].messages[1].content, /has not spoken/);

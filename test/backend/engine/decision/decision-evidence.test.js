@@ -82,7 +82,7 @@ test('real flow rejects invalid support, makes one bounded cheap correction, and
   t.mock.method(llm, 'chatCompletion', async (_cfg, messages, opts) => { calls.push({ messages, opts }); return answer(calls.length === 1 ? output([99999]) : output()); });
   const result = await _internals.askValidated(f.g, 2, f.req, { fallback: () => ({ text: 'Fallback.' }) });
   assert.equal(result.text, output().text); assert.equal(result.degraded, undefined); assert.equal(calls.length, 2);
-  assert.equal(calls[1].opts.maxTokens <= 1200, true); assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
+  assert.equal(calls[1].opts.maxTokens <= 2000, true); assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
   assert.match(calls[1].messages[1].content, /failed validation/);
   assert.equal(f.g.events.filter(e => e.type === 'speech' && e.actor === 2).length, 0);
   assert.equal(f.g.events.filter(e => e.type === 'llm_error' && !e.data.transport).length, 1);

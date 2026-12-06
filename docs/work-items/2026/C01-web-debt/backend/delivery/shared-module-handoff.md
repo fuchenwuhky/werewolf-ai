@@ -23,7 +23,7 @@
 | `web/ai-cast.js` | OK | 16 | `COPY, ENGLISH, NAMES, NAMES_EN, OTHER_NAMES_EN, PORTRAITS, assignPortraits, bindNavigation, createSetupRoster, decorate, displayName, displayProfile, namePool, persona, profileForName, referenceUrl` |
 | `web/shared/content-locale.js` | OK | 15 | `BOARDS_EN, PHASES_EN, ROLES_EN, ROLE_COPY_EN, RULES_EN, STRATEGIES_EN, board, boardCaption, composition, date, phase, role, roleName, rule, strategy` |
 | `web/shared/locale-state.js` | OK | 9 | `AUDIO_DEFAULTS, DEFAULT_PREFS, LOCALES, audioPreferences, createProfileLocaleController, detectLocale, normalizeLocale, normalizePrefs, profileLocales` |
-| `web/shared/game-locale.js` | OK | 31 | `CAUSE_EN, COPY, NIGHT_EN, ROLE_SHORT_EN, SCORE_EN, SYSTEM_EN, TARGET_EN, TARGET_ZH, TASK_EN, TASK_ZH, dictionary, event, legacySystem, nightSequence, nightStep, pauseNotice, phaseHeader, phaseTitle, playerName, reason, reviewReason, reviewText, scoreDetail, seatName, short, sourceText, t, targets, task, validEnglishDisplay, winner` |
+| `web/shared/game-locale.js` | OK | 33 | `CAUSE_EN, COPY, NIGHT_EN, ROLE_SHORT_EN, SCORE_EN, SYSTEM_EN, TARGET_EN, TARGET_ZH, TASK_EN, TASK_ZH, dictionary, event, legacySystem, nightSequence, nightStep, pauseNotice, phaseHeader, phaseTitle, playerName, reason, reviewReason, reviewText, scoreDetail, seatName, short, sourceText, t, targets, task, validEnglishDisplay, winner, witchAntidoteUsable, witchSelfSaveBlocked` |
 | `web/shared/stats-bucket.js` | OK | 10 | `BUCKETS, BUCKET_CN, bucketOf, factionOf, formatAggregate, isJudged, isTerminated, rateText, resultKey, summarize` |
 
 结论：五个模块都能在**无 `window`／`document`** 的 Node 下加载，且导出集合已冻结为快照

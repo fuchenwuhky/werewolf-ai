@@ -971,7 +971,8 @@ test('反思：LLM 正常时生成纪要并跨天缓存', async () => {
   llm.chatCompletion = async (cfg, messages, opts) => {
     called++;
     assert.ok(opts.effort === 'low', '反思用轻度思考（防思考失控）');
-    assert.ok(opts.maxTokens === 2000, '反思输出上限 2000');
+    assert.ok(opts.maxTokens === 4000, '反思输出上限 4000（ISS-C05-02 后不再用 2000）');
+    assert.ok(opts.hardCap === 6000, '反思硬上限 6000（留一次截断放大空间）');
     return { content: '【身份判断】8号可疑（置信度中）。【我的状态】稳住。', usage: { promptTokens: 100, cachedTokens: 0, completionTokens: 30 } };
   };
   try {

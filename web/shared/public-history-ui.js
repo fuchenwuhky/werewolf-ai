@@ -170,6 +170,7 @@
       try {
         const r = requestPage ? await requestPage(cursor, PAGE) : await api('GET', url);
         if (stale(my)) return; // 档案已切走 / 已发起新一轮：这份响应作废，绝不动页面
+        if (r.usageStats && typeof env.onUsage === 'function') env.onUsage(r.usageStats);
         if (privateScope && (r.viewerScope !== privateScope || !Array.isArray(r.rows) || r.rows.some(e => e.presentation?.viewerScope !== privateScope))) throw Error('PRIVATE_HISTORY_SCOPE_CHANGED');
         if (!initialized) { I18N.clear(listBox); listBox.textContent = ''; }
         for (const e of (r.rows || [])) {

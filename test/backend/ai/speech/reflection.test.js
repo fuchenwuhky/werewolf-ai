@@ -42,7 +42,7 @@ function stubLlm(calls, summaryFor = (opts) => '纪要内容：8号可疑（置�
   const llm = require('../../../../src/ai/gateway/llm/llm');
   const orig = llm.chatCompletion;
   llm.chatCompletion = async (cfg, messages, opts) => {
-    calls.push({ task: opts.meta && opts.meta.task, priority: opts.priority, content: messages[0].content });
+    calls.push({ task: opts.meta && opts.meta.task, priority: opts.priority, content: messages[0].content, maxTokens: opts.maxTokens, hardCap: opts.hardCap });
     return { content: JSON.stringify({ summary: summaryFor(opts), suspicion: { 8: 60 } }), usage: { promptTokens: 10, cachedTokens: 0, completionTokens: 20 } };
   };
   return () => { llm.chatCompletion = orig; };
@@ -87,6 +87,21 @@ test('节流：digestMinEvents=0 表示关闭节流（所有日子都反思）',
     const agent = new Agent(g.player(5), g, { ...CFG, digestMinEvents: 0 }, silentLogger);
     await agent.scheduleReflection(1);
     assert.strictEqual(calls.length, 1, '0 = 不节流');
+  } finally { restore(); }
+});
+
+test('ISS-C05-02：反思调用预算必须给 deepseek-chat 留足输出空间', async () => {
+  const g = makeGame({ 1: 9 });
+  g.day = 3;
+  const calls = [];
+  const restore = stubLlm(calls);
+  try {
+    const agent = new Agent(g.player(5), g, { ...CFG, digestMinEvents: 6 }, silentLogger);
+    await agent.scheduleReflection(1);
+    assert.strictEqual(calls.length, 1);
+    assert.ok(calls[0].maxTokens >= 4000, `反思 maxTokens 至少 4000，实际 ${calls[0].maxTokens}（ISS-C05-02 真实对局 2000 全被思考耗尽）`);
+    assert.ok(calls[0].hardCap >= 6000, `反思 hardCap 至少 6000，实际 ${calls[0].hardCap}（要允许截断后一次放大重试）`);
+    assert.ok(calls[0].hardCap > calls[0].maxTokens, '反思必须预留放大重试空间，不能 maxTokens=hardCap=同一上限');
   } finally { restore(); }
 });
 

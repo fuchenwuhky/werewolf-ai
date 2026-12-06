@@ -180,3 +180,15 @@ test('real HTTP review/view roundtrip saves bilingual rule copies, remains cache
     assert.equal((await call('/api/games/' + g.id + '/review?token=invalid')).status, 403);
   } finally { llm.chatCompletion = old; }
 });
+
+
+test('ISS-C05-03：禁自救时女巫自救按钮不可用，其他目标/允许自救时可用', () => {
+  const witch = { canAntidote: true, killTarget: 4, selfSaveAllowed: false };
+  assert.equal(Display.witchAntidoteUsable(witch, 4), false, '禁自救时不能把「救自己」当可用按钮');
+  assert.equal(Display.witchSelfSaveBlocked(witch, 4), true, '禁自救时必须能给出具体原因');
+  assert.equal(Display.witchAntidoteUsable(witch, 5), true, '救别人不受禁自救影响');
+  const allowed = { canAntidote: true, killTarget: 4, selfSaveAllowed: true };
+  assert.equal(Display.witchAntidoteUsable(allowed, 4), true, '规则允许自救时必须可用');
+  assert.equal(Display.witchSelfSaveBlocked(allowed, 4), false);
+  assert.equal(Display.witchAntidoteUsable({ canAntidote: false }, 4), false, '没有解药时不可用');
+});

@@ -57,6 +57,19 @@ test('抽取是确定性的：自认身份 / 查杀 / 金水 / 用药都能扫�
   assert.deepStrictEqual(kinds('99号查杀，5号查杀，5号查杀'), ['seer:5:wolf'], '越界座位丢弃、重复只记一次');
 });
 
+test('ISS-C05-01：转述他人查验不记成发言者本人跳预言家', () => {
+  const seats = 12;
+  const kinds = (t) => claimScan(t, seats).map((c) => `${c.kind}:${c.subject}:${c.value}`);
+  // 第三方转述：说话者不是查验人，不能替他把这条记成"本人宣称"。
+  assert.deepStrictEqual(kinds('3号给4号发金水'), [], '转述他人发金水不得记账');
+  assert.deepStrictEqual(kinds('1号引用3号给4号发金水'), [], '引用句式不得记账');
+  assert.deepStrictEqual(kinds('3号说4号金水'), [], '转述他人金水不得记账');
+  assert.deepStrictEqual(kinds('听3号说4号好人'), [], '听说句式不得记账');
+  // 本人直接宣称仍要保留。
+  assert.deepStrictEqual(kinds('4号金水'), ['seer:4:good'], '本人直接报金水必须保留');
+  assert.deepStrictEqual(kinds('我是预言家，昨晚验了4号好人'), ['seer:0:self', 'seer:4:good'], '本人自认+查验必须保留');
+});
+
 test('合并：引擎扫描为主、模型自报补漏（去重 + 标清来源）', () => {
   const scanned = claimScan('我是预言家', 12);
   const merged = mergeClaims(scanned, [

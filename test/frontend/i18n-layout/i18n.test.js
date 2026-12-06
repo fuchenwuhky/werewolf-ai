@@ -239,3 +239,16 @@ test('语言切换按钮：两个界面都有，且带无障碍名称', () => {
   assert.match(html, /id="btn-lang"[^>]*data-i18n-title=/, '切换按钮需要可读的名称');
   assert.match(read('i18n.js'), /getElementById\('btn-lang'\)/, 'i18n.js 负责绑定切换按钮');
 });
+
+
+test('ISS-C05-03：动作失败优先透传服务端具体原因，而不是笼统的 BAD_REQUEST', () => {
+  const I18N = loadI18n();
+  I18N.setLang('zh-CN');
+  const error = Object.assign(new Error('请求不合法，请检查输入'), {
+    status: 400,
+    response: { ok: false, error: '本局规则不允许女巫自救' },
+  });
+  assert.equal(I18N.actionErrorMessage(error, 400), '本局规则不允许女巫自救');
+  const generic = Object.assign(new Error('请求不合法，请检查输入'), { status: 400, response: { ok: false, error: '' } });
+  assert.equal(I18N.actionErrorMessage(generic, 400), '请求不合法，请检查输入');
+});

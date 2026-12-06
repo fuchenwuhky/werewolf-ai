@@ -376,6 +376,23 @@ function buildLiveFields(game, viewer, interactive, isGod) {
 }
 
 /**
+ * 结算后对所有视角公开的聚合用量：只保留四个计数，绝不带内部统计对象。
+ * @param {object|undefined} stats 引擎 llmStats
+ * @returns {{calls:number,promptTokens:number,cachedTokens:number,completionTokens:number}|undefined}
+ */
+function publicUsageStats(stats) {
+  if (!stats) return undefined;
+  /** 归一成非负整数 */
+  function count(value) { return Math.max(0, Number(value) || 0); }
+  return {
+    calls: count(stats.calls),
+    promptTokens: count(stats.promptTokens),
+    cachedTokens: count(stats.cachedTokens),
+    completionTokens: count(stats.completionTokens),
+  };
+}
+
+/**
  * 构建针对特定观察者视角的对局全量/增量渲染视图
  *
  * 装配约定（字段与顺序即前端契约）：先算 `terminal`／`interactive`，再补观察元信息
@@ -414,6 +431,7 @@ function buildViewHelper(api, entry, viewer, after) {
     ...api.publicGameDisplays(entry, viewer), ...api.privateGameDisplays(entry, viewer),
     ...buildOwnerFields(entry, ownerEnglishName),
     score: buildScoreField(game, entry),
+    usageStats: terminal ? publicUsageStats(game.llmStats) : undefined,
     review: api._withReviewDisplay(projectReview(entry.review, { game, mock: entry.mock, persistence: entry.reviewPersistence }), entry.ownerProfileId, game.id),
     me: buildSelfView(game, me),
     ...buildLiveFields(game, viewer, interactive, isGod),

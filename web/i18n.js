@@ -1859,9 +1859,23 @@
     };
   }
 
+  /**
+   * 动作失败信息：优先用服务端响应里的具体中文原因，再退回错误自身文案/状态码文案。
+   * 约定：HTTP 错误对象上保留了 `response` 原始体；这里只读，不发请求、不记日志（ISS-C05-03）。
+   */
+  function actionErrorMessage(error, status) {
+    const response = error && error.response;
+    if (response && typeof response === 'object') {
+      const specific = errorMessage(response, status);
+      const fallback = errorMessage({}, status);
+      if (specific && specific !== fallback) return specific;
+    }
+    return (error && typeof error.message === 'string' && error.message) || errorMessage({}, status);
+  }
+
   const I18N = { DICT, LANGS: Locale.LOCALES, FALLBACK, t, lookup, detect, setLang, profileName, profileBio, displayText, bind, clear, createProfileTextDraft, createLocalizedProfileTextDraft,
     getLang: () => lang === 'en-US' ? 'en' : lang, getLocale: () => lang,
-    getMissingKeys: () => [...missing], errorMessage, applyI18n, mount };
+    getMissingKeys: () => [...missing], errorMessage, actionErrorMessage, applyI18n, mount };
   root.I18N = I18N;
   if (root.document) {
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', mount);

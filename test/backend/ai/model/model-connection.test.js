@@ -10,7 +10,7 @@ const { makeDataDir, cleanupAfter, makeApiIn, terminateAfter } = require('../../
 const settings = () => ({ baseUrl: 'http://127.0.0.1:1/v1', model: 'fixture-model', apiKey: 'FAKE-DEVICE-KEY', journal: false });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('device verification survives restart, unchanged save stays verified, any changed field invalidates it', t => {
+test('device verification survives restart; connection fields invalidate it, non-connection fields do not', t => {
   const dir = cleanupAfter(t, makeDataDir('connection')); const file = path.join(dir, 'connection-check.json');
   const cfg = settings(), store = new ModelConnection(file, { now: () => 123 });
   assert.equal(store.sync(cfg).status, 'unverified');
@@ -20,9 +20,13 @@ test('device verification survives restart, unchanged save stays verified, any c
   assert.equal(again.sync({ ...cfg, model: 'changed' }).status, 'unverified');
   assert.equal(again.sync(cfg).status, 'unverified', 'A → B → A is not an old certificate');
   assert.equal(new ModelConnection(file).sync(cfg).status, 'unverified');
-  for (const patch of [{ apiKey: 'NEW-FAKE-KEY' }, { apiKeys: ['FAKE-EXTRA'] }, { reasoningEffort: 'high' }, { modelFast: 'fast-model' }, { keepAlive: false }]) {
+  for (const patch of [{ apiKey: 'NEW-FAKE-KEY' }, { apiKeys: ['FAKE-EXTRA'] }, { baseUrl: 'http://127.0.0.1:2/v1' }, { modelFast: 'fast-model' }]) {
     const token = again.begin(cfg); again.complete(token, cfg, { ok: true, latencyMs: 1 });
-    assert.equal(again.sync({ ...cfg, ...patch }).status, 'unverified');
+    assert.equal(again.sync({ ...cfg, ...patch }).status, 'unverified', `连接相关字段必须作废验证：${JSON.stringify(patch)}`);
+  }
+  for (const patch of [{ reasoningEffort: 'high' }, { keepAlive: false }, { maxTokens: 12000 }, { fastMaxTokens: 4000 }, { temperature: 0.2 }, { llmChannels: 2 }]) {
+    const token = again.begin(cfg); again.complete(token, cfg, { ok: true, latencyMs: 1 });
+    assert.equal(again.sync({ ...cfg, ...patch }).status, 'verified', `非连接字段不应作废已验证状态：${JSON.stringify(patch)}`);
   }
   const raw = fs.readFileSync(file, 'utf8');
   assert.equal(raw.includes('FAKE-'), false); assert.equal(raw.includes(cfg.baseUrl), false); assert.equal(raw.includes(cfg.model), false);
@@ -86,6 +90,8 @@ test('real HTTP: authoritative binding, test → restart, no-op save, stale resp
   api.modelConnection = new ModelConnection(path.join(dir, 'connection-check.json'));
   assert.equal((await call('GET', '/api/config')).body.connectionStatus.status, 'verified');
   assert.equal((await call('PUT', '/api/config', { model: 'fixture-model', connectionStatus: { status: 'verified' } })).body.connectionStatus.status, 'verified');
+  const paceSaved = await call('PUT', '/api/config', { maxTokens: 9000, fastMaxTokens: 5000 });
+  assert.equal(paceSaved.body.connectionStatus.status, 'verified', '只改节奏/预算不得把已验证连接重置为未验证（ISS-C05-04）');
   providerMode = 'hold'; const pending = call('POST', '/api/config/test');
   while (!release) await tick();
   const changed = await call('PUT', '/api/config', { model: 'different-model', connectionStatus: { status: 'verified' } });

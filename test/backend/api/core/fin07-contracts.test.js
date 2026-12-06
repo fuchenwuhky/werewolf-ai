@@ -369,6 +369,33 @@ test('FIN-07 R11 标注 PUT 不触发游戏行动：seq/day/phase/pending/事件
   } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
 
+// ---------- ISS-C05-05 结算 Token 汇总 ----------
+test('ISS-C05-05 结算视图给玩家只暴露聚合 usageStats，不泄露 llmStats 或密钥', async () => {
+  const { api, dataDir } = makeApi('usage');
+  try {
+    const p = await call(api, 'POST', '/api/profiles', { nickname: '用量客' });
+    const pid = p.body.profile.id;
+    const gid = 'usage-g1';
+    const entry = makeGameEntry(api, gid, pid);
+    entry.game.started = true;
+    entry.game.finished = true;
+    entry.game.phase = 'ended';
+    entry.game.winner = 'good';
+    entry.game.llmStats = {
+      calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714,
+      errors: 0, latencies: [1, 2], secret: 'NEVER-EXPOSE',
+    };
+    const v = await call(api, 'GET', `/api/games/${gid}/view?token=pt-${gid}&after=0`);
+    assert.strictEqual(v.status, 200);
+    assert.strictEqual(v.body.finished, true);
+    assert.deepStrictEqual(v.body.usageStats, {
+      calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714,
+    });
+    assert.strictEqual(v.body.llmStats, undefined, '玩家视图仍不得携带上帝字段');
+    assert.strictEqual(JSON.stringify(v.body).includes('NEVER-EXPOSE'), false, '不得把内部统计字段带出');
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
 // ---------- R12 视角切换不残留高权限信息（view token 语义） ----------
 test('FIN-07 R12 视角 token 语义：玩家视图无上帝字段/他人身份；god 往返后玩家视图零残留', async () => {
   const { api, dataDir } = makeApi('view');

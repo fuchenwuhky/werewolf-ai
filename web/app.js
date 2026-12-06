@@ -2201,6 +2201,14 @@ async function openPcHistory(gameId) {
   const body = el('div', 'mbody pc-history-body');
   window.WWPublicHistoryUI.mountMatchId({ host: body, gameId, isAlive: () => active }, { el, ln, lb, I18N });
   body.appendChild(ln('p', 'hint', 'history.readOnly'));
+  const usageLine = el('p', 'hint pc-history-usage');
+  usageLine.hidden = true;
+  body.appendChild(usageLine);
+  const showUsage = (u) => {
+    if (!active || !u || !u.calls) return;
+    usageLine.textContent = I18N.t('review.usageSummary', { calls: u.calls, input: u.promptTokens, cached: u.cachedTokens, output: u.completionTokens });
+    usageLine.hidden = false;
+  };
   const controlsBox = el('div'); body.appendChild(controlsBox);
   const listBox = el('div', 'pc-hist');
   listBox.id = 'pc-history-list'; // R04：给验收一个稳定定位点（按 id 找，不靠文案）
@@ -2216,7 +2224,7 @@ async function openPcHistory(gameId) {
   modal.classList.add('public-history-modal');
   historyReader = await window.WWPublicHistoryUI.reader({ pid, gameId, controlsBox, listBox, moreBox, moreId: 'pc-history-more',
     isAlive: () => active && listBox.isConnected, openEditor: options => openHistoryTranslation(options, modal) },
-  { state, getRequestGuard, I18N, el, ln, lb, api, confirm, rowClass: 'pc-row ', pager: historyPager });
+  { state, getRequestGuard, I18N, el, ln, lb, api, confirm, rowClass: 'pc-row ', pager: historyPager, onUsage: showUsage });
   if (!active) historyReader.dispose();
 }
 
@@ -5085,13 +5093,17 @@ function restoreDraft(d) {
  * 错误照样显示给用户，只是额外补上"已按真实状态刷新任务"。
  */
 async function afterActionFailure(e, pend) {
+  /** 动作错误文案：优先用新 actionErrorMessage；测试替身没有时回退旧实现。 */
+  function actionErrorText(error, status) {
+    return (I18N.actionErrorMessage || I18N.errorMessage)(error, status);
+  }
   const sync = getGameViewSync();
   if (state.view?.finished || !sync.current(pend?.viewTicket)) return;
-  if (e?.local) { setHint(I18N.errorMessage(e, 0), 'err'); return; }
+  if (e?.local) { setHint(actionErrorText(e, 0), 'err'); return; }
   const status = e && e.status;
   const conflict = status === 409;      // 过期/已被处理/缺 ID
   const unknown = !status || status >= 500; // 网络/服务端结果不明
-  if (!conflict && !unknown) { setHint(`✗ ${I18N.errorMessage(e, status)}`, 'err'); return; }
+  if (!conflict && !unknown) { setHint(`✗ ${actionErrorText(e, status)}`, 'err'); return; }
   const draft = captureDraft();
   const refreshed = await poll({ fresh: true });
   if (state.view?.finished || !sync.current(pend.viewTicket)) return;
@@ -5099,7 +5111,7 @@ async function afterActionFailure(e, pend) {
   const nowTask = (state.view && state.view.pending && state.view.pending.task) || null;
   const same = !!(refreshed.ok && nowTask && nowTask === pend.task && state.view.pending.pendingId === pend.pendingId);
   if (same) restoreDraft(draft);
-  setHint(`✗ ${I18N.errorMessage(e, status)} ${I18N.t(!refreshed.ok ? 'game.actionUnverified' : conflict ? 'game.actionConflict' : 'game.actionUnknown',
+  setHint(`✗ ${actionErrorText(e, status)} ${I18N.t(!refreshed.ok ? 'game.actionUnverified' : conflict ? 'game.actionConflict' : 'game.actionUnknown',
     { kept: same ? I18N.t('game.inputKept') : '' })}`, 'err');
 }
 
@@ -5353,11 +5365,14 @@ function buildActionUI(v, p, box) {
     }
     case 'witch': {
       const ex = p.extra || {};
+      const mySeat = (v.me && v.me.seat) || 0;
       $('#pending-hint').textContent = I18N.t('game.witchHint');
-      if (ex.canAntidote) {
+      if (window.WWGameLocale.witchAntidoteUsable(ex, mySeat)) {
         const saveBtn = lb('btn', 'game.antidoteAction', 'antidote', { seat: ex.killTarget });
         saveBtn.addEventListener('click', () => simple({ antidote: true, poison: 0 }, saveBtn));
         box.appendChild(saveBtn);
+      } else if (window.WWGameLocale.witchSelfSaveBlocked(ex, mySeat)) {
+        box.appendChild(ln('p', 'hint', 'game.selfSaveForbidden'));
       }
       if (ex.canPoison) {
         box.appendChild(ln('span', 'hint', 'game.poisonChoice'));
@@ -5780,6 +5795,10 @@ function renderCoach(v) {
     row('review.type', I18N.t(mock ? 'review.practice' : 'review.real') + (spectate ? ' · ' + I18N.t('review.spectating') : '')),
     row('game.days', I18N.t('game.day', { n: v.day })), row('game.aliveLabel', `${(v.players || []).filter(p => p.alive).length} / ${(v.players || []).length}`),
   ];
+  if (v.usageStats && v.usageStats.calls > 0) {
+    const u = v.usageStats;
+    facts.push(row('review.usage', I18N.t('review.usageSummary', { calls: u.calls, input: u.promptTokens, cached: u.cachedTokens, output: u.completionTokens })));
+  }
   if (info) {
     facts.push(row('game.myRole', `${info.emoji} ${info.name} · ${outcome}${me.alive ? '' : ' · ' + I18N.t('game.dead')}`));
   }

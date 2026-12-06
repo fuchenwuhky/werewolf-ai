@@ -358,9 +358,10 @@ async function performReflection(agent, req) {
 /**
  * 发起单次反思模型调用（本模块唯一一处真正的付费调用点）。
  *
- * 约定：调用参数逐字保留——effort 取 fastEffort（缺省 low）、maxTokens 与 hardCap 均为 2000、
- * 超时 30 秒且只重试 1 次、优先级 reflection、带请求账本。这些数值直接决定费用与延迟，
- * 不得改动；整次调用包在 withSignal 里，对局中断会立刻取消。
+ * 约定：调用参数逐字保留——effort 取 fastEffort（缺省 low）、maxTokens 4000、hardCap 6000、
+ * 超时 30 秒且只重试 1 次、优先级 reflection、带请求账本。2000/2000 在真实 deepseek-chat
+ * 对局中 4/4 次思考耗尽（ISS-C05-02），因此把首发预算提到 4000，并留 6000 硬上限给一次放大重试。
+ * 这些数值直接决定费用与延迟，不得再改小；整次调用包在 withSignal 里，对局中断会立刻取消。
  *
  * @param {object} agent - 智能体实例
  * @param {object} g - 对局实例
@@ -374,8 +375,8 @@ async function callReflectionModel(agent, g, promptText, day) {
     {
       logger: agent.logger,
       effort: agent.llmCfg.fastEffort || 'low',
-      maxTokens: 2000,
-      hardCap: 2000, timeoutMs: 30000, deadlineAt: Date.now() + 30000, retries: 1,
+      maxTokens: 4000,
+      hardCap: 6000, timeoutMs: 30000, deadlineAt: Date.now() + 30000, retries: 1,
       signal: g.abortSignal,
       accounting: accountingFor(g, agent.llmCfg, agent.requestLedgerStore, 'reflection'),
       priority: PRIORITY.reflection,

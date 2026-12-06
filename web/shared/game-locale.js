@@ -231,6 +231,7 @@
     'game.withdrawCheck': ['退水（退出竞选）', 'Withdraw from the election'],
     'game.witchHint': ['⏳ 女巫用药（每晚限一瓶）', 'Witch potions · at most one per night'],
     'game.antidoteAction': ['用解药救 {seat} 号', 'Use antidote on Seat {seat}'], 'game.poisonChoice': ['或选择毒杀：', 'Or choose a poison target:'],
+    'game.selfSaveForbidden': ['本局规则不允许自救', 'Self-save is not allowed in this match'],
     'game.poisonAction': ['使用毒药', 'Use poison'], 'game.noPotions': ['空过（都不用）', 'Use neither potion'],
     'game.runAction': ['上警', 'Run for Sheriff'],
     'game.clockwise': ['顺时针', 'Clockwise'], 'game.counterclockwise': ['逆时针', 'Counterclockwise'],
@@ -255,6 +256,7 @@
     'game.submitting': ['正在提交，请等待结果…', 'Submitting · wait for confirmation…'],
     'game.retryAction': ['重试', 'Retry'],
     'review.title': ['结算', 'Result'], 'review.regenerate': ['重新生成点评', 'Regenerate review'],
+    'review.usage': ['本局 AI 用量', 'AI usage'], 'review.usageSummary': ['{calls} 次调用 · 输入 {input} · 缓存 {cached} · 输出 {output}', '{calls} calls · input {input} · cached {cached} · output {output}'],
     'review.endKind': ['结束方式', 'Match ending'], 'review.natural': ['自然结束（达成胜利条件）', 'Natural finish · victory condition met'],
     'review.early': ['提前终止（不计正式胜败）', 'Ended early · not a formal win or loss'],
     'review.type': ['局别', 'Match type'], 'review.practice': ['试玩（不调用模型，不计正式战绩）', 'Practice · no model calls or formal result'],
@@ -558,7 +560,20 @@
         : ({ quota: 'game.quotaHint', policy: 'game.permissionHint', auth: 'game.authHint', network: 'game.networkHint' })[category] || 'game.unknownPauseHint';
     return { storage, category, title: t(locale, titleKey), hint: t(locale, hintKey), actionKey: storage ? 'game.retryRecovery' : 'resume.continue' };
   }
-  const api = { COPY, dictionary, t, ROLE_SHORT_EN, NIGHT_EN, TASK_EN, TASK_ZH, TARGET_EN, TARGET_ZH, SYSTEM_EN, CAUSE_EN, SCORE_EN, scoreDetail, seatName, playerName, short, nightStep, nightSequence, phaseHeader, task, targets, winner, reason, sourceText, validEnglishDisplay, reviewText, reviewReason, phaseTitle, event, legacySystem, pauseNotice };
+  /** 女巫解药按钮是否可用：禁自救时目标是自己则不可用（ISS-C05-03）。 */
+  function witchAntidoteUsable(ex, seat) {
+    const extra = ex || {};
+    if (!extra.canAntidote) return false;
+    return !(Number(extra.killTarget) === Number(seat) && extra.selfSaveAllowed !== true);
+  }
+
+  /** 是否属于“有解药但规则禁止自救”：用于前端标注具体原因。 */
+  function witchSelfSaveBlocked(ex, seat) {
+    const extra = ex || {};
+    return !!extra.canAntidote && Number(extra.killTarget) === Number(seat) && extra.selfSaveAllowed !== true;
+  }
+
+  const api = { COPY, dictionary, t, ROLE_SHORT_EN, NIGHT_EN, TASK_EN, TASK_ZH, TARGET_EN, TARGET_ZH, SYSTEM_EN, CAUSE_EN, SCORE_EN, scoreDetail, seatName, playerName, short, nightStep, nightSequence, phaseHeader, task, targets, winner, reason, sourceText, validEnglishDisplay, reviewText, reviewReason, phaseTitle, event, legacySystem, pauseNotice, witchAntidoteUsable, witchSelfSaveBlocked };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WWGameLocale = api;
 })(typeof window !== 'undefined' ? window : globalThis);
