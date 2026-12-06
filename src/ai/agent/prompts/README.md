@@ -13,6 +13,7 @@
 | 节点 | 职责 |
 |---|---|
 | `prompts.js` | 提示词构建入口 |
+| `task-prompts-zh.js` | 中文任务提示词分发映射 |
 | `prompts-en.js` | 英文提示词 |
 | `system-prompts.js` | system 消息（规则＋身份＋座位表＋人格） |
 | `system-en.js` | 英文 system 消息 |
