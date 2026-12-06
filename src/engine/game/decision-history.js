@@ -51,6 +51,57 @@ function canRecordHistory(game, seat) {
  * @param {object} request 决策请求
  * @returns {{point: object, replay: Function, accept: Function}|null} 记录句柄或 null
  */
+/** 校验回放诊断事件的基础字段形态 */
+function isValidTraceShape(e, seat) {
+  if (e.actor !== seat || !TRACE_TYPES.has(e.type) || !Number.isSafeInteger(e.ts) || e.ts < 0) return false;
+  return typeof e.text === 'string' && e.data && typeof e.data === 'object' && !Array.isArray(e.data);
+}
+
+/** 判断可见性列表是否仅包含当前座位 */
+function isSingleSeatViewer(visibleTo, seat) {
+  return Array.isArray(visibleTo) && visibleTo.length === 1 && visibleTo[0] === seat;
+}
+
+/** 校验单条回放诊断事件的类型、时间戳与可见性约束 */
+function validateTraceEntry(e, seat, playerCount) {
+  if (!isValidTraceShape(e, seat)) throw new Error('Invalid trace');
+  assertEventVisibility(e.type, e.visibleTo, playerCount);
+  if (e.type === 'ai_thinking' && !isSingleSeatViewer(e.visibleTo, seat)) throw new Error('Invalid trace viewer');
+  if (e.type === 'ai_status' && e.visibleTo !== 'all' && !isSingleSeatViewer(e.visibleTo, seat)) throw new Error('Invalid status viewer');
+}
+
+/** 校验整组回放诊断轨迹 */
+function validateReplayTrace(trace, seat, playerCount) {
+  if (!Array.isArray(trace)) throw new Error('Invalid trace');
+  for (const e of trace) validateTraceEntry(e, seat, playerCount);
+}
+
+/** 回放已封存的诊断事件并恢复智能体状态 */
+function applyReplayDiagnostics(game, agent, seat, hit) {
+  for (const event of hit.meta.trace) {
+    const replayed = game.emit(event.type, { actor: seat, visibleTo: event.visibleTo, data: event.data, text: event.text });
+    replayed.ts = event.ts; // Recorded diagnostics keep their original clock, not the recovery clock.
+  }
+  if (!hit.meta.agentState) return;
+  // Global event IDs can interleave differently during parallel private decisions.
+  // Mark only the currently visible replay horizon read, never a future saved seq.
+  const lastSeq = game.visibleEvents(seat, 0)
+    // 取当前可见事件的最大 seq 作为恢复后的已读上界
+    .reduce((max, e) => Math.max(max, e.seq), 0);
+  game.restoreAgentState(seat, { ...hit.meta.agentState, lastSeq });
+  agent.turns = hit.meta.agentState.turns || agent.turns;
+  agent.lastReasoning = hit.meta.agentState.lastReasoning || '';
+  agent._lightDays = hit.meta.agentState.lightDays || [];
+}
+
+/**
+ * 为一次"AI 决策"开启历史事务（返回 null 表示本次不记录）。
+ *
+ * @param {object} game 对局
+ * @param {number} seat 座位号
+ * @param {object} request 决策请求
+ * @returns {{point: object, replay: Function, accept: Function}|null} 记录句柄或 null
+ */
 function begin(game, seat, request) {
   if (!canRecordHistory(game, seat)) return null;
   const agent = game.agentFor(seat), store = agent.journal;
@@ -65,40 +116,18 @@ function begin(game, seat, request) {
     /**
      * 尝试复用已封存的历史：命中则把当时的诊断事件与智能体状态一并回放。
      *
-     * 命中后**不发起模型请求**（这是省钱的路径）。任何校验不通过都按"历史冲突"失败关闭，
-     * 而不是退回重新调用——因为那会重复付费。
-     *
      * @returns {{value: *}|null} 复用的结果；null 表示没有可用历史
      */
     replay() {
       let hit;
       try { hit = store.accepted(game.id, point, requestHash, compatibility); } catch (error) { pause(game, error); }
       if (!hit) return null;
-      try {
-        if (!Array.isArray(hit.meta.trace)) throw new Error('Invalid trace');
-        for (const e of hit.meta.trace) {
-          if (e.actor !== seat || !TRACE_TYPES.has(e.type) || !Number.isSafeInteger(e.ts) || e.ts < 0
-            || typeof e.text !== 'string' || !e.data || typeof e.data !== 'object' || Array.isArray(e.data)) throw new Error('Invalid trace');
-          assertEventVisibility(e.type, e.visibleTo, game.players.length);
-          if (e.type === 'ai_thinking' && (!Array.isArray(e.visibleTo) || e.visibleTo.length !== 1 || e.visibleTo[0] !== seat)) throw new Error('Invalid trace viewer');
-          if (e.type === 'ai_status' && !(e.visibleTo === 'all' || (Array.isArray(e.visibleTo) && e.visibleTo.length === 1 && e.visibleTo[0] === seat))) throw new Error('Invalid status viewer');
-        }
-      } catch (_) { pause(game, failure('JOURNAL_HISTORY_CONFLICT')); }
-      for (const event of hit.meta.trace) {
-        const replayed = game.emit(event.type, { actor: seat, visibleTo: event.visibleTo, data: event.data, text: event.text });
-        replayed.ts = event.ts; // Recorded diagnostics keep their original clock, not the recovery clock.
-      }
-      if (hit.meta.agentState) {
-        // Global event IDs can interleave differently during parallel private decisions.
-        // Mark only the currently visible replay horizon read, never a future saved seq.
-        const lastSeq = game.visibleEvents(seat, 0).reduce((max, e) => Math.max(max, e.seq), 0);
-        game.restoreAgentState(seat, { ...hit.meta.agentState, lastSeq });
-        agent.turns = hit.meta.agentState.turns || agent.turns;
-        agent.lastReasoning = hit.meta.agentState.lastReasoning || '';
-        agent._lightDays = hit.meta.agentState.lightDays || [];
-      }
+      try { validateReplayTrace(hit.meta.trace, seat, game.players.length); }
+      catch (_) { pause(game, failure('JOURNAL_HISTORY_CONFLICT')); }
+      applyReplayDiagnostics(game, agent, seat, hit);
       game.llmStats.journalHits = (game.llmStats.journalHits || 0) + 1;
-      game.llmStats.journalSavedTokens = (game.llmStats.journalSavedTokens || 0) + (hit.usage?.promptTokens || 0) + (hit.usage?.completionTokens || 0);
+      const usage = hit.usage || {};
+      game.llmStats.journalSavedTokens = (game.llmStats.journalSavedTokens || 0) + (usage.promptTokens || 0) + (usage.completionTokens || 0);
       agent._historyUsages = null;
       return { value: structuredClone(hit.payload) };
     },

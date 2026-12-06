@@ -100,6 +100,43 @@ async function badgeResolve(game, seat) {
   }
 }
 
+/** 判断出局玩家是否满足当前死因的遗言条件 */
+function shouldLeaveLastWords(game, cause, opts) {
+  if (cause === 'wolf_kill' || cause === 'poison') return !!opts.firstNight && game.rules.lastWords.night1;
+  if (cause === 'vote_out') return game.rules.lastWords.exiled;
+  if (cause === 'shot' || cause === 'explode_target') return game.rules.lastWords.shotVictim;
+  if (cause === 'explode_self') return game.rules.allowSelfExplode && game.rules.explodeLastWords === 'firstDay' && !!opts.firstDay;
+  return false;
+}
+
+/** 在允许遗言时向玩家请求并广播遗言 */
+async function emitLastWordsIfAllowed(game, seat, cause, opts) {
+  if (!shouldLeaveLastWords(game, cause, opts)) return;
+  const req = { task: 'lastwords', _allowDead: true };
+  // 遗言/发言类询问：失败时回空文本（不阻断结算流程）
+  const v = await askValidated(game, seat, req, fb(() => ({ text: '' })));
+  const text = (v && v.text) || '';
+  emitSpeech(game, seat, { text: text || '（他没有留下遗言。）', degraded: !text }, 'lastwords');
+}
+
+/** 触发死亡后的开枪队列登记与狼美人殉情链 */
+async function triggerDeathFollowups(game, p, seat, cause) {
+  const trig = ROLES[p.role].deathTrigger;
+  if (trig && trig.shoot && trig.on.includes(cause)) {
+    game._shots.push(seat);
+    game.logger.info('engine', `${seat}号(${ROLES[p.role].name}) 因 ${cause} 触发开枪技能`);
+  }
+  if (p.role !== 'wolfbeauty') return;
+  const ts = game.charmMap[seat];
+  delete game.charmMap[seat];
+  if (ts == null || !triggersCharm(cause)) return;
+  const tp = game.player(ts);
+  if (tp && tp.alive) {
+    game.logger.info('engine', `${ts}号 因狼美人（${seat}号）出局而殉情`);
+    await settleDeath(game, ts, 'charm_follow', {});
+  }
+}
+
 /**
  * 结算单名玩家死亡（包含翻牌、遗言、警徽移交、开枪标记与殉情链）
  * @param {object} game - 对局实例
@@ -121,39 +158,9 @@ async function settleDeath(game, seat, cause, opts = {}) {
     game.emit('role_reveal', { actor: seat, visibleTo: [seat], data: { seat, role: p.role } });
   }
 
-  let lw = false;
-  if (cause === 'wolf_kill' || cause === 'poison') lw = !!opts.firstNight && game.rules.lastWords.night1;
-  else if (cause === 'vote_out') lw = game.rules.lastWords.exiled;
-  else if (cause === 'shot' || cause === 'explode_target') lw = game.rules.lastWords.shotVictim;
-  else if (cause === 'explode_self') lw = game.rules.allowSelfExplode && game.rules.explodeLastWords === 'firstDay' && !!opts.firstDay;
-
-  if (lw) {
-    const req = { task: 'lastwords', _allowDead: true };
-  // 遗言/发言类询问：失败时回空文本（不阻断结算流程）
-    const v = await askValidated(game, seat, req, fb(() => ({ text: '' })));
-    const text = (v && v.text) || '';
-    emitSpeech(game, seat, { text: text || '（他没有留下遗言。）', degraded: !text }, 'lastwords');
-  }
-
+  await emitLastWordsIfAllowed(game, seat, cause, opts);
   if (p.isSheriff) await badgeResolve(game, seat);
-
-  const trig = ROLES[p.role].deathTrigger;
-  if (trig && trig.shoot && trig.on.includes(cause)) {
-    game._shots.push(seat);
-    game.logger.info('engine', `${seat}号(${ROLES[p.role].name}) 因 ${cause} 触发开枪技能`);
-  }
-
-  if (p.role === 'wolfbeauty') {
-    const ts = game.charmMap[seat];
-    delete game.charmMap[seat];
-    if (ts != null && triggersCharm(cause)) {
-      const tp = game.player(ts);
-      if (tp && tp.alive) {
-        game.logger.info('engine', `${ts}号 因狼美人（${seat}号）出局而殉情`);
-        await settleDeath(game, ts, 'charm_follow', {});
-      }
-    }
-  }
+  await triggerDeathFollowups(game, p, seat, cause);
 }
 
 /**

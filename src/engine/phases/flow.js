@@ -85,6 +85,77 @@ async function runGame(game, opts = {}) {
   }
 }
 
+/** 全新开局：记录配置快照、发牌并跑完首夜与首日黎明 */
+async function startFreshGame(game) {
+  game.logger.info('engine', '========== 对局开始：配置快照 ==========');
+  const snap = game.configSnapshot();
+  game.logger.info('engine', `板子：${snap.board}（${snap.seatCount}人）`);
+  game.logger.info('engine', `座位：${snap.seats.join('，')}`);
+  game.logger.info('engine', `生效规则：\n${snap.rulesText}`);
+  game.deal();
+
+  await nightPhase(game);
+  const pw = checkWinWithPending(game);
+  if (pw) setWinner(game, pw);
+
+  if (await firstNightElection(game)) game._dayEnded = true;
+  await dawnPhase(game);
+  const dayEnded = !!game._dayEnded;
+  game._dayEnded = false;
+  return dayEnded;
+}
+
+/** 运行白天警长竞选、发言与放逐投票 */
+async function runDayCycle(game, dayEnded) {
+  if (dayEnded) return;
+  if (game.sheriffElectionPending && game.rules.sheriff && !game.badgeSwallowed) {
+    game.sheriffElectionPending = false;
+    const r = await electionPhase(game);
+    if (r === 'dayEnded') return;
+  }
+  const sr = await speechPhase(game);
+  if (!game.winner && sr !== 'dayEnded') await votePhase(game);
+}
+
+/** 运行夜晚、胜负检查、首夜竞选钩子与黎明结算 */
+async function runNightAndDawn(game, resumeFrom) {
+  await nightPhase(game);
+  const pw = checkWinWithPending(game);
+  if (pw) setWinner(game, pw);
+  const dayEnded = resumeFrom === 'night' && !!(await firstNightElection(game));
+  await dawnPhase(game);
+  return dayEnded;
+}
+
+/** 检查是否超过 40 天上限或连续僵局 */
+function checkLoopGuard(game, state) {
+  if (game.day >= 40) {
+    setWinner(game, { winner: 'draw', reason: '对局超过 40 天仍未分出胜负，判定平局（保险机制）。' });
+    return true;
+  }
+  const aliveNow = game.aliveSeats().length;
+  const guard = advanceStaleDays(state.lastAliveCount, aliveNow, state.staleDays);
+  state.staleDays = guard.staleDays;
+  state.lastAliveCount = aliveNow;
+  if (guard.settle) {
+    setWinner(game, { winner: 'draw', reason: `连续 ${STALE_DAYS} 天无人出局，判定平局（僵局护栏）。` });
+    return true;
+  }
+  return false;
+}
+
+/** 执行单轮主循环（上限检查 → 白天 → 夜晚与黎明 → 僵局检查） */
+async function runGameStep(game, state, dayEnded, resumeFrom) {
+  if (game.day >= 40) {
+    setWinner(game, { winner: 'draw', reason: '对局超过 40 天仍未分出胜负，判定平局（保险机制）。' });
+    return { stop: true, dayEnded };
+  }
+  await runDayCycle(game, dayEnded);
+  if (game.winner) return { stop: true, dayEnded };
+  const nextDayEnded = await runNightAndDawn(game, resumeFrom);
+  return { stop: checkLoopGuard(game, state), dayEnded: nextDayEnded };
+}
+
 /**
  * 对局主循环内部核心状态机
  * @param {object} game - 对局实例
@@ -94,64 +165,16 @@ async function runGame(game, opts = {}) {
 async function runGameInner(game, resumeFrom = null) {
   game._shots = game._shots || [];
   game.lastProtectMap = game.lastProtectMap || {};
-  let dayEnded = false;
-
+  let dayEnded = resumeFrom ? resumeFrom === 'night' : await startFreshGame(game);
   if (resumeFrom) {
     game.logger.info('engine', `========== 对局恢复：从「${resumeFrom === 'night' ? '夜晚' : '白天'}」锚点继续 ==========`);
-    dayEnded = resumeFrom === 'night';
-  } else {
-    game.logger.info('engine', '========== 对局开始：配置快照 ==========');
-    const snap = game.configSnapshot();
-    game.logger.info('engine', `板子：${snap.board}（${snap.seatCount}人）`);
-    game.logger.info('engine', `座位：${snap.seats.join('，')}`);
-    game.logger.info('engine', `生效规则：\n${snap.rulesText}`);
-    game.deal();
-
-    await nightPhase(game);
-    const pw = checkWinWithPending(game);
-    if (pw) setWinner(game, pw);
-
-    if (await firstNightElection(game)) game._dayEnded = true;
-    await dawnPhase(game);
-    dayEnded = !!game._dayEnded;
-    game._dayEnded = false;
   }
 
-  let lastAliveCount = game.aliveSeats().length;
-  let staleDays = 0;
-
+  const state = { lastAliveCount: game.aliveSeats().length, staleDays: 0 };
   while (!game.winner) {
-    if (game.day >= 40) {
-      setWinner(game, { winner: 'draw', reason: '对局超过 40 天仍未分出胜负，判定平局（保险机制）。' });
-      break;
-    }
-    if (!dayEnded && game.sheriffElectionPending && game.rules.sheriff && !game.badgeSwallowed) {
-      game.sheriffElectionPending = false;
-      const r = await electionPhase(game);
-      if (r === 'dayEnded') dayEnded = true;
-    }
-    if (!dayEnded) {
-      const sr = await speechPhase(game);
-      if (!game.winner && sr !== 'dayEnded') await votePhase(game);
-    }
-    if (game.winner) break;
-
-    dayEnded = false;
-    await nightPhase(game);
-    const pw2 = checkWinWithPending(game);
-    if (pw2) setWinner(game, pw2);
-
-    if (resumeFrom === 'night' && await firstNightElection(game)) dayEnded = true;
-    await dawnPhase(game);
-
-    const aliveNow = game.aliveSeats().length;
-    const guard = advanceStaleDays(lastAliveCount, aliveNow, staleDays);
-    staleDays = guard.staleDays;
-    lastAliveCount = aliveNow;
-    if (guard.settle) {
-      setWinner(game, { winner: 'draw', reason: `连续 ${STALE_DAYS} 天无人出局，判定平局（僵局护栏）。` });
-      break;
-    }
+    const step = await runGameStep(game, state, dayEnded, resumeFrom);
+    dayEnded = step.dayEnded;
+    if (step.stop) break;
   }
 
   game.finish();
