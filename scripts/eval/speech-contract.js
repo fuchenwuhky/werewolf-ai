@@ -4,7 +4,9 @@
 const { Game } = require('../../src/engine/game/game');
 const E = require('../../src/ai/agent/decision/decision-evidence');
 const Speech = require('../../src/ai/agent/speech-guard');
-const log = { debug() {}, info() {}, warn() {}, error() {} };
+/** 空日志函数 */
+const noop = () => {};
+const log = { debug: noop, info: noop, warn: noop, error: noop };
 
 // name, fixture, expected finding, Chinese, English. Paired cases test the same boundary.
 const rows = [
@@ -62,19 +64,30 @@ const rows = [
   ['fact-after-hypothesis', 'first', 'future_speaker', '如果1号说的对，我们需要讨论。但是3号本轮已经发言。', 'If Seat 1 is right, we need to discuss it. But Seat 3 already spoke this round.'],
 ];
 
+/** 构造单条发言守卫测试的证据合同 */
 function contract(kind, contentLocale) {
-  const g = new Game({ id: `speech-${kind}-${contentLocale}`, contentLocale, board: { wolf: 1, seer: 1, villager: 4 },
-    players: Array.from({ length: 6 }, (_, i) => ({ name: `P${i + 1}` })), seed: 9, logger: log });
-  g.players.forEach((p, i) => { p.role = i === 0 ? 'wolf' : i === 1 ? 'seer' : 'villager'; });
+  const g = new Game({
+    id: `speech-${kind}-${contentLocale}`,
+    contentLocale,
+    board: { wolf: 1, seer: 1, villager: 4 },
+    players: Array.from(
+      // 生成默认玩家名
+      { length: 6 }, (_, i) => ({ name: `P${i + 1}` })),
+    seed: 9,
+    logger: log,
+  });
+  g.players.forEach(
+    // 分配测试角色：1狼2预言家其余平民
+    (p, i) => { p.role = i === 0 ? 'wolf' : i === 1 ? 'seer' : 'villager'; });
   if (kind === 'wolf') { g.player(1).role = 'seer'; g.player(2).role = 'wolf'; }
   g.day = 1; g.phase = 'night';
   if (kind !== 'wolf') g.emit('seer_check', { actor: 2, visibleTo: [2], data: { target: 4, isWolf: false } });
   g.phase = 'sheriff'; g.emit('phase', { data: { code: 'sheriff' } });
   g.emit('speech', { actor: 1, data: { context: 'sheriff', text: 'A claim, not proof.' } });
-  const req = { task: 'sheriff_speech', speechRound: 'campaign', canWithdraw: true, speechOrder: [1,2,3,4] };
+  const req = { task: 'sheriff_speech', speechRound: 'campaign', canWithdraw: true, speechOrder: [1, 2, 3, 4] };
   if (kind === 'pk' || kind === 'day2') {
     g.emit('vote_cast', { actor: 2, visibleTo: [2], data: { target: 1 } });
-    if (kind === 'pk') { g.emit('system', { visibleTo: 'all', data: { code: 'sheriff_tie' } }); Object.assign(req, { speechRound: 'sheriff_pk', canWithdraw: false, speechOrder: [2,3] }); }
+    if (kind === 'pk') { g.emit('system', { visibleTo: 'all', data: { code: 'sheriff_tie' } }); Object.assign(req, { speechRound: 'sheriff_pk', canWithdraw: false, speechOrder: [2, 3] }); }
     else {
       g.emit('speech', { actor: 3, data: { context: 'sheriff', text: 'An earlier statement.' } });
       g.day = 2; g.phase = 'night'; g.emit('seer_check', { actor: 2, visibleTo: [2], data: { target: 1, isWolf: true } });
@@ -85,17 +98,34 @@ function contract(kind, contentLocale) {
   }
   return E.build(g, g.player(2), req);
 }
+
+/** 展开中英文配对的发言守卫回归用例 */
 function cases() {
-  return rows.flatMap(([name, kind, expected, zh, en]) => ['zh-CN', 'en-US'].map(locale => ({ name: `${name}/${locale}`,
-    contract: contract(kind, locale), payload: { text: locale === 'en-US' ? en : zh, intent: 'report', evidenceIds: [] }, expected })));
+  return rows.flatMap(
+    // 为每条规则样例生成中英文两条夹具
+    ([name, kind, expected, zh, en]) => ['zh-CN', 'en-US'].map(
+      // 组装单语言夹具对象
+      locale => ({ name: `${name}/${locale}`, contract: contract(kind, locale), payload: { text: locale === 'en-US' ? en : zh, intent: 'report', evidenceIds: [] }, expected })));
 }
+
+/** 执行全部发言守卫离线回归 */
 function evaluate(fixtures = cases()) {
-  const results = fixtures.map(f => {
-    const actual = Speech.inspect(f.payload, f.contract)?.code || null;
-    return { name: f.name, expected: f.expected, actual, pass: actual === f.expected };
-  });
-  return { version: Speech.VERSION, mode: 'offline-explicit-assertions', modelCalls: 0,
-    pass: results.every(r => r.pass), total: results.length, results };
+  const results = fixtures.map(
+    // 对比 Speech.inspect 实际结果与期望错误码
+    f => {
+      const actual = Speech.inspect(f.payload, f.contract)?.code || null;
+      return { name: f.name, expected: f.expected, actual, pass: actual === f.expected };
+    });
+  return {
+    version: Speech.VERSION,
+    mode: 'offline-explicit-assertions',
+    modelCalls: 0,
+    pass: results.every(
+      // 全部用例一致才通过
+      r => r.pass),
+    total: results.length,
+    results,
+  };
 }
 if (require.main === module) {
   const result = evaluate(); process.stdout.write(JSON.stringify(result, null, 2) + '\n'); process.exitCode = result.pass ? 0 : 1;

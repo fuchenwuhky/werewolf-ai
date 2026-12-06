@@ -52,6 +52,7 @@ const AREAS = Object.freeze([
   { id: 'src', kind: 'production', root: 'src', why: '后端生产执行代码' },
   { id: 'entry', kind: 'production', files: ['server.js'], why: '服务入口' },
   { id: 'checks', kind: 'tooling', root: 'scripts/checks', why: '本周期治理的检查基础' },
+  { id: 'eval', kind: 'tooling', root: 'scripts/eval', why: '离线评测脚本（RF-C7 C 第二步纳管）' },
   { id: 'test', kind: 'test', root: 'test', why: '后端测试（阈值单列，不按生产文件行数卡）' },
 ]);
 
@@ -64,7 +65,6 @@ const OUT_OF_SCOPE = Object.freeze([
   ['release', '打包产物'],
   ['design', '设计素材'],
   ['content', '内容数据（声明式）'],
-  ['eval', '评测基线数据与评测脚本：RF-C7 C 延后到 C03，见 DEC-20261205-005'],
   ['artifacts', '验收证据（含夹具源码，不是产品代码）'],
   ['docs', '文档'],
   ['migrations', '运行时数据目录（已 gitignore）'],

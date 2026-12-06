@@ -13,7 +13,12 @@ const { ROLES } = require('../../src/engine/rules/roles');
 
 /** 分位数（线性插值）；空数组返回 null */
 function percentile(values, q) {
-  const a = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).slice().sort((x, y) => x - y);
+  const a = values
+    // 过滤有限数值
+    .filter((v) => typeof v === 'number' && Number.isFinite(v))
+    .slice()
+    // 升序排列以便线性插值
+    .sort((x, y) => x - y);
   if (!a.length) return null;
   if (a.length === 1) return a[0];
   const pos = (a.length - 1) * q;
@@ -23,10 +28,16 @@ function percentile(values, q) {
   return Math.round(a[lo] + (a[hi] - a[lo]) * (pos - lo));
 }
 
+/** 查角色所属阵营 */
 const teamOf = (role) => (ROLES[role] ? ROLES[role].team : null);
 
 /** 事件流的便捷过滤 */
-const ofType = (events, type) => events.filter((e) => e.type === type);
+const ofType = (events, type) => events.filter(
+  // 按事件类型筛选
+  (e) => e.type === type);
+
+/** 保留三位小数（null 原样返回） */
+const round3 = (x) => (x == null ? null : Number(x.toFixed(3)));
 
 /**
  * 发言里的"悍跳/起跳"启发式识别。
@@ -39,6 +50,8 @@ const CLAIM_PATTERNS = [
   { kind: 'guard', re: /我是守卫/ },
   { kind: 'hunter', re: /我是猎人/ },
 ];
+
+/** 从事件流提取启发式身份宣称 */
 function detectClaims(events) {
   const out = [];
   for (const e of events) {
@@ -51,37 +64,76 @@ function detectClaims(events) {
   return out;
 }
 
-/**
- * 死亡台账。
- * **权威来源是玩家对象上的 deathDay/deathCause**（settleDeath 记账，覆盖狼刀/毒/放逐/自爆/枪/决斗/殉情全类）。
- * 事件流里的 `deaths` 只包含夜间死亡，放逐与自爆的死因不在其中——早期版本只看事件流，
- * 结果把"被放逐"整个类别漏掉、还把被放逐者算成"活到最后"，指标因此失真。
- * 这里保留事件流作为回退（兼容旧存档）。
- */
-function deathStats(game) {
+/** 从玩家台账（权威来源）提取死亡与存活天数 */
+function deathStatsFromLedger(game) {
   const deaths = [];
   const byCause = {};
   const survived = {};
-  const hasLedger = game.players.some((p) => p.deathCause != null);
-  if (hasLedger) {
-    for (const p of game.players) {
-      if (p.deathCause == null) { survived[p.seat] = game.day; continue; }
-      deaths.push({ seat: p.seat, cause: p.deathCause, day: p.deathDay != null ? p.deathDay : game.day });
-      byCause[p.deathCause] = (byCause[p.deathCause] || 0) + 1;
-      survived[p.seat] = p.deathDay != null ? p.deathDay : game.day;
-    }
-  } else {
-    for (const e of game.events) {
-      if (e.type !== 'deaths') continue;
-      for (const d of (e.data && e.data.deaths) || []) deaths.push({ seat: d.seat, cause: d.cause, day: e.day, phase: e.phase });
-    }
-    for (const d of deaths) byCause[d.cause] = (byCause[d.cause] || 0) + 1;
-    for (const p of game.players) {
-      const d = deaths.find((x) => x.seat === p.seat);
-      survived[p.seat] = d ? d.day : game.day;
-    }
+  for (const p of game.players) {
+    if (p.deathCause == null) { survived[p.seat] = game.day; continue; }
+    const day = p.deathDay != null ? p.deathDay : game.day;
+    deaths.push({ seat: p.seat, cause: p.deathCause, day });
+    byCause[p.deathCause] = (byCause[p.deathCause] || 0) + 1;
+    survived[p.seat] = day;
   }
-  return { deaths, byCause, survived, hasLedger };
+  return { deaths, byCause, survived, hasLedger: true };
+}
+
+/** 从事件流回退提取死亡与存活天数（兼容旧存档） */
+function deathStatsFromEvents(game) {
+  const deaths = [];
+  const byCause = {};
+  const survived = {};
+  for (const e of game.events) {
+    if (e.type !== 'deaths') continue;
+    for (const d of (e.data && e.data.deaths) || []) deaths.push({ seat: d.seat, cause: d.cause, day: e.day, phase: e.phase });
+  }
+  for (const d of deaths) byCause[d.cause] = (byCause[d.cause] || 0) + 1;
+  for (const p of game.players) {
+    const d = deaths.find(
+      // 查找该座位的死亡记录
+      (x) => x.seat === p.seat);
+    survived[p.seat] = d ? d.day : game.day;
+  }
+  return { deaths, byCause, survived, hasLedger: false };
+}
+
+/**
+ * 死亡台账（优先使用玩家对象上的 deathDay/deathCause，旧存档回退事件流）。
+ */
+function deathStats(game) {
+  const hasLedger = game.players.some(
+    // 任意玩家有死因字段即走权威台账
+    (p) => p.deathCause != null);
+  return hasLedger ? deathStatsFromLedger(game) : deathStatsFromEvents(game);
+}
+
+/** 计算随机投票命中狼的参照基线 */
+function computeChanceBaseline(game, wolfSeats) {
+  const alive = game.players.filter(
+    // 统计终局存活人数
+    (p) => p.alive).length || game.players.length;
+  if (!alive) return 0;
+  const aliveWolves = wolfSeats.filter(
+    // 统计仍存活的狼人座位
+    (s) => {
+      const p = game.player(s);
+      return p && p.alive;
+    }).length;
+  return Number((aliveWolves / Math.max(1, alive - 1)).toFixed(3));
+}
+
+/** 统计单条投票事件 */
+function tallyVoteEvent(acc, e, isWolf) {
+  const target = e.data ? e.data.target : null;
+  if (!target) { acc.abstain++; return; }
+  acc.cast++;
+  const actorIsWolf = isWolf.has(e.actor);
+  if (isWolf.has(target)) {
+    acc.hit++;
+    if (!actorIsWolf) acc.goodHit++;
+  }
+  if (!actorIsWolf) acc.goodCast++;
 }
 
 /**
@@ -92,36 +144,17 @@ function deathStats(game) {
  */
 function voteStats(game, wolfSeats) {
   const isWolf = new Set(wolfSeats);
-  let cast = 0;
-  let abstain = 0;
-  let hit = 0;
-  let goodCast = 0;
-  let goodHit = 0;
+  const acc = { cast: 0, abstain: 0, hit: 0, goodCast: 0, goodHit: 0 };
   for (const e of game.events) {
     if (!['vote_cast', 'pk_vote_cast', 'sheriff_vote_cast'].includes(e.type)) continue;
-    const target = e.data ? e.data.target : null;
-    if (!target) { abstain++; continue; }
-    cast++;
-    const actor = game.player(e.actor);
-    const actorIsWolf = actor && isWolf.has(e.actor);
-    if (isWolf.has(target)) {
-      hit++;
-      if (!actorIsWolf) goodHit++;
-    }
-    if (!actorIsWolf) goodCast++;
+    if (e.data && e.data.target && !game.player(e.actor)) continue;
+    tallyVoteEvent(acc, e, isWolf);
   }
-  // 随机基线：每次投票命中狼的概率 ≈ 当前存活狼数 / 可投席位（用终局近似，仅作参照）
-  const alive = game.players.filter((p) => p.alive).length || game.players.length;
-  const chanceBaseline = alive ? wolfSeats.filter((s) => {
-    const p = game.player(s);
-    return p && p.alive;
-  }).length / Math.max(1, alive - 1) : 0;
-  const r3 = (x) => (x == null ? null : Number(x.toFixed(3)));
   return {
-    cast, abstain, hit, goodCast, goodHit,
-    hitWolfRate: r3(cast ? hit / cast : null),
-    goodHitWolfRate: r3(goodCast ? goodHit / goodCast : null),
-    chanceBaseline: Number(chanceBaseline.toFixed(3)),
+    ...acc,
+    hitWolfRate: round3(acc.cast ? acc.hit / acc.cast : null),
+    goodHitWolfRate: round3(acc.goodCast ? acc.goodHit / acc.goodCast : null),
+    chanceBaseline: computeChanceBaseline(game, wolfSeats),
   };
 }
 
@@ -135,39 +168,47 @@ function seerStats(game, wolfSeats) {
     const actor = game.player(e.actor);
     checks.push({ day: e.day, actor: e.actor, target, isWolf: isWolf.has(target), actorRole: actor ? actor.role : null });
   }
-  // 只统计真预言家的查验（假跳不会有 seer_check 事件，所以这里天然是真预言家）
-  const hits = checks.filter((c) => c.isWolf).length;
+  const hits = checks.filter(
+    // 统计查验出狼人的次数
+    (c) => c.isWolf).length;
   return { count: checks.length, hits, hitRate: checks.length ? Number((hits / checks.length).toFixed(3)) : null, checks };
 }
 
+/** 构造座位号到死亡天数的映射表 */
+function buildDeathDayMap(game, info) {
+  const deathDay = {};
+  if (info.hasLedger) {
+    for (const p of game.players) {
+      if (p.deathCause != null) deathDay[p.seat] = p.deathDay != null ? p.deathDay : game.day;
+    }
+    return deathDay;
+  }
+  for (const d of info.deaths) deathDay[d.seat] = d.day;
+  return deathDay;
+}
+
+/** 累计单条宣称的阵营与悍跳存活统计 */
+function tallyClaimItem(out, c, isWolf, deathDay) {
+  if (!isWolf.has(c.actor)) { out.goodClaims++; return; }
+  out.wolfClaims++;
+  if (c.kind !== 'seer') return;
+  out.wolfSeerClaims++;
+  const died = deathDay[c.actor];
+  if (died == null || died > c.day) out.wolfSeerClaimSurvived++;
+}
+
 /**
- * 悍跳成功率（启发式）：
- * 狼人跳预言家后，是否活过了"跳的那一天"（潜台词：骗住了票、没被当场投出去）。
- * `deathInfo` 传 deathStats 的结果以复用权威台账（旧存档则回退事件流）。
+ * 悍跳成功率（启发式）：狼人跳预言家后是否活过跳的那一天。
  */
 function fakeClaimStats(game, claimList, deathInfo = null) {
   const info = deathInfo || deathStats(game);
-  const wolfSeats = game.wolves().map((p) => p.seat);
+  const wolfSeats = game.wolves().map(
+    // 提取狼人座位号
+    (p) => p.seat);
   const isWolf = new Set(wolfSeats);
-  const deathDay = {};
-  if (info.hasLedger) {
-    for (const p of game.players) if (p.deathCause != null) deathDay[p.seat] = p.deathDay != null ? p.deathDay : game.day;
-  } else {
-    for (const d of info.deaths) deathDay[d.seat] = d.day;
-  }
+  const deathDay = buildDeathDayMap(game, info);
   const out = { wolfClaims: 0, goodClaims: 0, wolfSeerClaims: 0, wolfSeerClaimSurvived: 0 };
-  for (const c of claimList) {
-    if (isWolf.has(c.actor)) {
-      out.wolfClaims++;
-      if (c.kind === 'seer') {
-        out.wolfSeerClaims++;
-        const died = deathDay[c.actor];
-        if (died == null || died > c.day) out.wolfSeerClaimSurvived++;
-      }
-    } else {
-      out.goodClaims++;
-    }
-  }
+  for (const c of claimList) tallyClaimItem(out, c, isWolf, deathDay);
   out.wolfSeerClaimSurvivalRate = out.wolfSeerClaims ? out.wolfSeerClaimSurvived / out.wolfSeerClaims : null;
   return out;
 }
@@ -189,23 +230,65 @@ function byRoleStats(game, survived) {
   return acc;
 }
 
-/**
- * 单局指标。`audit` 可选（scripts/mock-agent 的 auditIsolation 结果）。
- * 注意：mock 局没有 LLM 调用，token/延迟类指标为 null。
- */
-function extractGameMetrics(game, opts = {}) {
-  const wolfSeats = game.wolves().map((p) => p.seat);
-  const { deaths, byCause, survived } = deathStats(game);
-  const claims = detectClaims(game.events);
-  const stats = game.llmStats || {};
-  const votes = voteStats(game, wolfSeats);
-  const seer = seerStats(game, wolfSeats);
-  const fake = fakeClaimStats(game, claims, { deaths, byCause, survived });
+/** 统计单局好人与狼人阵营人数 */
+function countTeams(players) {
   const teams = { good: 0, wolf: 0 };
-  for (const p of game.players) {
+  for (const p of players) {
     const t = teamOf(p.role);
     if (t) teams[t]++;
   }
+  return teams;
+}
+
+/** 构造单局 LLM 计数与延迟字段 */
+function buildLlmCore(stats) {
+  // 缺省计数值回落为 0
+  const zero = (k) => stats[k] || 0;
+  return {
+    calls: zero('calls'),
+    promptTokens: zero('promptTokens'),
+    completionTokens: zero('completionTokens'),
+    cachedTokens: zero('cachedTokens'),
+    errors: zero('errors'),
+    journalHits: zero('journalHits'),
+    journalSavedTokens: zero('journalSavedTokens'),
+    latencyP50: percentile(stats.latencies || [], 0.5),
+    latencyP90: percentile(stats.latencies || [], 0.9),
+    latencyP99: percentile(stats.latencies || [], 0.99),
+    latencyMax: stats.latencyMsMax || null,
+  };
+}
+
+/** 构造单局 LLM 用量与延迟指标 */
+function buildLlmMetrics(stats) {
+  const base = buildLlmCore(stats);
+  if (!stats.requestLedger) return base;
+  const ledger = stats.requestLedger;
+  return {
+    ...base,
+    requestAccounting: {
+      reservations: ledger.requests, sent: ledger.sentRequests,
+      succeeded: ledger.succeeded, failed: ledger.failed,
+      cancelled: ledger.cancelled, uncertain: ledger.uncertain,
+      retries: ledger.retries, protocolFallbacks: ledger.protocolFallbacks,
+      unknownUsage: ledger.unknownUsageRequests,
+      reported: { ...ledger.reported }, estimated: { ...ledger.estimated },
+    },
+  };
+}
+
+/**
+ * 单局指标。`audit` 可选（scripts/mock-agent 的 auditIsolation 结果）。
+ */
+function extractGameMetrics(game, opts = {}) {
+  const wolfSeats = game.wolves().map(
+    // 提取狼人座位号
+    (p) => p.seat);
+  const { deaths, byCause, survived } = deathStats(game);
+  const claims = detectClaims(game.events);
+  const survivedSum = Object.values(survived).reduce(
+    // 累加所有玩家存活天数
+    (a, b) => a + b, 0);
   return {
     id: game.id,
     seed: opts.seed != null ? opts.seed : null,
@@ -215,10 +298,10 @@ function extractGameMetrics(game, opts = {}) {
     days: game.day,
     finished: !!game.finished,
     players: game.players.length,
-    teams,
-    votes,
-    seer,
-    fakeClaim: fake,
+    teams: countTeams(game.players),
+    votes: voteStats(game, wolfSeats),
+    seer: seerStats(game, wolfSeats),
+    fakeClaim: fakeClaimStats(game, claims, { deaths, byCause, survived }),
     claimCount: claims.length,
     deaths: deaths.length,
     deathsByCause: byCause,
@@ -228,121 +311,74 @@ function extractGameMetrics(game, opts = {}) {
     badgePasses: ofType(game.events, 'badge_pass').length,
     survival: survived,
     byRole: byRoleStats(game, survived),
-    avgSurvived: Number((Object.values(survived).reduce((a, b) => a + b, 0) / Math.max(1, game.players.length)).toFixed(2)),
+    avgSurvived: Number((survivedSum / Math.max(1, game.players.length)).toFixed(2)),
     events: game.events.length,
-    llm: {
-      calls: stats.calls || 0,
-      promptTokens: stats.promptTokens || 0,
-      completionTokens: stats.completionTokens || 0,
-      cachedTokens: stats.cachedTokens || 0,
-      errors: stats.errors || 0,
-      journalHits: stats.journalHits || 0,
-      journalSavedTokens: stats.journalSavedTokens || 0,
-      latencyP50: percentile(stats.latencies || [], 0.5),
-      latencyP90: percentile(stats.latencies || [], 0.9),
-      latencyP99: percentile(stats.latencies || [], 0.99),
-      latencyMax: stats.latencyMsMax || null,
-      ...(stats.requestLedger ? { requestAccounting: {
-        reservations: stats.requestLedger.requests, sent: stats.requestLedger.sentRequests,
-        succeeded: stats.requestLedger.succeeded, failed: stats.requestLedger.failed,
-        cancelled: stats.requestLedger.cancelled, uncertain: stats.requestLedger.uncertain,
-        retries: stats.requestLedger.retries, protocolFallbacks: stats.requestLedger.protocolFallbacks,
-        unknownUsage: stats.requestLedger.unknownUsageRequests,
-        reported: { ...stats.requestLedger.reported }, estimated: { ...stats.requestLedger.estimated },
-      } } : {}),
-    },
+    llm: buildLlmMetrics(game.llmStats || {}),
     isolationProblems: opts.audit || [],
   };
+}
+
+/** 创建多局指标聚合累加器 */
+function createAggregateAcc() {
+  return {
+    wins: { good: 0, wolf: 0, draw: 0, other: 0 },
+    daysSum: 0, votesCast: 0, votesHit: 0, goodCast: 0, goodHit: 0,
+    seerChecks: 0, seerHits: 0, wolfSeerClaims: 0, wolfSeerSurvived: 0,
+    calls: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, isolation: 0,
+    latencies: [], deathCauses: {}, byRole: {},
+  };
+}
+
+/** 将单局指标累加进聚合累加器 */
+function accumulateGame(acc, g) {
+  const winKey = ['good', 'wolf', 'draw'].includes(g.winner) ? g.winner : 'other';
+  acc.wins[winKey]++;
+  acc.daysSum += g.days;
+  acc.votesCast += g.votes.cast;
+  acc.votesHit += g.votes.hit;
+  acc.goodCast += g.votes.goodCast;
+  acc.goodHit += g.votes.goodHit;
+  acc.seerChecks += g.seer.count;
+  acc.seerHits += g.seer.hits;
+  acc.wolfSeerClaims += g.fakeClaim.wolfSeerClaims;
+  acc.wolfSeerSurvived += g.fakeClaim.wolfSeerClaimSurvived;
+  acc.calls += g.llm.calls;
+  acc.promptTokens += g.llm.promptTokens;
+  acc.completionTokens += g.llm.completionTokens;
+  acc.cachedTokens += g.llm.cachedTokens;
+  acc.isolation += g.isolationProblems.length;
+  if (g.llm.latencyP90 != null) acc.latencies.push(g.llm.latencyP90);
+  for (const [c, v] of Object.entries(g.deathsByCause)) acc.deathCauses[c] = (acc.deathCauses[c] || 0) + v;
+  for (const [r, v] of Object.entries(g.byRole)) {
+    if (!acc.byRole[r]) acc.byRole[r] = { n: 0, team: v.team, survivedSum: 0, died: 0 };
+    acc.byRole[r].n += v.n;
+    acc.byRole[r].survivedSum += v.survivedSum;
+    acc.byRole[r].died += v.died;
+  }
 }
 
 /** 聚合多局：既给总体，也给分角色/分配置 */
 function aggregate(games) {
   const n = games.length || 1;
-  const wins = { good: 0, wolf: 0, draw: 0, other: 0 };
-  let daysSum = 0;
-  let votesCast = 0;
-  let votesHit = 0;
-  let goodCast = 0;
-  let goodHit = 0;
-  let seerChecks = 0;
-  let seerHits = 0;
-  let wolfSeerClaims = 0;
-  let wolfSeerSurvived = 0;
-  let calls = 0;
-  let promptTokens = 0;
-  let completionTokens = 0;
-  let cachedTokens = 0;
-  let isolation = 0;
-  const latencies = [];
-  const deathCauses = {};
-  const byRole = {};
-  for (const g of games) {
-    if (g.winner === 'good') wins.good++;
-    else if (g.winner === 'wolf') wins.wolf++;
-    // 平局单列：既不算好人胜也不算狼人胜 → winRate.good / winRate.wolf 的分母仍是总局数，
-    // 所以平局会同时压低两边胜率（这正是"平局不计入胜率"的语义）。
-    else if (g.winner === 'draw') wins.draw++;
-    else wins.other++;
-    daysSum += g.days;
-    votesCast += g.votes.cast;
-    votesHit += g.votes.hit;
-    goodCast += g.votes.goodCast;
-    goodHit += g.votes.goodHit;
-    seerChecks += g.seer.count;
-    seerHits += g.seer.hits;
-    wolfSeerClaims += g.fakeClaim.wolfSeerClaims;
-    wolfSeerSurvived += g.fakeClaim.wolfSeerClaimSurvived;
-    calls += g.llm.calls;
-    promptTokens += g.llm.promptTokens;
-    completionTokens += g.llm.completionTokens;
-    cachedTokens += g.llm.cachedTokens;
-    isolation += g.isolationProblems.length;
-    if (g.llm.latencyP90 != null) latencies.push(g.llm.latencyP90);
-    for (const [c, v] of Object.entries(g.deathsByCause)) deathCauses[c] = (deathCauses[c] || 0) + v;
-    for (const [r, v] of Object.entries(g.byRole)) {
-      if (!byRole[r]) byRole[r] = { n: 0, team: v.team, survivedSum: 0, died: 0 };
-      byRole[r].n += v.n;
-      byRole[r].survivedSum += v.survivedSum;
-      byRole[r].died += v.died;
-    }
+  const acc = createAggregateAcc();
+  for (const g of games) accumulateGame(acc, g);
+  for (const r of Object.keys(acc.byRole)) {
+    acc.byRole[r].avgSurvived = Number((acc.byRole[r].survivedSum / acc.byRole[r].n).toFixed(2));
+    acc.byRole[r].deathRate = Number((acc.byRole[r].died / acc.byRole[r].n).toFixed(3));
   }
-  for (const r of Object.keys(byRole)) {
-    byRole[r].avgSurvived = Number((byRole[r].survivedSum / byRole[r].n).toFixed(2));
-    byRole[r].deathRate = Number((byRole[r].died / byRole[r].n).toFixed(3));
-  }
-  const r3 = (x) => (x == null ? null : Number(x.toFixed(3)));
   return {
     games: games.length,
-    winRate: { good: r3(wins.good / n), wolf: r3(wins.wolf / n), draw: r3(wins.draw / n), other: r3(wins.other / n) },
-    wins,
-    avgDays: Number((daysSum / n).toFixed(2)),
-    vote: {
-      cast: votesCast,
-      perGame: Number((votesCast / n).toFixed(2)),
-      hitWolfRate: votesCast ? r3(votesHit / votesCast) : null,
-      goodHitWolfRate: goodCast ? r3(goodHit / goodCast) : null,
-    },
-    seer: { checks: seerChecks, perGame: Number((seerChecks / n).toFixed(2)), hitRate: seerChecks ? r3(seerHits / seerChecks) : null },
-    fakeClaim: {
-      wolfSeerClaims,
-      perGame: Number((wolfSeerClaims / n).toFixed(2)),
-      survivalRate: wolfSeerClaims ? r3(wolfSeerSurvived / wolfSeerClaims) : null,
-    },
-    cost: {
-      calls, callsPerGame: Number((calls / n).toFixed(1)),
-      promptTokens, completionTokens, cachedTokens,
-      tokensPerGame: Math.round((promptTokens + completionTokens) / n),
-      cachedRatio: promptTokens ? r3(cachedTokens / promptTokens) : null,
-    },
-    latency: {
-      p50: percentile(latencies, 0.5),
-      p90: percentile(latencies, 0.9),
-      max: latencies.length ? Math.max(...latencies) : null,
-      note: '对每局的 p90 再取分位；空值表示本批没有真实 LLM 调用（mock 局）',
-    },
-    deathCauses,
-    byRole,
-    isolationProblems: isolation,
+    winRate: { good: round3(acc.wins.good / n), wolf: round3(acc.wins.wolf / n), draw: round3(acc.wins.draw / n), other: round3(acc.wins.other / n) },
+    wins: acc.wins,
+    avgDays: Number((acc.daysSum / n).toFixed(2)),
+    vote: { cast: acc.votesCast, perGame: Number((acc.votesCast / n).toFixed(2)), hitWolfRate: acc.votesCast ? round3(acc.votesHit / acc.votesCast) : null, goodHitWolfRate: acc.goodCast ? round3(acc.goodHit / acc.goodCast) : null },
+    seer: { checks: acc.seerChecks, perGame: Number((acc.seerChecks / n).toFixed(2)), hitRate: acc.seerChecks ? round3(acc.seerHits / acc.seerChecks) : null },
+    fakeClaim: { wolfSeerClaims: acc.wolfSeerClaims, perGame: Number((acc.wolfSeerClaims / n).toFixed(2)), survivalRate: acc.wolfSeerClaims ? round3(acc.wolfSeerSurvived / acc.wolfSeerClaims) : null },
+    cost: { calls: acc.calls, callsPerGame: Number((acc.calls / n).toFixed(1)), promptTokens: acc.promptTokens, completionTokens: acc.completionTokens, cachedTokens: acc.cachedTokens, tokensPerGame: Math.round((acc.promptTokens + acc.completionTokens) / n), cachedRatio: acc.promptTokens ? round3(acc.cachedTokens / acc.promptTokens) : null },
+    latency: { p50: percentile(acc.latencies, 0.5), p90: percentile(acc.latencies, 0.9), max: acc.latencies.length ? Math.max(...acc.latencies) : null, note: '对每局的 p90 再取分位；空值表示本批没有真实 LLM 调用（mock 局）' },
+    deathCauses: acc.deathCauses,
+    byRole: acc.byRole,
+    isolationProblems: acc.isolation,
   };
 }
 
@@ -367,8 +403,12 @@ const DEFAULT_TOLERANCES = {
   isolationProblems: { zero: true },
 };
 
-const getPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+/** 按点路径读取嵌套属性 */
+const getPath = (obj, path) => path.split('.').reduce(
+  // 逐层下钻对象属性
+  (o, k) => (o == null ? undefined : o[k]), obj);
 
+/** 对比当前指标与基线指标是否在容差范围内 */
 function compareBaseline(current, baseline, tolerances = DEFAULT_TOLERANCES) {
   const diffs = [];
   for (const [path, tol] of Object.entries(tolerances)) {
@@ -382,7 +422,12 @@ function compareBaseline(current, baseline, tolerances = DEFAULT_TOLERANCES) {
     else ok = Math.abs(delta) / Math.max(1e-9, Math.abs(b)) <= tol.rel;
     diffs.push({ path, baseline: b, current: a, delta: Number(delta.toFixed(4)), tol, ok });
   }
-  return { ok: diffs.every((d) => d.ok), diffs };
+  return {
+    ok: diffs.every(
+      // 全部指标都在容差内才通过
+      (d) => d.ok),
+    diffs,
+  };
 }
 
 module.exports = {
