@@ -10,7 +10,7 @@
 | 依据 | [ISS-20261206-001](../ISS-20261206-001-真模型实战发现问题清单-v0.1.md)、[PLN-20261206-003](../PLN-20261206-003-C05-live-combat-fixes-v0.1.md)、[RMP-20261206-003](../RMP-20261206-003-C05-live-combat-fixes-v0.1.md)、[CHK-20261206-003](../CHK-20261206-003-C05-live-combat-fixes-v0.1.md) |
 | 起点分支／提交 | `main` @ `729f19f` → 新分支 `codex/c05-live-combat-fixes` |
 | 环境 | Windows；Node `v24.14.0`；Chrome（ui:check 真浏览器）；隔离临时数据目录；未使用 `config.json` 真实 Key |
-| 受测提交 | 待回填（本文件与代码同一批本地提交） |
+| 受测提交 | `3b86c9236b60ea1da9d9775ebc1f181c11e87b31`（`fix(c05): close five live-combat defects with red-first tests`） |
 
 > 本文件只记录本次实际执行的命令、退出码与关键观察；未运行项已点名。
 

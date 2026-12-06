@@ -45,7 +45,7 @@
 ## 4. 本地提交
 
 - 分支：`codex/c05-live-combat-fixes`（从 `main` 729f19f 切出）。
-- 施工提交：待回填（本 DEL/EVD 与代码同批本地提交；随后回填完整哈希）。
+- 施工提交：`3b86c9236b60ea1da9d9775ebc1f181c11e87b31`（`fix(c05): close five live-combat defects with red-first tests`）；本 DEL/EVD 的哈希回填提交随后追加。
 - 未推送、未合并 `main`、未自签 ACC。
 
 ## 5. 未运行／不冒充
