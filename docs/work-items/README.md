@@ -10,6 +10,7 @@
 | [C02](2026/C02-backend-debt/README.md) | 收口 C01 遗留后端结构债，交付 R1 DEL/EVD 与 R2 ACC | 本会话（用户直接指定） | 不在本周期 | **施工完成、R2 PASS**；结构债 164→15（15 项按 DEC-20261205-005 限期例外） |
 | [C03](2026/C03-structure-zero/README.md) | 清零剩余 15 项结构债 + 纳管 `scripts/eval/**` | 后端施工 | 不在本周期 | **验收通过**（[ACC-20261206-001](2026/C03-structure-zero/delivery/ACC-20261206-001-C03-structure-zero-v0.1.md)）：结构债 **15 → 0**（含 `scripts/eval`），`gate` 17 步全过 |
 | [C04](2026/C04-web-closure/README.md) | 方向 B：盘点并验收 C01 遗留 33 个前端文件 | — | 前后端衔接施工 | **验收通过**（[ACC-20261206-002](2026/C04-web-closure/delivery/ACC-20261206-002-C04-web-closure-v0.1.md)）：真浏览器桌面/手机与 `gate` 17 步全过 |
+| [C05](2026/C05-live-combat-fixes/README.md) | 修复真模型实战发现的 5 项问题 | — | 前后端衔接施工（供人工转交） | **交接单已备好**：[STA-20261206-003](2026/C05-live-combat-fixes/STA-20261206-003-C05-live-combat-fixes-v0.1.md) 供用户转交施工方 |
 
 ## 新任务规则
 
