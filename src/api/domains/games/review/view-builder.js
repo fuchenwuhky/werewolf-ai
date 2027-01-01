@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const PublicHistory = require('../../../../profiles/display/public-history');
 const PrivateDisplays = require('../../../../profiles/display/private-displays');
+const { publicUsageStats } = require('../../../../profiles/display/usage-stats');
 const ReviewDisplays = require('../../../../reviews/display-copy');
 const { extractLiveText } = require('../../../../ai/gateway/transport/stream');
 const { scheduler } = require('../../../../ai/scheduling/scheduler');
@@ -372,23 +373,6 @@ function buildLiveFields(game, viewer, interactive, isGod) {
     memory: interactive ? game.memory || null : null,
     llmStats: isGod ? game.llmStats : undefined,
     scheduler: isGod ? scheduler.snapshot() : undefined,
-  };
-}
-
-/**
- * 结算后对所有视角公开的聚合用量：只保留四个计数，绝不带内部统计对象。
- * @param {object|undefined} stats 引擎 llmStats
- * @returns {{calls:number,promptTokens:number,cachedTokens:number,completionTokens:number}|undefined}
- */
-function publicUsageStats(stats) {
-  if (!stats) return undefined;
-  /** 归一成非负整数 */
-  function count(value) { return Math.max(0, Number(value) || 0); }
-  return {
-    calls: count(stats.calls),
-    promptTokens: count(stats.promptTokens),
-    cachedTokens: count(stats.cachedTokens),
-    completionTokens: count(stats.completionTokens),
   };
 }
 

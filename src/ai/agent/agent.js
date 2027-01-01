@@ -516,4 +516,4 @@ function makeAgentFactory(llmCfg, logger, ...rest) {
   return (player, game) => new Agent(player, game, llmCfg, logger, experienceStore, journalStore, requestLedgerStore);
 }
 
-module.exports = { Agent, makeAgentFactory, extractJson };
+module.exports = { Agent, makeAgentFactory, extractJson, CHEAP_RETRY_MAX_TOKENS, CHEAP_RETRY_HARD_CAP };

@@ -25,6 +25,16 @@ test('响应头已到但 SSE 停滞：硬截止仍中断响应体并释放泳道
   assert.equal(calls,1); assert.equal(cancelled,true); assert.equal(seenSignal.aborted,true); assert.equal(scheduler.busy,false);
   assert.ok(Date.now()-started<1000,'响应体停滞不得无限占用泳道');
 });
+test('响应体在截止后才返回：迟到的响应体同样被取消，不把连接/流挂在半路',async t=>{
+  let cancelled=false,calls=0;
+  fakeFetch(t,async()=>{calls++;await new Promise(r=>setTimeout(r,150));return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"reasoning_content":"分析"}}]}\n\n'));},cancel(){cancelled=true;}}),{headers:{'Content-Type':'text/event-stream'}});});
+  const scheduler=new LlmScheduler(); const started=Date.now();
+  await assert.rejects(chatCompletion(cfg,[{role:'user',content:'JSON'}],{scheduler,onDelta(){},deadlineAt:started+50}),e=>e.code==='LLM_DEADLINE');
+  await new Promise(r=>setTimeout(r,220));
+  assert.equal(calls,1);
+  assert.equal(cancelled,true,'截止后才返回的响应体也必须取消（否则连接/流泄漏）');
+  assert.equal(scheduler.busy,false);
+});
 test('非流式 JSON 响应体永久不结束也受硬截止控制',async t=>{
   fakeFetch(t,async()=>({ok:true,headers:new Headers({'Content-Type':'application/json'}),json:()=>new Promise(()=>{})}));
   const scheduler=new LlmScheduler();

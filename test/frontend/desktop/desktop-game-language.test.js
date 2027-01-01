@@ -279,6 +279,33 @@ test('language change during an in-flight POST retains the disabled original but
   assert.equal(f.state.actionSubmitting, 0); assert.equal(f.state.gameLanguageRefreshPending, false);
 });
 
+test('ISS-C05-03：桌面女巫禁自救时不渲染可用自救按钮并标注原因，救他人/允许自救仍可点（F3 接线断言）', () => {
+  const buttonKeys = f => f.controls.querySelectorAll('button').map(b => b.getAttribute('data-i18n'));
+  const forbidden = fixture(); forbidden.state.view.me.seat = 1;
+  forbidden.build('witch', { extra: { canAntidote: true, canPoison: false, killTarget: 1, selfSaveAllowed: false } });
+  assert.equal(buttonKeys(forbidden).includes('game.antidoteAction'), false, '禁自救时不得渲染可用解药按钮');
+  assert.match(forbidden.text(forbidden.controls), /Self-save is not allowed in this match/, '必须标注禁自救原因');
+  const other = fixture(); other.state.view.me.seat = 1;
+  other.build('witch', { extra: { canAntidote: true, canPoison: false, killTarget: 2, selfSaveAllowed: false } });
+  assert.equal(buttonKeys(other).includes('game.antidoteAction'), true, '救别人不受禁自救影响');
+  const allowed = fixture(); allowed.state.view.me.seat = 1;
+  allowed.build('witch', { extra: { canAntidote: true, canPoison: false, killTarget: 1, selfSaveAllowed: true } });
+  assert.equal(buttonKeys(allowed).includes('game.antidoteAction'), true, '规则允许自救时按钮可用');
+});
+
+test('ISS-C05-03：桌面/手机 afterActionFailure 在 400 时把服务端具体原因写进提示（F3 接线断言）', async () => {
+  for (const source of [desktop, mobile]) {
+    const f = fixture(), s = f.scope;
+    vm.runInContext(impl('afterActionFailure', source), s);
+    s.hint = text => { f.hint.textContent = text; };
+    f.setLocale('zh-CN');
+    const err = Object.assign(new Error('请求不合法，请检查输入'), { status: 400, response: { ok: false, error: '本局规则不允许女巫自救' } });
+    const pend = s.freezePending(f.state.view, f.state.view.pending);
+    await s.afterActionFailure(err, pend);
+    assert.equal(f.hint.textContent, '✗ 本局规则不允许女巫自救');
+  }
+});
+
 test('witch poison never silently substitutes an unselected target with no potion', async () => {
   const f = fixture(); f.build('witch', { extra: { canPoison: true } }); await f.controls.querySelector('.btn.primary').click();
   assert.equal(f.calls.length, 0); assert.match(f.hint.textContent, /Select.*poison/);

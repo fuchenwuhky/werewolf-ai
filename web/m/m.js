@@ -1527,6 +1527,14 @@ async function openPcHistory(gameId) {
   const body = el('div');
   window.WWPublicHistoryUI.mountMatchId({ host: body, gameId, isAlive: () => active }, { el, ln, lb, I18N });
   body.appendChild(ln('p', 'hint', 'history.readOnly'));
+  const usageLine = el('p', 'hint pc-history-usage');
+  usageLine.hidden = true;
+  body.appendChild(usageLine);
+  const showUsage = (u) => {
+    if (!active || !u || !u.calls) return;
+    usageLine.textContent = I18N.t('review.usageSummary', { calls: u.calls, input: u.promptTokens, cached: u.cachedTokens, output: u.completionTokens });
+    usageLine.hidden = false;
+  };
   const controlsBox = el('div'); body.appendChild(controlsBox);
   const listBox = el('div', 'pc-hist');
   listBox.id = 'm-pc-history-list'; // R04：验收定位点
@@ -1545,9 +1553,10 @@ async function openPcHistory(gameId) {
   openSheet(I18N.t('history.heading'), body, foot, { icon: 'timeline', titleKey: 'history.heading',
     vetoClose: () => !!state.reviewDisplayDirty?.() && !confirm(I18N.t('review.displayLeave')),
     onTeardown: () => { active = false; historyReader?.dispose(); } });
+  const env = { state, getRequestGuard, I18N, el, ln, lb, api, confirm, onUsage: showUsage };
   historyReader = await window.WWPublicHistoryUI.reader({ pid, gameId, controlsBox, listBox, moreBox, moreId: 'm-pc-history-more',
     isAlive: () => active && listBox.isConnected, openEditor: options => openHistoryTranslationM(options) },
-  { state, getRequestGuard, I18N, el, ln, lb, api, confirm, pager: historyPager });
+  { ...env, pager: options => historyPager(options, env) });
   if (!active) historyReader.dispose();
 }
 
@@ -5717,9 +5726,9 @@ function gameDisplayEnvM() {
     eventText: e => window.WWGameLocale.event({ ...state.view, roles: state.meta.roles }, e, I18N.getLocale()) };
 }
 
-async function historyPager(options) {
+async function historyPager(options, extra) {
   return window.WWPublicHistoryUI.paginate({ ...options, moreId: 'm-pc-history-more' }, { state, getRequestGuard, I18N, el, elText, ln, lb, api, closeModalTop, openModal,
-    sessionStorage, document, confirm, WWIcons: window.WWIcons, DraftStore: window.WWDraftStore });
+    sessionStorage, document, confirm, WWIcons: window.WWIcons, DraftStore: window.WWDraftStore, ...(extra || {}) });
 }
 
 /* ============================================================

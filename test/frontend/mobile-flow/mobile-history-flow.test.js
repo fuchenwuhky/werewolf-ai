@@ -31,6 +31,22 @@ test('actual mobile history paginates by nextAfter, deduplicates, disables dupli
   assert.ok(f.nodes.find(n => n.attrs['data-i18n'] === 'history.end').textContent.includes('3'));
 });
 
+test('ISS-C05-05 手机历史弹层同步展示本局聚合用量行，无用量时保持隐藏', async () => {
+  const usage = { calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714 };
+  const lineOf = f => f.nodes.find(n => String(n.cls || '').split(/\s+/).includes('pc-history-usage'));
+  const f = fixture(async () => ({ ...page([row(1)], 1, false, 1), usageStats: usage }));
+  await f.open();
+  const line = lineOf(f);
+  assert.ok(line, '手机历史弹层必须渲染用量行节点');
+  assert.equal(line.hidden, false, '收到 usageStats 后用量行必须显示');
+  assert.equal(line.textContent, f.scope.I18N.t('review.usageSummary', { calls: 4, input: 122666, cached: 56704, output: 26714 }));
+  const empty = fixture(async () => page([row(1)], 1, false, 1));
+  await empty.open();
+  const blank = lineOf(empty);
+  assert.ok(blank, '无用量时用量行节点仍在（保持隐藏）');
+  assert.equal(blank.hidden, true, '没有 usageStats 时用量行保持隐藏');
+});
+
 test('first-page retry removes the failed placeholder and continuation retry preserves already read content', async () => {
   let count = 0;
   const f = fixture(async () => { count++; if (count === 1 || count === 3) throw Error('offline'); return count === 2 ? page([row(1)], 2, true, 1) : page([row(2)], 1, false, 2); });

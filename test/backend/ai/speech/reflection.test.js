@@ -105,6 +105,16 @@ test('ISS-C05-02：反思调用预算必须给 deepseek-chat 留足输出空间'
   } finally { restore(); }
 });
 
+test('ISS-C05-02：中英文反思提示词都要求只输出最终 JSON、不得输出推理过程', () => {
+  const { reflectionInstruction } = require('../../../../src/ai/agent/prompts/prompts');
+  const zh = reflectionInstruction({ contentLocale: 'zh-CN' }, { seat: 5 }, { day: 1, eventsText: '事件', days: [1] });
+  const en = reflectionInstruction({ contentLocale: 'en-US' }, { seat: 5 }, { day: 1, eventsText: 'records', days: [1] });
+  assert.match(zh, /先在心里完成推理，只输出最终 JSON；不要输出推理过程、标题或 Markdown/);
+  assert.match(en, /output only the final JSON/i, '英文反思提示词必须同步「只输出最终 JSON」');
+  assert.match(en, /do not (?:print|output|include) (?:your )?reasoning/i, '英文反思提示词必须同步「不输出推理过程」');
+  assert.doesNotMatch(en, /\p{Script=Han}/u, '英文反思提示词不得夹带中文');
+});
+
 // ---------- ② 合并 ----------
 test('合并：连续低信息日并入下一个有信息的日子，只出一条纪要', async () => {
   const g = makeGame({ 1: 2, 2: 2, 3: 10 });

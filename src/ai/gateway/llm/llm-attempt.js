@@ -125,6 +125,21 @@ function buildPayload(env, ctx, state) {
 }
 
 /**
+ * 丢弃截止/中止后才返回的迟到响应：取消其响应体，避免连接与流被挂在半路。
+ *
+ * 约定：只在响应体支持 cancel 时调用；取消失败不影响调用方已收到的中止/截止错误。
+ *
+ * @param {Response} res 迟到的响应
+ * @param {AbortSignal} signal 已中止的尝试信号
+ * @returns {void}
+ */
+function discardLateResponse(res, signal) {
+  if (!res || !res.body || typeof res.body.cancel !== 'function') return;
+  // 取消失败只吞掉，不改写调用方已经收到的中止/截止错误
+  Promise.resolve(res.body.cancel(abortReason(signal))).catch(() => {});
+}
+
+/**
  * 发起本次唯一的 HTTP 请求
  *
  * 约定：请求前先登记审计条目（标注是否为重试、是否协议回退），核对截止时间后再把请求预算减一、
@@ -154,7 +169,12 @@ function sendRequest(env, ctx, state) {
       },
       body: JSON.stringify(env.payload),
       signal: env.attemptScope.signal,
-    });
+    })
+      // 迟到响应清理：已中止或已过尝试截止才回来的响应体必须取消，否则作用域随后拒绝却把连接/流挂住
+      .then((res) => {
+        if (env.attemptScope.signal.aborted || Date.now() >= env.attemptDeadline) discardLateResponse(res, env.attemptScope.signal);
+        return res;
+      });
   });
 }
 

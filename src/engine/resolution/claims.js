@@ -68,29 +68,111 @@ function scanChineseSelf(s, out, seen) {
   }
 }
 
-/** 宣称匹配片段内是否出现第二个座位号（转述/引用他人查验的典型特征） */
-function hasOtherSeatInMatch(matchText, subject) {
-  for (const m of matchText.matchAll(/(\d{1,2})\s*号/g)) {
-    if (Number(m[1]) !== subject) return true;
+/** 宣称匹配点之前（同一分句内）出现这些说法，说明是在转述/引用别人的查验 */
+const REPORT_BEFORE = [
+  /(?:听|听说|听闻)[^。！？\n；;]{0,8}?(?:说|讲|报|称|提到|表示|透露)/,
+  /(?:引用|转述|转引|据说|据称)/,
+  /\d{1,2}号(?:说|讲|报|称|声称|表示|提到|引用|透露|认为|觉得)/,
+  /\d{1,2}号(?:给|跟|对|向|替|帮)$/,
+  /(?:^|[，,；;])(?:他|她|他们|别人|对方)(?:说|讲|报|称)/,
+];
+
+/** 匹配片段内「某座位 + 转述动词 + 另一座位」：前一个座位替后一个座位报查验 */
+const REPORT_INSIDE = /(\d{1,2})号(?:给|跟|对|向|替|帮|说|讲|报|称|声称|表示|提到|引用|透露|发|送|跳|认|验|查)[^，,。；;\n]{0,4}?(\d{1,2})号/g;
+
+/** 并列座位前缀：如「3号和4号都是金水」里的「3号和」 */
+const PARALLEL_BEFORE = /(\d{1,2})号(?:和|与|跟|及|、)$/;
+
+/** 同一句并行查验多个座位（如「我验了3号和4号，都是金水」） */
+const PARALLEL_CHECK = /(?:验了|查验了|验的|验过)((?:\d{1,2}号[和与跟及、]?){2,})[，,]?(?:都是|均为|都|均)(?:是)?(?:好人|金水)/g;
+
+/** 中文匹配前去掉空白：ISS 原文「3 号给 4 号发金水」与带空格写法按同一句处理（英文在原文上扫描） */
+function compactZh(s) {
+  return s.replace(/[ \t\u3000]+/g, '');
+}
+
+/** 取匹配点之前、同一句内的前文（句子分隔符：。！？换行；最多 30 字） */
+function clauseBefore(text, index) {
+  const before = text.slice(Math.max(0, index - 30), index);
+  let cut = -1;
+  for (const ch of ['。', '！', '？', '\n', '；', ';']) cut = Math.max(cut, before.lastIndexOf(ch));
+  return before.slice(cut + 1);
+}
+
+/** 前文是否落在未闭合引号内（「」『』“” / 半角双引号） */
+function insideQuote(before) {
+  const opens = (before.match(/[「『“]/g) || []).length;
+  const closes = (before.match(/[」』”]/g) || []).length;
+  return opens > closes || (before.match(/"/g) || []).length % 2 === 1;
+}
+
+/** 匹配点前文是否在转述/引用他人查验 */
+function reportedBefore(text, index) {
+  const before = clauseBefore(text, index);
+  if (insideQuote(before)) return true;
+  for (const re of REPORT_BEFORE) if (re.test(before)) return true;
+  return false;
+}
+
+/** 匹配片段内是否出现「某座位向另一座位报查验」的转述关系 */
+function reportedInMatch(matchText) {
+  for (const m of matchText.matchAll(REPORT_INSIDE)) {
+    if (Number(m[1]) !== Number(m[2])) return true;
   }
   return false;
 }
 
+/** 匹配片段里的座位号（按出现顺序） */
+function matchSeats(matchText) {
+  const seats = [];
+  for (const m of matchText.matchAll(/(\d{1,2})号/g)) seats.push(Number(m[1]));
+  return seats;
+}
+
+/** 该匹配是否属于转述他人查验（含座位在前接「验了/查杀」的转述） */
+function reportedMatch(s, matchText, index) {
+  if (reportedBefore(s, index) || reportedInMatch(matchText)) return true;
+  const seatLead = /\d{1,2}号(?:昨晚|昨夜|夜里|晚上|白天)?$/.test(clauseBefore(s, index));
+  return seatLead && /^(?:验了|查验了|验的|验过|查杀)/.test(matchText);
+}
+
+/** 若座位号合法，记一条查验/用药宣称 */
+function pushFact(ctx, p, seat) {
+  if (!validSeat(seat, ctx.seatCount)) return;
+  addClaim(ctx.out, ctx.seen, { kind: p.kind, subject: seat, value: p.value, source: 'engine' });
+}
+
+/** 处理单个查验匹配：跳过否定/转述；并列座位逐个记账，单座位直接记账（含并列前缀座位） */
+function recordFact(ctx, p, m) {
+  if (guardedAt(ctx.s, m.index) || reportedMatch(ctx.s, m[0], m.index)) return;
+  const seats = matchSeats(m[0]);
+  if (seats.length > 1) {
+    for (const seat of seats) pushFact(ctx, p, seat);
+    return;
+  }
+  const parallel = PARALLEL_BEFORE.exec(clauseBefore(ctx.s, m.index));
+  if (parallel) pushFact(ctx, p, Number(parallel[1]));
+  pushFact(ctx, p, Number(m[1]));
+}
+
+/** 处理「我验了3号和4号，都是金水」这类并行查验（前有座位主语时视为转述，不记账） */
+function recordParallelCheck(ctx, p, m) {
+  if (guardedAt(ctx.s, m.index) || reportedBefore(ctx.s, m.index)) return;
+  if (/\d{1,2}号(?:昨晚|昨夜|夜里|晚上|白天)?$/.test(clauseBefore(ctx.s, m.index))) return;
+  for (const seat of matchSeats(m[1])) pushFact(ctx, p, seat);
+}
+
 /** 扫描中文查验/用药宣称 */
 function scanChineseFacts(s, seatCount, out, seen) {
+  const ctx = { s, seatCount, out, seen };
+  const good = { kind: 'seer', value: 'good' };
+  for (const m of s.matchAll(PARALLEL_CHECK)) recordParallelCheck(ctx, good, m);
   for (const p of FACT_PATTERNS) {
     // 一律用 /g 迭代：非全局正则的 exec 每次都从头匹配，`continue` 会让 while 永远不前进（实测死循环）。
     const re = p.re.global ? p.re : new RegExp(p.re.source, `${p.re.flags}g`);
     re.lastIndex = 0;
     let m;
-    while ((m = re.exec(s))) {
-      if (guardedAt(s, m.index)) continue; // /g 的 exec 已推进 lastIndex，continue 是安全的
-      const seat = m[1] ? Number(m[1]) : 0;
-      if (seat && !validSeat(seat, seatCount)) continue;
-      // "3号给4号发金水" 这类转述不是发言者本人查验，不能记到发言者账上。
-      if (hasOtherSeatInMatch(m[0], seat)) continue;
-      addClaim(out, seen, { kind: p.kind, subject: seat, value: p.value, source: 'engine' });
-    }
+    while ((m = re.exec(s))) recordFact(ctx, p, m);
   }
 }
 
@@ -144,8 +226,9 @@ function claimScan(text, seatCount = 12) {
   if (!s.trim()) return [];
   const out = [];
   const seen = new Set();
-  scanChineseSelf(s, out, seen);
-  scanChineseFacts(s, seatCount, out, seen);
+  const zh = compactZh(s);
+  scanChineseSelf(zh, out, seen);
+  scanChineseFacts(zh, seatCount, out, seen);
   scanEnglishClaims(s, seatCount, out, seen);
   return out;
 }

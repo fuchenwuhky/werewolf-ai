@@ -44,3 +44,34 @@ test('decision dialogs bound the viewport with a scrolling body and nonshrinking
   assert.match(css,/#m-modal \.m-decision-actions\s*\{[^}]*align-items:\s*stretch/s,'two-line translations must not leave adjacent buttons at different heights');
   assert.match(css,/#m-modal \.modal > \.m-menu-actions\s*\{[^}]*align-items:\s*stretch/s);
 });
+
+test('ISS-C05-03：手机女巫禁自救时解药键禁用并标注原因，救他人/允许自救时点击提交救药（F3 接线断言）', () => {
+  const f = mobileNotes({ locale: 'en-US' }), s = f.scope, submissions = [];
+  s.WWIcons = { mount() {}, labelMarkup: (id, text) => `<svg data-ww-icon="${id}"></svg>${text}` };
+  s.TASK_LABEL = {};
+  s.TARGET_TASKS = {};
+  s.getGameViewSync = () => ({ capture: () => ({ epoch: 1 }) });
+  s.submitSimple = payload => { submissions.push(payload); };
+  s.hint = () => {};
+  for (const name of ['icoLabel', 'keyEl', 'freezePending', 'buildActionUI']) vm.runInContext(impl(name), s);
+  s.state.view.me = { seat: 1 };
+  const text = n => [n.html, ...n.children.map(text)].join(' ');
+  const run = extra => {
+    const keys = s.el('div'), dlg = s.el('div');
+    s.buildActionUI({ me: { seat: 1 }, observation: { epoch: 1 }, players: [] }, { task: 'witch', pendingId: 'p-witch', extra }, keys, dlg);
+    return keys;
+  };
+  const forbidden = run({ canAntidote: true, canPoison: false, killTarget: 1, selfSaveAllowed: false });
+  const blocked = forbidden.children[0];
+  assert.equal(blocked.disabled, true, '禁自救时解药键必须禁用');
+  assert.equal(blocked.handlers.click, undefined, '禁自救时不得挂提交救药回调');
+  assert.match(text(blocked), /Self-save is not allowed in this match/, '必须标注禁自救原因');
+  assert.equal(forbidden.children.some(n => n.classList.contains('on') && /antidote/.test(n.html)), false, '不得渲染可用自救键');
+  for (const extra of [{ canAntidote: true, canPoison: false, killTarget: 2, selfSaveAllowed: false }, { canAntidote: true, canPoison: false, killTarget: 1, selfSaveAllowed: true }]) {
+    submissions.length = 0;
+    const keys = run(extra), antidote = keys.children.find(n => /antidote/.test(n.html));
+    assert.ok(antidote && !antidote.disabled, '救他人或规则允许自救时解药键可用');
+    antidote.click();
+    assert.deepEqual(JSON.parse(JSON.stringify(submissions)), [{ antidote: true, poison: 0 }]);
+  }
+});

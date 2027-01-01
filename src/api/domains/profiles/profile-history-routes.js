@@ -9,26 +9,9 @@ const PublicHistory = require('../../../profiles/display/public-history');
 const PrivateHistory = require('../../../profiles/display/private-history');
 const PrivateDisplays = require('../../../profiles/display/private-displays');
 const HistoryDisplays = require('../../../profiles/display/history-displays');
+const { usageStatsOf } = require('../../../profiles/display/usage-stats');
 const { HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX } = require('../../constants');
 const { parsePagingInt } = require('./profile-stats-routes');
-
-/**
- * 公开历史附带的聚合用量：只保留四个计数，不暴露内部统计或任何密钥。
- * @param {object|undefined} game 已结束对局
- * @returns {{calls:number,promptTokens:number,cachedTokens:number,completionTokens:number}|undefined}
- */
-function usageStatsOf(game) {
-  const stats = game && game.llmStats;
-  if (!stats) return undefined;
-  /** 归一成非负整数 */
-  function count(value) { return Math.max(0, Number(value) || 0); }
-  return {
-    calls: count(stats.calls),
-    promptTokens: count(stats.promptTokens),
-    cachedTokens: count(stats.cachedTokens),
-    completionTokens: count(stats.completionTokens),
-  };
-}
 
 /**
  * 构造历史查询的拒绝错误：`code` 只给 HTTP 层定状态码，`message` 是面向用户的中文原因。

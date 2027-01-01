@@ -8,7 +8,7 @@ const E = require('../../../../src/ai/agent/decision/decision-evidence');
 const Speech = require('../../../../src/ai/agent/speech-guard');
 const corpus = require('../../../../scripts/eval/speech-contract');
 const snapshots = require('../../../../scripts/eval/decision-contract');
-const { Agent } = require('../../../../src/ai/agent/agent');
+const { Agent, CHEAP_RETRY_MAX_TOKENS, CHEAP_RETRY_HARD_CAP } = require('../../../../src/ai/agent/agent');
 const { Game } = require('../../../../src/engine/game/game');
 const { taskInstruction } = require('../../../../src/ai/agent/prompts/prompts');
 const llm = require('../../../../src/ai/gateway/llm/llm');
@@ -125,7 +125,8 @@ test('real flow corrects an explicit timeline contradiction once, sharing the ex
   });
   const raw = await _internals.askValidated(f.g, 2, f.req, { fallback: () => ({ text: 'Fallback.' }) });
   assert.equal(raw.text, valid); assert.equal(calls.length, 2);
-  assert.equal(calls[1].opts.maxTokens <= 2000, true); assert.equal(calls[1].opts.effort, 'none');
+  assert.equal(calls[1].opts.maxTokens, CHEAP_RETRY_MAX_TOKENS); assert.equal(calls[1].opts.hardCap, CHEAP_RETRY_HARD_CAP);
+  assert.equal(calls[1].opts.effort, 'none');
   assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
   assert.equal(calls[1].opts.deadlineAt > calls[0].opts.deadlineAt, true);
   assert.match(calls[1].messages[1].content, /has not spoken/);

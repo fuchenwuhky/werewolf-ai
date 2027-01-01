@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const E = require('../../../../src/ai/agent/decision/decision-evidence');
 const fixtures = require('../../../../scripts/eval/decision-contract');
-const { Agent } = require('../../../../src/ai/agent/agent');
+const { Agent, CHEAP_RETRY_MAX_TOKENS, CHEAP_RETRY_HARD_CAP } = require('../../../../src/ai/agent/agent');
 const llm = require('../../../../src/ai/gateway/llm/llm');
 const { schemaFor } = require('../../../../src/ai/agent/prompts/schemas');
 const context = require('../../../../src/ai/context/context');
@@ -82,7 +82,8 @@ test('real flow rejects invalid support, makes one bounded cheap correction, and
   t.mock.method(llm, 'chatCompletion', async (_cfg, messages, opts) => { calls.push({ messages, opts }); return answer(calls.length === 1 ? output([99999]) : output()); });
   const result = await _internals.askValidated(f.g, 2, f.req, { fallback: () => ({ text: 'Fallback.' }) });
   assert.equal(result.text, output().text); assert.equal(result.degraded, undefined); assert.equal(calls.length, 2);
-  assert.equal(calls[1].opts.maxTokens <= 2000, true); assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
+  assert.equal(calls[1].opts.maxTokens, CHEAP_RETRY_MAX_TOKENS); assert.equal(calls[1].opts.hardCap, CHEAP_RETRY_HARD_CAP);
+  assert.equal(calls[1].opts.requestBudget, calls[0].opts.requestBudget);
   assert.match(calls[1].messages[1].content, /failed validation/);
   assert.equal(f.g.events.filter(e => e.type === 'speech' && e.actor === 2).length, 0);
   assert.equal(f.g.events.filter(e => e.type === 'llm_error' && !e.data.transport).length, 1);

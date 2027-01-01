@@ -2222,9 +2222,10 @@ async function openPcHistory(gameId) {
   wrap.append(head, body, foot);
   const modal = openModal(wrap, { onDismiss: dismiss, onTeardown: () => { active = false; historyReader?.dispose(); } });
   modal.classList.add('public-history-modal');
+  const env = { state, getRequestGuard, I18N, el, ln, lb, api, confirm, rowClass: 'pc-row ', onUsage: showUsage };
   historyReader = await window.WWPublicHistoryUI.reader({ pid, gameId, controlsBox, listBox, moreBox, moreId: 'pc-history-more',
     isAlive: () => active && listBox.isConnected, openEditor: options => openHistoryTranslation(options, modal) },
-  { state, getRequestGuard, I18N, el, ln, lb, api, confirm, rowClass: 'pc-row ', pager: historyPager, onUsage: showUsage });
+  { ...env, pager: options => historyPager(options, env) });
   if (!active) historyReader.dispose();
 }
 
@@ -6287,7 +6288,7 @@ initSetup().then(async () => {
  *   · 迟到响应一律丢弃：请求自带世代号，且**当前档案**必须还是发起时那个（切档不串数据）。
  * 失败只影响 moreBox：已读内容保留，按钮变「重试」。
  */
-async function historyPager(options) {
+async function historyPager(options, extra) {
   return window.WWPublicHistoryUI.paginate({ ...options, moreId: 'pc-history-more' },
-    { state, getRequestGuard, I18N, ln, lb, api });
+    { state, getRequestGuard, I18N, ln, lb, api, ...(extra || {}) });
 }

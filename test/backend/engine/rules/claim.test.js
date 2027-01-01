@@ -64,10 +64,24 @@ test('ISS-C05-01：转述他人查验不记成发言者本人跳预言家', () =
   assert.deepStrictEqual(kinds('3号给4号发金水'), [], '转述他人发金水不得记账');
   assert.deepStrictEqual(kinds('1号引用3号给4号发金水'), [], '引用句式不得记账');
   assert.deepStrictEqual(kinds('3号说4号金水'), [], '转述他人金水不得记账');
-  assert.deepStrictEqual(kinds('听3号说4号好人'), [], '听说句式不得记账');
+  // B-1：ISS 原文与常见带空格/逗号/冒号/引号写法同样不得记账（先红后绿于 6ede3d9）。
+  assert.deepStrictEqual(kinds('3 号给 4 号发金水'), [], '带空格转述不得记账');
+  assert.deepStrictEqual(kinds('1号引用「3 号给 4 号发金水」'), [], '引号引用带空格转述不得记账');
+  assert.deepStrictEqual(kinds('1号说：3 号给 4 号发金水'), [], '冒号转述不得记账');
+  assert.deepStrictEqual(kinds('1号引用“3 号给 4 号发金水”'), [], '中文引号引用转述不得记账');
+  assert.deepStrictEqual(kinds('3 号给 4 号发查杀'), [], '带空格转述查杀不得记账');
+  assert.deepStrictEqual(kinds('听3号说，4号金水'), [], '听说+逗号转述不得记账');
+  assert.deepStrictEqual(kinds('3号说，4号金水'), [], '座位说+逗号转述不得记账');
   // 本人直接宣称仍要保留。
   assert.deepStrictEqual(kinds('4号金水'), ['seer:4:good'], '本人直接报金水必须保留');
+  assert.deepStrictEqual(kinds('4 号 金水'), ['seer:4:good'], '带空格的本人直接报金水必须保留');
   assert.deepStrictEqual(kinds('我是预言家，昨晚验了4号好人'), ['seer:0:self', 'seer:4:good'], '本人自认+查验必须保留');
+  assert.deepStrictEqual(kinds('我是预言家，昨晚验了 4 号好人'), ['seer:0:self', 'seer:4:good'], '带空格的本人自认+查验必须保留');
+  // m-6/F1：并列座位与同句多次报金水不得被“第二个座位号”误伤。
+  assert.deepStrictEqual(kinds('3号和4号都是金水'), ['seer:3:good', 'seer:4:good'], '并列座位都要记账');
+  assert.deepStrictEqual(kinds('3号4号金水'), ['seer:3:good', 'seer:4:good'], '无连词并列座位都要记账');
+  assert.deepStrictEqual(kinds('我验了3号和4号，都是金水'), ['seer:3:good', 'seer:4:good'], '验了并列座位都是金水');
+  assert.deepStrictEqual(kinds('3号是金水，4号是金水'), ['seer:3:good', 'seer:4:good'], '分句报多个金水都要记账');
 });
 
 test('合并：引擎扫描为主、模型自报补漏（去重 + 标清来源）', () => {

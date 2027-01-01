@@ -396,6 +396,35 @@ test('ISS-C05-05 结算视图给玩家只暴露聚合 usageStats，不泄露 llm
   } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
 
+test('ISS-C05-05 历史路由公开摘要带 usageStats 四计数，不泄露 llmStats 或内部字段', async () => {
+  const { api, dataDir, savesDir } = makeApi('usage-hist');
+  try {
+    await api._profileMigrationReady;
+    const p = await call(api, 'POST', '/api/profiles', { nickname: '历史用量客' });
+    const pid = p.body.profile.id;
+    const gid = 'usage-hist-g1';
+    const doc = {
+      schemaVersion: 2, tokens: {}, mock: true, ownerProfileId: pid, ownerNicknameSnapshot: '历史用量客', profileSchemaVersion: 1,
+      game: {
+        id: gid, day: 2, phase: 'ended', started: true, finished: true, winner: 'good', winReason: '狼人全部出局',
+        players: [{ seat: 1, name: '我', isHuman: true, role: 'seer' }, { seat: 2, name: 'A', isHuman: false, role: 'wolf' }],
+        events: [{ seq: 1, day: 1, phase: 'day', type: 'speech', actor: 2, text: '公开证词', ts: 1000, visibleTo: 'all' }],
+        board: BOARD5, rules: {},
+        llmStats: { calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714, errors: 0, secret: 'NEVER-EXPOSE' },
+      },
+      anchor: null, review: null, savedAt: 1,
+    };
+    fs.writeFileSync(path.join(savesDir, `${gid}.json`), JSON.stringify(doc));
+    const h = await call(api, 'GET', `/api/profiles/${pid}/games/${gid}/history?limit=10`);
+    assert.strictEqual(h.status, 200);
+    assert.deepStrictEqual(h.body.usageStats, {
+      calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714,
+    });
+    assert.strictEqual('llmStats' in h.body, false, '历史路由只能给聚合四计数，不得带上帝字段');
+    assert.strictEqual(JSON.stringify(h.body).includes('NEVER-EXPOSE'), false, '不得把内部统计字段带出');
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
 // ---------- R12 视角切换不残留高权限信息（view token 语义） ----------
 test('FIN-07 R12 视角 token 语义：玩家视图无上帝字段/他人身份；god 往返后玩家视图零残留', async () => {
   const { api, dataDir } = makeApi('view');

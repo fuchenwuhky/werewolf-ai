@@ -19,6 +19,7 @@
 | `private-displays.js` | 私密展示存储 |
 | `private-history.js` | 私密历史投影 |
 | `public-history.js` | 公开历史投影 |
+| `usage-stats.js` | 结算/历史共用的公开聚合用量投影（仅四计数） |
 
 ## 公开入口、允许依赖与禁止依赖
 

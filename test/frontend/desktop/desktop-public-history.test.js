@@ -41,6 +41,21 @@ test('desktop uses the shared public projection, 100-row cursor paging and in-pl
   f.setLocale('en-US'); assert.equal(f.rows()[0], first); assert.equal(calls.length, 2);
   assert.equal(/\p{Script=Han}/u.test(f.nodes.filter(n => n.attrs['data-i18n']).map(n => n.textContent).join('')), false);
 });
+test('ISS-C05-05 桌面历史弹层用量行显示本局四计数（onUsage 不被 historyPager 丢弃）', async () => {
+  const usage = { calls: 4, promptTokens: 122666, cachedTokens: 56704, completionTokens: 26714 };
+  const lineOf = f => f.nodes.find(n => String(n.cls || '').split(/\s+/).includes('pc-history-usage'));
+  const f = fixture(async () => ({ rows: [event(1)], total: 1, hasMore: false, nextAfter: 1, usageStats: usage }));
+  await f.open();
+  const line = lineOf(f);
+  assert.ok(line, '桌面历史弹层必须渲染用量行节点');
+  assert.equal(line.hidden, false, '收到 usageStats 后用量行必须显示');
+  assert.equal(line.textContent, f.scope.I18N.t('review.usageSummary', { calls: 4, input: 122666, cached: 56704, output: 26714 }));
+  const empty = fixture(async () => ({ rows: [event(1)], total: 1, hasMore: false, nextAfter: 1 }));
+  await empty.open();
+  const blank = lineOf(empty);
+  assert.ok(blank, '无用量时用量行节点仍在（保持隐藏，不占位）');
+  assert.equal(blank.hidden, true, '没有 usageStats 时用量行保持隐藏');
+});
 test('desktop close, detachment and A → B → A discard late pages without leaving an actionable retry', async () => {
   for (const scenario of ['closed', 'detached', 'epoch']) {
     let release; const f = fixture(async () => new Promise(resolve => { release = resolve; }));
